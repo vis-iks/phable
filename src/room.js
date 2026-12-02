@@ -368,7 +368,8 @@ export function cleanInput(m) {
   if (!num('u', 0, 1) || !num('v', 0, 1) || !num('vx', -5000, 5000) || !num('vy', -5000, 5000) || !num('seq', 0, 2 ** 31)) return null;
   for (const k of ['down', 'up', 'tap', 'ur']) if (m[k]) o[k] = true;
   if (typeof m.ph === 'string' && m.ph.length < 8) o.ph = m.ph;
+  if (typeof m.k === 'string' && m.k.length === 1) o.k = m.k;          // a game-defined one-letter choice (tower kind...)
   const hasPos = o.u !== undefined && o.v !== undefined;
-  if (!hasPos && !o.up && !o.tap) return null;           // nothing a game could act on
+  if (!hasPos && !o.up && !o.tap && o.k === undefined) return null;           // nothing a game could act on
   return o;
 }

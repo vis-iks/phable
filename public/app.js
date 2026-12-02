@@ -177,6 +177,7 @@ function loop() {
 function drawController(ctx) {
   const d = surface.dpr;
   ctx.setTransform(d, 0, 0, d, 0, 0);
+  if (mod.drawController) return mod.drawController(ctx, { state: client.state, w: innerWidth, h: innerHeight, color: client.me.color, now: client.now() });
   ctx.fillStyle = client.me.color + '33'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 28px system-ui';
   ctx.fillText(mod.hint || 'Play!', innerWidth / 2, innerHeight / 2);

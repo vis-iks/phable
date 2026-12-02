@@ -78,3 +78,14 @@ Games can declare `layout: {auto:'row'}` (applied when started), `minPlayers`, `
 
 Games are plain objects with a `room` argument, so they can be unit-tested without sockets. See `test/games.test.js`
 (`rowRoom(n)` builds a fake room of `n` phones with a fake clock). Run `npm run check` (lint + tests) before sending a change.
+
+## Balancing a game
+
+Do not tune by feel alone. `tools/td-sim.mjs` shows the pattern: scripted bots of different skill play whole games on a fake clock
+(`node tools/td-sim.mjs` prints the table) and `test/td-balance.test.js` pins the results. Copy this for any game with a difficulty curve.
+The bots play near-optimally, so real tables will do worse than the bots; keep that margin in mind.
+
+## Controller phones
+
+In screen mode phones have no view of the world. A client game may export `drawController(ctx, { state, w, h, color, now })` to draw
+that phone's own UI (see `public/games/td.js`: tower picker + pad). Without it the phone shows `hint`.

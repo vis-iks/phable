@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import curling from '../src/games/curling.js';
-import td from '../src/games/td.js';
 import hockey from '../src/games/hockey.js';
 import { Physics } from '../src/physics.js';
 import { computeLayout } from '../src/layout.js';
@@ -91,40 +90,6 @@ test('curling: curl bends the path sideways, and the icon flips direction', () =
   }
   assert.ok(Math.abs(ends[0].y - ends[1].y) > 8, `curl differs: ${ends[0].y} vs ${ends[1].y}`);
   assert.ok(ends[0].y !== 32.5);
-});
-
-test('tower defense: path visits phones; build/upgrade rules; a wave is fought; game is winnable & restarts', () => {
-  const room = rowRoom(4, { size: { w: 65, h: 140 } });
-  td.start(room); const s = room.state;
-  assert.equal(s.path.length, 5, 'start point + 4 phone centres');
-  assert.ok(s.path[0][0] < 0, 'enemies enter from off-table');
-  const W = room.world, at = (x, y, p = room.players[0]) => td.input(room, p, { u: x / W.w, v: y / W.h });
-  const pt = s.path[2];
-  at(pt[0], pt[1]);                                                   // on the path: rejected
-  assert.equal(s.towers.length, 0);
-  const seamX = room.views.p1.x + room.views.p1.w + 5;               // inside the bezel gap: rejected
-  at(seamX, 70); assert.equal(s.towers.length, 0);
-  const spot = { x: room.views.p1.x + 12, y: room.views.p1.y + 20 };
-  at(spot.x, spot.y);
-  assert.equal(s.towers.length, 1); assert.equal(s.gold, 100);
-  at(spot.x, spot.y); assert.equal(s.towers[0].lv, 2); assert.equal(s.gold, 60);
-  at(spot.x + 5, spot.y); assert.equal(s.towers.length, 1, 'too close to another tower');
-  // wave 1 unopposed enough: with several towers it clears and nobody leaks
-  for (let k = 0; k < 6; k++) { s.gold = 500; const v = room.views['p' + (k % 4)]; at(v.x + 12 + (k > 3 ? 30 : 0), v.y + (k % 2 ? 30 : 100)); }
-  assert.ok(s.towers.length >= 3);
-  const lives0 = s.lives;
-  run(td, room, 7500, 50);
-  assert.equal(s.phase, 'wave');
-  run(td, room, 40000, 50);
-  assert.ok(s.kills > 0, 'towers killed enemies');
-  assert.equal(s.lives, lives0, 'no leaks vs wave 1');
-  // lose condition: no towers -> overrun
-  const r2 = rowRoom(3, { size: { w: 65, h: 140 } }); td.start(r2);
-  let lost = false;
-  for (let i = 0; i < 4000 && !lost; i++) { run(td, r2, 100, 100); lost = r2.state.phase === 'lost'; }
-  assert.ok(lost, 'overrun with no defences');
-  run(td, r2, 8500, 100);
-  assert.equal(r2.state.lives, 10, 'auto-restart resets lives');
 });
 
 test('hockey: teams by position, paddle confined to own phone, goal scoring, win and restart', () => {
