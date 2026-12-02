@@ -3,6 +3,7 @@
 // Physics runs on the server (src/physics.js); clients interpolate snapshots.
 import { Physics } from '../physics.js';
 import { getArena } from '../arena.js';
+import { fx, fxPrune } from '../fx.js';
 
 import { STEER_GAIN, STEER_MAX, STEER_RESP, DASH_SPEED, DASH_CD, DAMPING, MAX_SPEED } from '../../public/shared/bumper-model.js';
 const LIVES = 3, SHRINK_AFTER = 18000;
@@ -67,7 +68,7 @@ export default {
 
   tick(room, dt) {
     const d = room.data, s = room.state, now = room.now(), W = room.world;
-    if (s.phase === 'countdown' && now >= s.startAt) { s.phase = 'racing'; s.goAt = now; }
+    if (s.phase === 'countdown' && now >= s.startAt) { s.phase = 'racing'; s.goAt = now; fx(s, 'go', now); }
 
     if (s.phase === 'racing') {
       // arena shrink
@@ -82,6 +83,7 @@ export default {
       if (c.impulse > 0.15) s.hits.push({ x: Math.round(c.x), y: Math.round(c.y), t: now, s: +Math.min(1, c.impulse / 1.5).toFixed(2) });
     }
     s.hits = s.hits.filter((h) => now - h.t < 600).slice(-12);
+    fxPrune(s, now);
 
     if (s.phase === 'racing') {
       const A = s.arena;
@@ -90,13 +92,14 @@ export default {
         if (!d.phys.has(p.id)) continue;
         const q = d.phys.pos(p.id);
         if (q.x < A.x || q.x > A.x + A.w || q.y < A.y || q.y > A.y + A.h || !getArena(room).open(q.x, q.y)) {       // ring-out (or into the void)
+          fx(s, 'splat', now, { x: Math.max(A.x, Math.min(A.x + A.w, q.x)), y: Math.max(A.y, Math.min(A.y + A.h, q.y)), s: 1, c: p.color });
           d.phys.remove(p.id);
           if (--p.lives > 0) d.respawn[p.id] = now + 1500;
         }
       }
       const alive = s.players.filter((p) => p.lives > 0);
       if (s.players.length >= 2 ? alive.length <= 1 : alive.length === 0) {
-        s.phase = 'done'; s.doneAt = now; s.winner = alive[0]?.id || null;
+        s.phase = 'done'; s.doneAt = now; s.winner = alive[0]?.id || null; fx(s, 'win', now);
         if (s.winner) { d.scores[s.winner]++; s.players.find((p) => p.id === s.winner).score = d.scores[s.winner]; }
         d.restartAt = now + 6000;
       }

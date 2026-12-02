@@ -1,5 +1,7 @@
 import { PartyClient, screenInfo, getPxPerMm, setPxPerMm } from './lib/client.js';
 import { Surface } from './lib/surface.js';
+import { shakeOffset } from './lib/juice.js';
+import { unlock as unlockAudio, play as playSfx } from './lib/sfx.js';
 
 const $ = (s) => document.querySelector(s);
 const ui = $('#ui'), canvas = $('#c'), menu = $('#menu');
@@ -225,7 +227,9 @@ function loop() {
   const now = client.now();
   if (surface.view) {
     const ctx = surface.begin();
-    haptics(client.state);
+    haptics(client.state, now);
+    const sh = shakeOffset(client.state, now);           // the whole table shakes together: a pure function of server time
+    if (sh) ctx.translate(sh.x, sh.y);
     mod.draw(ctx, { state: client.state, stateAt: client.stateAt, world: surface.world, now, me: client.me.id, surface, history: client.history, touches: touchList(), delay: client.interpDelay(), client });
   } else drawController(surface.begin());
 }
@@ -234,7 +238,7 @@ function loop() {
 function drawController(ctx) {
   const d = surface.dpr;
   ctx.setTransform(d, 0, 0, d, 0, 0);
-  if (mod.drawController) return mod.drawController(ctx, { state: client.state, w: innerWidth, h: innerHeight, color: client.me.color, now: client.now() });
+  if (mod.drawController) return mod.drawController(ctx, { state: client.state, w: innerWidth, h: innerHeight, color: client.me.color, now: client.now(), me: client.me.id });
   ctx.fillStyle = client.me.color + '33'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 28px system-ui';
   ctx.fillText(mod.hint || 'Play!', innerWidth / 2, innerHeight / 2);
@@ -290,14 +294,23 @@ const endTouch = (e) => { if (!tracks.has(e.pointerId)) return; send('up', e); t
 canvas.addEventListener('pointerup', endTouch);
 canvas.addEventListener('pointercancel', endTouch);
 
-// Haptics: hits carry a world position, so only the phone whose screen contains the impact buzzes.
-let lastHitT = 0;
-function haptics(state) {
-  if (!state.hits || !surface.view || !navigator.vibrate) return;
-  for (const h of state.hits) {
+// Feedback for impacts and effects. Events carry a world position and a server timestamp, so only the phones near the event
+// buzz/boop, and they do it together. Sound works on every device; vibration only where the browser supports it.
+let lastHitT = 0, lastFxT = 0;
+function haptics(state, now) {
+  if (!surface.view) return;
+  for (const h of state.hits || []) {
     if (h.t <= lastHitT) continue;
     lastHitT = Math.max(lastHitT, h.t);
-    if (surface.visible(h.x, h.y, 4) && h.s > 0.25) navigator.vibrate(Math.round(10 + h.s * 25));
+    if (!surface.visible(h.x, h.y, 40)) continue;
+    if (h.s > 0.15) playSfx('hit', h.s);
+    if (navigator.vibrate && surface.visible(h.x, h.y, 4) && h.s > 0.25) navigator.vibrate(Math.round(10 + h.s * 25));
+  }
+  for (const e of state.fx || []) {
+    if (e.t <= lastFxT || now - e.t > 400) continue;
+    lastFxT = Math.max(lastFxT, e.t);
+    if (e.x === undefined || surface.visible(e.x, e.y, 60)) playSfx(e.k, e.s);
+    if (navigator.vibrate && e.x !== undefined && surface.visible(e.x, e.y, 6) && (e.k === 'smash' || e.k === 'splat' || e.k === 'goal')) navigator.vibrate(30);
   }
 }
 
@@ -330,6 +343,7 @@ addEventListener('pointerdown', (e) => {
 }, true);
 if (params.get('debug')) toggleHud(true);
 
+addEventListener('pointerdown', unlockAudio, { once: true });
 function requestFs() {
   try { document.documentElement.requestFullscreen?.(); } catch {}
   try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {}

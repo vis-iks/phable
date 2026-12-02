@@ -1,5 +1,7 @@
 import { sampleBodies } from '../lib/snapshots.js';
 import { predict } from '../shared/bumper-model.js';
+import { withSquash, googlyEyes, burst, drawParticles, newEvents, paper } from '../lib/juice.js';
+const parts = [], seen = {};
 export const hint = 'Touch to steer & lunge';
 
 export function draw(ctx, f) {
@@ -33,14 +35,22 @@ export function draw(ctx, f) {
     const b = (pl.id === me && mine) || pos.get(pl.id); if (!b) continue;
     if (surface && !surface.visible(b.x, b.y, R * 2)) continue;
     ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.arc(b.x + 1.2, b.y + 1.8, R, 0, 7); ctx.fill();
-    const g = ctx.createRadialGradient(b.x - R * 0.35, b.y - R * 0.35, 1, b.x, b.y, R);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.25, pl.color); g.addColorStop(1, shade(pl.color));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, R, 0, 7); ctx.fill();
+    const vx = b.vx ?? 0, vy = b.vy ?? 0;
+    withSquash(ctx, b.x, b.y, vx, vy, () => {                   // squash & stretch along the direction of travel
+      const g = ctx.createRadialGradient(-R * 0.35, -R * 0.35, 1, 0, 0, R);
+      g.addColorStop(0, '#fff'); g.addColorStop(0.25, pl.color); g.addColorStop(1, shade(pl.color));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#1a2330'; ctx.lineWidth = 0.7; ctx.stroke();
+    }, { k: 0.0006, max: 0.35 });
+    googlyEyes(ctx, b.x, b.y - R * 0.1, R, { vx, vy, t: now, seed: pl.id.length + pl.name.length });
     if (pl.id === me) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(b.x, b.y, R + 2, 0, 7); ctx.stroke(); }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.font = `bold ${R * 0.5}px system-ui`;
     ctx.fillText(pl.name, b.x, b.y - R - 3);
     for (let i = 0; i < pl.lives; i++) { ctx.fillStyle = pl.color; ctx.beginPath(); ctx.arc(b.x + (i - (pl.lives - 1) / 2) * 3.4, b.y + R + 3.5, 1.2, 0, 7); ctx.fill(); }
   }
+  for (const e of newEvents(s.fx, seen, now)) if (e.k === 'splat') burst(parts, e.x, e.y, e.c || '#fff', 16, { speed: 90, now: e.t });
+  drawParticles(ctx, parts, now);
+  paper(ctx, f.world.w, f.world.h, 0.05);
   // HUD in the arena's centre-top: scores, countdown, winner
   const W = f.world, cx = W.w / 2, cy = W.h / 2;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Juice kit (`public/lib/juice.js`, `public/lib/sfx.js`, `src/fx.js`): squash & stretch, googly eyes, wobbly ink shapes, paper grain, particles, synthesised sound,
+  and a server-timed effects channel (`state.fx`) so every phone plays the same splat/boom/coin at the same instant and the screen shake is shared.
+- New game **Crazy Course** (`course`): chicken-horse on the table. Pick a piece, place it secretly on your phone, reveal, everybody runs the course.
+  Platformer physics (`Physics.grounded`), blocks/planks/spikes/springs/belts/saws, trap points, and "everyone finished = too easy = nobody scores".
+- New game **Sports Day** (`sports`): reflex, tug of war and whack-a-blob over six rounds with a champion. Taps only, any layout.
+- Bumper and hockey use the juice kit.
 - Layouts: free placement (drag phones on a to-scale map, snapping), per-phone rotation (0/90/180/270), start/center/end alignment, mixed portrait/landscape.
 - Dead-space-aware arenas (`src/arena.js`): hockey walls, bumper void, curling lane, so nothing is ever lost where no screen shows it.
 - `surface.screen()` for upright phone-fixed UI; pointer events carry `lx, ly`; swipe velocities are rotated into world axes.

@@ -5,6 +5,7 @@
 // finger immediately (local prediction) while the server stays authoritative for the puck.
 import { Physics, pushHits } from '../physics.js';
 import { getArena } from '../arena.js';
+import { fx, fxPrune } from '../fx.js';
 
 const GOALS_TO_WIN = 5;
 
@@ -66,9 +67,9 @@ export default {
 
   tick(room, dt) {
     const d = room.data, s = room.state, now = room.now(), W = room.world;
-    if (s.phase === 'countdown' && now >= s.startAt) { s.phase = 'play'; serve(d, W, 0); d.stuckSince = now; }
+    if (s.phase === 'countdown' && now >= s.startAt) { s.phase = 'play'; serve(d, W, 0); d.stuckSince = now; fx(s, 'go', now); }
     d.phys.step(dt);
-    pushHits(s, d.phys.drainContacts(), now);
+    pushHits(s, d.phys.drainContacts(), now); fxPrune(s, now);
     d.phys.clampSpeed('puck', 1000);
     const p = d.phys.pos('puck'), v = d.phys.speed('puck');
 
@@ -77,7 +78,7 @@ export default {
       if (p.x < -d.pr * 0.5) by = 1; else if (p.x > W.w + d.pr * 0.5) by = 0;
       if (p.y < -60 || p.y > W.h + 60 || p.x < -80 || p.x > W.w + 80) { serve(d, W, 0); }       // escaped: re-serve
       if (by !== null) {
-        s.score[by]++; s.goalAt = now; s.goalBy = by; s.phase = 'goal';
+        s.score[by]++; s.goalAt = now; s.goalBy = by; s.phase = 'goal'; fx(s, 'goal', now, { s: 1 });
         if (s.score[by] >= GOALS_TO_WIN) { s.phase = 'done'; s.winner = by; d.restartAt = now + 7000; }
       }
       if (v > 12) d.stuckSince = now;

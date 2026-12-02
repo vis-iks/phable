@@ -1,3 +1,4 @@
+import { withSquash } from '../lib/juice.js';
 import { sampleBodies } from '../lib/snapshots.js';
 export const hint = 'Move your paddle with your finger';
 export const moveInterval = 16; // send finger moves at ~60 Hz
@@ -33,8 +34,10 @@ export function draw(ctx, f) {
   }
   const pk = pos.get('puck');
   if (pk && (!surface || surface.visible(pk.x, pk.y, pr + 2))) {
-    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(pk.x, pk.y, pr, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 0.7; ctx.stroke();
+    withSquash(ctx, pk.x, pk.y, pk.vx ?? 0, pk.vy ?? 0, () => {         // the puck stretches when it flies
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(0, 0, pr, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 0.7; ctx.stroke();
+    }, { k: 0.0005, max: 0.45 });
   }
   for (const h of s.hits) { const a = (now - h.t) / 500; if (a < 0 || a > 1) continue; ctx.strokeStyle = `rgba(30,40,60,${1 - a})`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(h.x, h.y, 2 + a * 9, 0, 7); ctx.stroke(); }
 

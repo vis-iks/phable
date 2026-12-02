@@ -13,7 +13,7 @@ npm start          # prints the address + a QR code for phones on your network
 npm run check      # lint + tests
 ```
 
-Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op tower defense: gun/blast/frost towers, 5 enemy types, 8 waves), `hockey`.
+Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op tower defense: gun/blast/frost towers, 5 enemy types, 8 waves), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob).
 
 ## Docs
 
@@ -31,7 +31,7 @@ Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op tower defens
 
 ## Status
 
-Tested: 71 automated tests (layout, physics, game rules, wire format, prediction accuracy, hostile-client robustness, simulated-LTE
+Tested: 87 automated tests (layout, physics, game rules, wire format, prediction accuracy, hostile-client robustness, simulated-LTE
 integration), configured to run in CI on Node 22. Browser behaviour has been checked in headless Chromium (cloud, LAN/WebRTC, relay).
 
 **Not yet verified:** real phones (iOS Safari especially), real venue Wi-Fi, real LTE. All latency numbers are from a simulator or from one

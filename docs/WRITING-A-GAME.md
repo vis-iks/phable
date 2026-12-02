@@ -92,3 +92,14 @@ The bots play near-optimally, so real tables will do worse than the bots; keep t
 
 In screen mode phones have no view of the world. A client game may export `drawController(ctx, { state, w, h, color, now })` to draw
 that phone's own UI (see `public/games/td.js`: tower picker + pad). Without it the phone shows `hint`.
+
+## Juice: effects, shake, sound
+
+Server side, announce a moment with `fx(state, kind, now, { x, y, s, c })` from `src/fx.js` (and call `fxPrune(state, now)` each tick).
+Events live ~1.5 s in `state.fx` and carry a server timestamp, so every phone plays them at the same instant.
+Client side, `newEvents(state.fx, seen, now)` from `public/lib/juice.js` gives you the fresh ones; turn them into `burst(...)` particles,
+draw bodies with `withSquash` and `googlyEyes`, wobble shapes with `inkRect`/`inkCircle`, and add `paper(ctx, w, h)` for grain.
+Screen shake and sound are applied by `app.js` from the same events (`fx` kinds: `splat smash boom coin win lose go jump boing place squeak`).
+Examples: `src/games/course.js`, `public/games/course.js`, `public/games/bumper.js`.
+
+Honest limit: "first to tap" games (Sports Day reflex) are decided by server arrival time, so network latency matters.

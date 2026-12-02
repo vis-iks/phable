@@ -74,6 +74,18 @@ export class Physics {
 
   /** Constant acceleration in mm/s^2 (mass-independent), e.g. curl or wind. Call from an onStep hook. */
   accel(id, ax, ay) { const b = this.bodies.get(id); if (b) b.applyForceToCenter(planck.Vec2(ax * K * b.getMass(), ay * K * b.getMass()), true); }
+  /** Is something solid under this body? (a touching contact whose normal points mostly "down", gravity +y). For platformers. */
+  grounded(id, minNy = 0.6) {
+    const b = this.bodies.get(id); if (!b) return false;
+    for (let ce = b.getContactList(); ce; ce = ce.next) {
+      const c = ce.contact;
+      if (!c.isTouching() || c.getFixtureA().isSensor() || c.getFixtureB().isSensor()) continue;
+      const wm = c.getWorldManifold(null); if (!wm) continue;
+      const ny = c.getFixtureA().getBody() === b ? wm.normal.y : -wm.normal.y;       // normal points from A to B
+      if (ny > minNy) return true;
+    }
+    return false;
+  }
   speed(id) { const v = this.bodies.get(id)?.getLinearVelocity(); return v ? Math.hypot(v.x, v.y) / K : 0; }
   stop(id) { const b = this.bodies.get(id); if (b) { b.setLinearVelocity(planck.Vec2(0, 0)); b.setAngularVelocity(0); } }
   setSpin(id, w) { this.bodies.get(id)?.setAngularVelocity(w); }
