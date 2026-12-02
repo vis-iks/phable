@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Layouts: free placement (drag phones on a to-scale map, snapping), per-phone rotation (0/90/180/270), start/center/end alignment, mixed portrait/landscape.
+- Dead-space-aware arenas (`src/arena.js`): hockey walls, bumper void, curling lane, so nothing is ever lost where no screen shows it.
+- `surface.screen()` for upright phone-fixed UI; pointer events carry `lx, ly`; swipe velocities are rotated into world axes.
+- `test/lte.test.js` made robust (it asserted things that are random under a simulated network).
 - Tower defense rebuilt: three tower kinds (gun, blast with splash, frost with slow), five enemy kinds (grunt, runner, swarm, tank, boss),
   per-wave compositions, per-phone tower picker (phones mode) and pad picker (screen mode), best score per room.
 - Phones may join or leave mid-game: the path is re-laid between waves, towers stay attached to their phone, a departed phone's towers are refunded.

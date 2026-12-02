@@ -11,7 +11,11 @@ WebSocket at `/ws`. Text frames are JSON objects with a string `type`. Binary fr
 | `input` | `u`,`v` (0..1 of the world), `vx`,`vy`, `down`,`up`,`tap`,`ph`, `seq`, `ur` | sanitised by `cleanInput`; `seq` is acked in snapshot frames |
 | `ping` | `t0`, `need` | clock sync; `need` = the render delay this phone wants (ms) |
 | `startGame` / `endGame` | `id` | owner only |
-| `layout` / `gap` / `swap` / `screen` / `name` | see `Room.handle` | lobby and calibration |
+| `layout` | `auto:'row'\|'col'`, or `cols`,`rows`, or `free:true` | grid shape / switch to free placement |
+| `rotate` | `rot:0\|90\|180\|270` (omit: +90°), `id?` | a phone turns itself; the owner may turn anyone |
+| `place` | `x`,`y` (mm), `id?` | free layout: top-left of a phone's footprint |
+| `align` | `'start'\|'center'\|'end'` | grid cross-axis alignment |
+| `gap` / `swap` / `screen` / `name` | see `Room.handle` | lobby and calibration |
 | `bye` | | leave now, no grace period |
 
 ## Server → client
@@ -19,8 +23,8 @@ WebSocket at `/ws`. Text frames are JSON objects with a string `type`. Binary fr
 | type | fields |
 |---|---|
 | `welcome` | `id`, `code`, `mode`, `role`, `color`, `token`, `resumed?` |
-| `lobby` | players (with `away`), slots, layout, games list, owner |
-| `layout` | `world`, this device's `view`, `slot` |
+| `lobby` | players (with `away`, `rot`), slots, layout, `world`, all `views`, games list, owner |
+| `layout` | `world`, this device's `view` (`x,y,w,h` footprint, `dw,dh` screen size, `rot`), `slot` |
 | `state` | `game`, `state` (meta), `ids`, `idv`, `t` (server ms) |
 | `sync` | `rd` = the room-wide render delay in ms, `who` = the phone that sets it |
 | `pong` | `t0`, `ts` |

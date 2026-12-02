@@ -4,6 +4,7 @@
 // Latency-sensitive, so: 60 Hz sim, short interpolation delay, and the client draws your own paddle at your
 // finger immediately (local prediction) while the server stays authoritative for the puck.
 import { Physics, pushHits } from '../physics.js';
+import { getArena } from '../arena.js';
 
 const GOALS_TO_WIN = 5;
 
@@ -30,7 +31,13 @@ export default {
       phys.addBox({ id: 'w' + n + 'u', x, y: seg / 2, w: T, h: seg, restitution: 0.9 });
       phys.addBox({ id: 'w' + n + 'd', x, y: H - seg / 2, w: T, h: seg, restitution: 0.9 });
     }
-    phys.addCircle({ id: 'puck', x: W.w / 2, y: H / 2, r: pr, density: 0.4, restitution: 0.95, friction: 0, damping: 0.35, bullet: true });
+    // dead space (blank areas next to phones of a different shape) becomes wall, so the puck can never leave the screens;
+    // the goal mouths stay clear so goals still count
+    const arena = getArena(room);
+    arena.deadBoxes([{ x: 0, y: (H - goalH) / 2, w: pr * 4, h: goalH }, { x: W.w - pr * 4, y: (H - goalH) / 2, w: pr * 4, h: goalH }])
+      .forEach((b, i) => phys.addBox({ id: 'dead' + i, x: b.x, y: b.y, w: b.w, h: b.h, restitution: 0.9 }));
+    d.centre = arena.nearestOpen(W.w / 2, H / 2);
+    phys.addCircle({ id: 'puck', x: d.centre.x, y: d.centre.y, r: pr, density: 0.4, restitution: 0.95, friction: 0, damping: 0.35, bullet: true });
 
     // teams + paddle areas
     const players = room.players, perTeam = [0, 0];
@@ -86,7 +93,7 @@ export default {
 };
 
 function serve(d, W, toward) {
-  d.phys.setPos('puck', W.w / 2, W.h / 2, toward === 0 ? -60 : 60, 0);
+  d.phys.setPos('puck', d.centre.x, d.centre.y, toward === 0 ? -60 : 60, 0);
 }
 
 /** Where may this player's paddle roam? Own phone's screen (phones mode) or own half (screen mode). */

@@ -71,7 +71,7 @@ function render() {
   if (client.game) return enterGame();
   leaveGame();
   const key = JSON.stringify([L, client.layout.slot]);
-  if (key === lastLobbyKey && ui.dataset.view === 'lobby') return;     // avoid clobbering inputs
+  if ((key === lastLobbyKey && ui.dataset.view === 'lobby') || dragging) return;     // avoid clobbering inputs / a drag in progress
   lastLobbyKey = key; ui.dataset.view = 'lobby';
   const isOwner = L.owner === client.me.id, isScreen = client.me.role === 'screen';
   const url = joinUrl(L.code);
@@ -120,8 +120,14 @@ function phoneSetup(L, url) {
       <div class="mut">Arrange phones in this pattern. Tap a slot to move yourself there.</div>
       <div class="row">
         <button class="ghost" data-layout="row">Row ↔</button><button class="ghost" data-layout="col">Column ↕</button>
-        <button class="ghost" data-layout="2x2">2 × 2</button><button class="ghost" data-layout="3x2">3 × 2</button></div>
-      <div class="slots" style="grid-template-columns:repeat(${cols},1fr);max-width:${Math.min(cols * 90, 520)}px">${cells}</div>
+        <button class="ghost" data-layout="2x2">2 × 2</button><button class="ghost" data-layout="3x2">3 × 2</button>
+        <button class="ghost" data-layout="free" ${L.layout.free ? 'style="outline:2px solid var(--acc)"' : ''}>Free ✥</button></div>
+      ${L.layout.free
+        ? '<div class="mut">Free layout: drag each phone to where it really lies. Edges snap to neighbours.</div>'
+        : `<div class="slots" style="grid-template-columns:repeat(${cols},1fr);max-width:${Math.min(cols * 90, 520)}px">${cells}</div>
+           <div class="row"><span class="mut" style="flex:0 0 auto">Align:</span>${['start', 'center', 'end'].map((a) => `<button class="ghost" data-align="${a}" ${L.layout.align === a ? 'style="outline:2px solid var(--acc)"' : ''}>${{ start: '⇤ start', center: '⇔ center', end: 'end ⇥' }[a]}</button>`).join('')}</div>`}
+      <div class="mut">What the table looks like to the game. <b>↻</b> turns a phone in 90° steps: do this when a phone lies sideways or upside down.</div>
+      ${tableMap(L)}
       <label class="mut">Gap between phones: <span id="gapv">${L.gap}</span> mm<input id="gap" type="range" min="0" max="30" value="${L.gap}" style="width:100%"></label></div>
     <div class="card"><h2>Calibrate this phone</h2>
       <div class="mut">Hold a bank card against the screen and slide until the bar is exactly as wide as the card (85.6 mm). This makes motion line up between different phones.</div>
@@ -130,12 +136,63 @@ function phoneSetup(L, url) {
     <div class="card"><h2>Invite more phones</h2><div id="qr">${qrSvg(url)}</div></div>`;
 }
 
+/** To-scale picture of the table (mm). Phones show which way their top edge points; in free layout they can be dragged. */
+function tableMap(L) {
+  const W = L.world, free = L.layout.free, pad = free ? 50 : 6, isOwner = L.owner === client.me.id;
+  if (!W || !L.views) return '';
+  const vs = Object.entries(L.views), overlap = new Set();
+  for (const [a, va] of vs) for (const [b, vb] of vs) if (a < b && va.x < vb.x + vb.w - 1 && vb.x < va.x + va.w - 1 && va.y < vb.y + vb.h - 1 && vb.y < va.y + va.h - 1) { overlap.add(a); overlap.add(b); }
+  const rects = vs.map(([id, v]) => {
+    const p = L.players.find((q) => q.id === id), c = p?.color || '#888', can = id === client.me.id || isOwner;
+    const t = 5, notch = [[`${v.x + v.w / 2 - t},${v.y}`, `${v.x + v.w / 2 + t},${v.y}`, `${v.x + v.w / 2},${v.y + t}`], [`${v.x + v.w},${v.y + v.h / 2 - t}`, `${v.x + v.w},${v.y + v.h / 2 + t}`, `${v.x + v.w - t},${v.y + v.h / 2}`], [`${v.x + v.w / 2 - t},${v.y + v.h}`, `${v.x + v.w / 2 + t},${v.y + v.h}`, `${v.x + v.w / 2},${v.y + v.h - t}`], [`${v.x},${v.y + v.h / 2 - t}`, `${v.x},${v.y + v.h / 2 + t}`, `${v.x + t},${v.y + v.h / 2}`]][(v.rot / 90) % 4 | 0];
+    return `<g data-pid="${id}" style="${free && can ? 'cursor:grab' : ''}">
+      <rect x="${v.x}" y="${v.y}" width="${v.w}" height="${v.h}" rx="4" fill="${c}33" stroke="${overlap.has(id) ? '#ff5555' : c}" stroke-dasharray="${overlap.has(id) ? '4 3' : ''}" stroke-width="${id === client.me.id ? 2.4 : 1.2}"/>
+      <polygon points="${notch.join(' ')}" fill="${c}"/>
+      <text x="${v.x + v.w / 2}" y="${v.y + v.h / 2 + 2}" text-anchor="middle" font-size="${Math.min(9, v.w / 7)}" fill="#fff" pointer-events="none">${esc(p?.name || id)}</text>
+      ${can ? `<g data-rot="${id}" style="cursor:pointer"><circle cx="${v.x + v.w - 9}" cy="${v.y + 9}" r="7" fill="#000a" stroke="#fff6" stroke-width=".6"/><text x="${v.x + v.w - 9}" y="${v.y + 12.2}" text-anchor="middle" font-size="9" fill="#fff" pointer-events="none">↻</text></g>` : ''}
+    </g>`;
+  }).join('');
+  const warn = overlap.size ? '<div style="color:#ff7777;font-size:14px">⚠ Some phones overlap. Phones cannot lie on top of each other, so move them apart.</div>' : '';
+  return `${warn}<svg id="tmap" viewBox="${-pad} ${-pad} ${W.w + 2 * pad} ${W.h + 2 * pad}" style="width:100%;max-height:340px;background:#0e121b;border-radius:10px;touch-action:none">${rects}</svg>`;
+}
+
+/** Free layout: drag phones around, snapping edges to neighbours (keeping the table gap) and to a 0.5 mm grid. */
+function wireTableMap(L) {
+  const svg = $('#tmap'); if (!svg) return;
+  svg.querySelectorAll('[data-rot]').forEach((g) => (g.onpointerdown = (e) => { e.stopPropagation(); client.send('rotate', { id: g.dataset.rot }); }));
+  if (!L.layout.free) return;
+  const isOwner = L.owner === client.me.id, SNAP = 7;
+  svg.querySelectorAll('[data-pid]').forEach((g) => {
+    const id = g.dataset.pid; if (id !== client.me.id && !isOwner) return;
+    g.onpointerdown = (e) => {
+      if (e.target.closest('[data-rot]')) return;
+      const m = svg.getScreenCTM().inverse(), at = (ev) => { const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m); return p; };
+      const v = L.views[id], start = at(e), others = Object.entries(L.views).filter(([k]) => k !== id).map(([, o]) => o);
+      let cur = { x: v.x, y: v.y };
+      dragging = true; g.setPointerCapture(e.pointerId); g.style.cursor = 'grabbing';
+      g.onpointermove = (ev) => {
+        const p = at(ev); let x = v.x + p.x - start.x, y = v.y + p.y - start.y;
+        const snap = (val, size, cands) => { let best = val, bd = SNAP; for (const c of cands) for (const [off, d] of [[0, c], [size, c]]) { const dd = Math.abs(val + off - d); if (dd < bd) { bd = dd; best = d - off; } } return best; };
+        x = snap(x, v.w, others.flatMap((o) => [o.x, o.x + o.w, o.x + o.w + L.gap, o.x - L.gap]));
+        y = snap(y, v.h, others.flatMap((o) => [o.y, o.y + o.h, o.y + o.h + L.gap, o.y - L.gap]));
+        cur = { x, y };
+        g.style.transform = `translate(${x - v.x}px, ${y - v.y}px)`;                // preview: move the whole group (rect, notch, label)
+      };
+      g.onpointerup = () => { dragging = false; g.onpointermove = g.onpointerup = null; client.send('place', { id, x: cur.x, y: cur.y }); lastLobbyKey = ''; };
+    };
+  });
+}
+let dragging = false;
+
 function wirePhoneSetup(L) {
+  wireTableMap(L);
+  ui.querySelectorAll('[data-align]').forEach((b) => (b.onclick = () => client.send('align', { align: b.dataset.align })));
   const name = $('#name');
   if (name) name.onchange = () => { localStorage.setItem('name', name.value); client.send('name', { name: name.value }); };
   ui.querySelectorAll('[data-layout]').forEach((b) => (b.onclick = () => {
     const v = b.dataset.layout;
-    if (v === 'row' || v === 'col') client.send('layout', { auto: v });
+    if (v === 'free') client.send('layout', { free: true });
+    else if (v === 'row' || v === 'col') client.send('layout', { auto: v });
     else { const [c, r] = v.split('x').map(Number); client.send('layout', { cols: c, rows: r }); }
   }));
   ui.querySelectorAll('[data-slot]').forEach((s) => (s.onclick = () => client.send('swap', { to: +s.dataset.slot })));
@@ -192,7 +249,8 @@ const lastMoveAt = new Map();
 function norm(px, py) {
   if (surface.view) {
     const p = surface.toWorld(px, py), W = surface.world;
-    return { wx: p.x, wy: p.y, u: p.x / W.w, v: p.y / W.h, scale: 1 / surface.pxPerMm };
+    const l = surface.toLocal(px, py);
+    return { wx: p.x, wy: p.y, lx: l.x, ly: l.y, u: p.x / W.w, v: p.y / W.h, scale: 1 / surface.pxPerMm };
   }
   return { wx: 0, wy: 0, u: px / innerWidth, v: py / innerHeight, scale: 1 / getPxPerMm() };
 }
@@ -204,6 +262,7 @@ function send(type, ev) {
   if (type === 'up' && tr.length > 1) {
     const a = tr[Math.max(0, tr.length - 5)], b = tr[tr.length - 1], dt = Math.max(16, b.t - a.t) / 1000;
     vx = ((b.x - a.x) / dt) * n.scale; vy = ((b.y - a.y) / dt) * n.scale;
+    if (surface.view) { const w = surface.vecToWorld(vx, vy); vx = w.x; vy = w.y; }      // screen axes -> table axes (the phone may be turned)
   }
   const msg = mod.pointer({ type, id: ev.pointerId, ...n, vx, vy });
   if (msg) client.sendInput(msg, type === 'move');     // moves are loss-tolerant (unreliable channel); down/up are not

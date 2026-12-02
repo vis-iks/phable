@@ -3,6 +3,7 @@
 // Rules: 2 stones each per end, 3 ends. Closest to the button scores 1 point per stone that beats every
 // opponent's best stone. Stones that stop short of the hog line or leave the sheet are removed.
 import { Physics, pushHits } from '../physics.js';
+import { getArena } from '../arena.js';
 
 const STONES = 2, ENDS = 3, DAMP = 0.9;
 
@@ -17,7 +18,7 @@ export default {
   start(room) {
     const W = room.world, H = W.h;
     const sr = clamp(H * 0.05, 4, 9), houseR = Math.min(H * 0.34, W.w * 0.17);
-    const hx = Math.min(W.w * 0.8, W.w - houseR - 5), hy = H / 2;
+    const hx = Math.min(W.w * 0.8, W.w - houseR - 5), hy = getArena(room).lane(H / 2);        // the straightest corridor of screens (H/2 on a plain row)
     const geo = { sr, houseR, hx, hy, hog: W.w * 0.3, hack: Math.max(sr * 2 + 4, 12), icon: null };
     geo.icon = { x: geo.hack, y: H * 0.8, r: clamp(H * 0.09, 5, 8) };
     const vButton = (hx - geo.hack) * DAMP, D = clamp(W.w * 0.2, 30, 80);
@@ -57,8 +58,8 @@ export default {
       if (len < 6) return;                                // too small: cancel
       const sp = Math.min(len, d.D) * d.k;
       const id = 's' + ++d.seq, g = d.geo;
-      d.phys.addCircle({ id, x: g.hack, y: W.h / 2, r: g.sr, density: 1, restitution: 0.75, friction: 0, damping: DAMP, angularDamping: 0.4 });
-      d.phys.setPos(id, g.hack, W.h / 2, (dx / len) * sp, (dy / len) * sp);
+      d.phys.addCircle({ id, x: g.hack, y: g.hy, r: g.sr, density: 1, restitution: 0.75, friction: 0, damping: DAMP, angularDamping: 0.4 });
+      d.phys.setPos(id, g.hack, g.hy, (dx / len) * sp, (dy / len) * sp);
       d.phys.setSpin(id, -s.spin * 3);
       d.stones.push({ id, owner: player.id, spin: s.spin });
       s.stones.push({ id, owner: player.id });
@@ -74,7 +75,7 @@ export default {
     // out of play
     for (const st of [...d.stones]) {
       const p = d.phys.pos(st.id);
-      if (p.x < 0 || p.x > W.w || p.y < 0 || p.y > W.h) remove(d, s, st.id);
+      if (p.x < 0 || p.x > W.w || p.y < 0 || p.y > W.h || !getArena(room).open(p.x, p.y)) remove(d, s, st.id);
     }
     if (s.phase === 'sliding' && now - d.throwAt > 500 && d.phys.isSettled(5)) {
       for (const st of [...d.stones]) if (d.phys.pos(st.id).x < d.geo.hog) remove(d, s, st.id);   // short of the hog line

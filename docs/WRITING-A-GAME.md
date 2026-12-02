@@ -27,6 +27,9 @@ export const hint = 'Shown on controller phones in screen mode';
 Optional server fields: `layout: {auto:'row'}` (table arrangement applied on start), `minPlayers`, `hz` (tick rate, default 30),
 `needs` (text shown in the lobby), `onLayout(room)` (phones were rearranged).
 
+**Layouts.** Tables can be mixed, rotated and free-form: see `docs/LAYOUTS.md`. Anchor phone-fixed UI with `surface.screen()`, and keep physics
+objects off dead space with `getArena(room)` (`src/arena.js`).
+
 **Your code runs inside a guard.** If `start`, `input` or `tick` throws, the room stops the game, tells the host, and stays alive;
 other rooms are unaffected. Inputs reaching `input()` are already sanitised (`cleanInput` in `src/room.js`): `u`/`v` are finite and in 0..1,
 `vx`/`vy` are clamped, unknown fields are dropped. Do not read anything else off the raw message.

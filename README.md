@@ -2,7 +2,7 @@
 
 Party-game engine where **phones on a table become one shared screen**, or where phones are controllers for a big screen.
 
-- **Phones-only:** lay phones in a row (`n×1`), a 2×2, any grid. They form one continuous canvas: pucks, horses and enemies cross from one phone to the next.
+- **Phones-only:** lay phones in a row (`n×1`), a 2×2, any grid, or drag them into any shape (**free layout**), mixed portrait/landscape, each turned in 90° steps. They form one continuous canvas: pucks, horses and enemies cross from one phone to the next.
 - **Screen mode:** a TV/laptop shows the game; phones join by QR and are controllers (Jackbox style).
 - **Three ways to connect:** a cloud server (4G/5G/Wi-Fi), a **venue server** on your own Wi-Fi/hotspot (no internet needed), or **LAN mode** where one browser tab hosts the game over WebRTC.
 - **Realtime physics** (Box2D in mm), binary snapshots, client prediction, per-room render delay, reconnect/resume.
@@ -24,13 +24,14 @@ Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op tower defens
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit, trust boundaries, failure model |
 | [docs/WRITING-A-GAME.md](docs/WRITING-A-GAME.md) | Server + client game API, physics helper |
 | [docs/ILLUSION.md](docs/ILLUSION.md) | How separate phones act as one screen |
+| [docs/LAYOUTS.md](docs/LAYOUTS.md) | Grids, mixed portrait/landscape, rotation, free placement, dead space |
 | [docs/REALTIME.md](docs/REALTIME.md) | Where latency goes, 4G/LTE behaviour |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | Wire messages and binary frames |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) | |
 
 ## Status
 
-Tested: 46 automated tests (layout, physics, game rules, wire format, prediction accuracy, hostile-client robustness, simulated-LTE
+Tested: 71 automated tests (layout, physics, game rules, wire format, prediction accuracy, hostile-client robustness, simulated-LTE
 integration), configured to run in CI on Node 22. Browser behaviour has been checked in headless Chromium (cloud, LAN/WebRTC, relay).
 
 **Not yet verified:** real phones (iOS Safari especially), real venue Wi-Fi, real LTE. All latency numbers are from a simulator or from one

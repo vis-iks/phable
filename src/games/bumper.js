@@ -2,6 +2,7 @@
 // is a lunge. Get knocked off the (shrinking) arena and you lose a life. Last bumper standing wins.
 // Physics runs on the server (src/physics.js); clients interpolate snapshots.
 import { Physics } from '../physics.js';
+import { getArena } from '../arena.js';
 
 import { STEER_GAIN, STEER_MAX, STEER_RESP, DASH_SPEED, DASH_CD, DAMPING, MAX_SPEED } from '../../public/shared/bumper-model.js';
 const LIVES = 3, SHRINK_AFTER = 18000;
@@ -19,7 +20,8 @@ export default {
     d.R = clamp(m * 0.075, 6, 16);
     d.arena0 = { x: 4, y: 4, w: W.w - 8, h: W.h - 8 };
     // pegs: static obstacles
-    d.statics = [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]].map(([u, v], i) => ({ id: 'peg' + i, x: u * W.w, y: v * W.h, r: d.R * 0.7 }));
+    const arena = getArena(room);                             // blank areas (mixed phone shapes) are the void: pegs and spawns stay on screens
+    d.statics = [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]].map(([u, v], i) => { const q = arena.nearestOpen(u * W.w, v * W.h); return { id: 'peg' + i, x: q.x, y: q.y, r: d.R * 0.7 }; });
     for (const p of d.statics) d.phys.addCircle({ ...p, isStatic: true, restitution: 1.1 });
     // Steering must be applied EVERY 60 Hz substep (Box2D clears forces after each step), otherwise the
     // effective strength would depend on the server tick rate. The client prediction mirrors exactly this law.
@@ -35,7 +37,7 @@ export default {
     d.spawns = {};
     players.forEach((p, i) => {
       const a = (i / players.length) * Math.PI * 2 - Math.PI / 2;
-      d.spawns[p.id] = { x: W.w / 2 + Math.cos(a) * W.w * 0.32, y: W.h / 2 + Math.sin(a) * W.h * 0.32 };
+      d.spawns[p.id] = arena.nearestOpen(W.w / 2 + Math.cos(a) * W.w * 0.32, W.h / 2 + Math.sin(a) * W.h * 0.32);
       spawn(d, p.id);
       d.scores[p.id] ??= 0;
     });
@@ -87,7 +89,7 @@ export default {
         if (d.respawn[p.id]) { if (now >= d.respawn[p.id]) { delete d.respawn[p.id]; spawn(d, p.id); } continue; }
         if (!d.phys.has(p.id)) continue;
         const q = d.phys.pos(p.id);
-        if (q.x < A.x || q.x > A.x + A.w || q.y < A.y || q.y > A.y + A.h) {       // ring-out
+        if (q.x < A.x || q.x > A.x + A.w || q.y < A.y || q.y > A.y + A.h || !getArena(room).open(q.x, q.y)) {       // ring-out (or into the void)
           d.phys.remove(p.id);
           if (--p.lives > 0) d.respawn[p.id] = now + 1500;
         }

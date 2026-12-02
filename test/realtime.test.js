@@ -66,7 +66,7 @@ test('clock sync picks the median of the best (lowest-RTT) samples', () => {
 function bumperRoom() {
   let t = 9_000_000;
   const players = [0, 1].map((i) => ({ id: 'p' + i, name: 'P' + i, color: '#111111', n: i }));
-  const lay = computeLayout({ cols: 2, rows: 2, slots: ['p0', 'p1', null, null], sizes: { p0: { w: 65, h: 140 }, p1: { w: 65, h: 140 } }, gap: 12 });
+  const lay = computeLayout({ cols: 2, rows: 2, slots: ['p0', 'p1', 'p2', 'p3'], sizes: Object.fromEntries(['p0', 'p1', 'p2', 'p3'].map((id) => [id, { w: 65, h: 140 }])), gap: 12 });   // a full 2x2 table: no dead space
   return { mode: 'phones', world: lay.world, views: lay.views, players, data: {}, state: null, now: () => t, advance(ms) { t += ms; }, t: () => t };
 }
 const STEP = 1000 / 60;

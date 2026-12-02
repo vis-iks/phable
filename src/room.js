@@ -1,4 +1,5 @@
-import { computeLayout } from './layout.js';
+import { computeLayout, chainOrder } from './layout.js';
+import { ROTS } from '../public/shared/xform.js';
 import { games } from './games/index.js';
 import { encodeFrame, sameFrame } from '../public/shared/frames.js';
 
@@ -22,7 +23,9 @@ export class Room {
     this.mode = mode;
     this.onEmpty = onEmpty;
     this.devices = new Map();          // id -> device
-    this.layout = { cols: 1, rows: 1, auto: 'row' };
+    this.layout = { cols: 1, rows: 1, auto: 'row', align: 'center', free: false };
+    this.place = {};                   // free layout: device id -> {x,y} (mm, top-left of its footprint)
+    this.layoutVersion = 0;            // bumped whenever views change (games cache derived geometry on it)
     this.slots = [];                   // slot index -> device id | null
     this.gap = 12;                     // mm of bezel/table between phones
     this.world = { w: 0, h: 0 };
@@ -59,7 +62,7 @@ export class Room {
       id, n, ws, role,
       name: cleanName(name) || (role === 'screen' ? 'Screen' : `Player ${phoneCount + 1}`),
       color: COLORS[(n - 1) % COLORS.length],
-      size: toMm(screen), slot: -1, token: randomToken(), away: false, need: 0,
+      size: toMm(screen), rot: 0, slot: -1, token: randomToken(), away: false, need: 0,
     };
     this.devices.set(id, dev);
     if (!this.owner || (this.mode === 'screen' && role === 'screen')) this.owner = id;
@@ -96,14 +99,14 @@ export class Room {
 
   leave(dev) {
     clearTimeout(dev.timer);
-    this.devices.delete(dev.id);
+    this.devices.delete(dev.id); delete this.place[dev.id];
     if (this.owner === dev.id) {
       const next = this.mode === 'screen' ? [...this.devices.values()].find((d) => d.role === 'screen') : this.phones[0];
       this.owner = next ? next.id : null;
     }
     if (this.devices.size === 0) { this.stopGame(); this.onEmpty?.(); return; }
     // a phone physically removed from a row: close the gap
-    if (this.layout.auto) this.slots = this.slots.filter((s) => s && s !== dev.id);
+    if (this.layout.auto || this.layout.free) this.slots = this.slots.filter((s) => s && s !== dev.id);
     this.rebuildSlots();
     this.game?.onLeave?.(this, dev);
     this.broadcastLobby();
@@ -116,8 +119,14 @@ export class Room {
     const phones = this.phones.sort((a, b) => a.n - b.n);
     if (this.mode === 'screen') {
       phones.forEach((p) => (p.slot = -1));
-      this.layout = { cols: 1, rows: 1, auto: null };
+      this.layout = { cols: 1, rows: 1, auto: null, align: 'center', free: false };
       this.slots = [this.owner];
+    } else if (this.layout.free) {
+      const ids = new Set(phones.map((p) => p.id));
+      const cur = this.slots.filter((s) => s && ids.has(s));
+      for (const p of phones) if (!cur.includes(p.id)) cur.push(p.id);
+      this.slots = cur;
+      this.layout = { ...this.layout, cols: Math.max(cur.length, 1), rows: 1, auto: null };
     } else {
       const ids = new Set(phones.map((p) => p.id));
       if (this.layout.auto) {
@@ -125,8 +134,8 @@ export class Room {
         for (const p of phones) if (!cur.includes(p.id)) cur.push(p.id);
         this.slots = cur;
         const n = Math.max(cur.length, 1);
-        if (this.layout.auto === 'row') this.layout = { cols: n, rows: 1, auto: 'row' };
-        else this.layout = { cols: 1, rows: n, auto: 'col' };
+        if (this.layout.auto === 'row') this.layout = { ...this.layout, cols: n, rows: 1, auto: 'row' };
+        else this.layout = { ...this.layout, cols: 1, rows: n, auto: 'col' };
       } else {
         const size = this.layout.cols * this.layout.rows;
         const cur = Array.from({ length: size }, (_, i) => (ids.has(this.slots[i]) ? this.slots[i] : null));
@@ -137,25 +146,62 @@ export class Room {
     }
     const sizes = {};
     for (const d of this.devices.values()) sizes[d.id] = d.size;
-    const out = computeLayout({ ...this.layout, slots: this.slots, sizes, gap: this.mode === 'screen' ? 0 : this.gap });
+    const rots = {};
+    for (const d of this.devices.values()) rots[d.id] = this.mode === 'screen' ? 0 : d.rot;
+    const out = computeLayout({ ...this.layout, slots: this.slots, sizes, rots, gap: this.mode === 'screen' ? 0 : this.gap, free: this.layout.free && this.mode === 'phones' ? this.place : null });
     this.world = out.world;
     this.views = out.views;
+    if (this.layout.free && this.mode === 'phones') {
+      // free layouts have no rows: give games an order where each phone neighbours the previous one
+      this.slots = chainOrder(out.views);
+      phones.forEach((p) => (p.slot = this.slots.indexOf(p.id)));
+      for (const id of this.slots) this.place[id] = { x: out.views[id].x, y: out.views[id].y };      // keep placements normalised
+    }
+    this.layoutVersion++;
   }
 
   setLayout(dev, msg) {
     if (this.mode !== 'phones') return;
-    if (msg.auto === 'row' || msg.auto === 'col') this.layout = { ...this.layout, auto: msg.auto };
+    const align = this.layout.align;
+    if (msg.free === true) {
+      // switch to free placement, starting from where the grid currently puts everyone
+      this.place = Object.fromEntries(Object.entries(this.views).map(([id, v]) => [id, { x: v.x, y: v.y }]));
+      this.layout = { ...this.layout, free: true, auto: null };
+    } else if (msg.auto === 'row' || msg.auto === 'col') this.layout = { ...this.layout, auto: msg.auto, free: false };
     else {
-      const cols = clamp(msg.cols | 0, 1, 6), rows = clamp(msg.rows | 0, 1, 6);
+      const cols = clamp(finite(msg.cols, 1) | 0, 1, 6), rows = clamp(finite(msg.rows, 1) | 0, 1, 6);
       const keep = this.slots.filter(Boolean);
-      this.layout = { cols, rows, auto: null };
+      this.layout = { cols, rows, auto: null, align, free: false };
       this.slots = Array.from({ length: cols * rows }, (_, i) => keep[i] || null);
     }
     this.afterLayoutChange();
   }
 
+  /** Who may change a device's rotation/placement: the device itself, or the room owner on its behalf. */
+  target(dev, id) {
+    const t = typeof id === 'string' ? this.devices.get(id) : dev;
+    return t && t.role === 'phone' && (t === dev || dev.id === this.owner) ? t : null;
+  }
+  setAlign(dev, align) {
+    if (this.mode !== 'phones' || !['start', 'center', 'end'].includes(align)) return;
+    this.layout = { ...this.layout, align }; this.afterLayoutChange();
+  }
+  rotate(dev, msg) {
+    const t = this.target(dev, msg.id);
+    if (!t || this.mode !== 'phones') return;
+    t.rot = Number.isFinite(msg.rot) && ROTS.includes(msg.rot) ? msg.rot : (t.rot + 90) % 360;      // no value: turn clockwise
+    this.afterLayoutChange();
+  }
+  /** Free layout: put a phone's footprint top-left at (x,y) mm. Snapped to 0.5 mm, kept within a sane range. */
+  placeDevice(dev, msg) {
+    const t = this.target(dev, msg.id);
+    if (!t || this.mode !== 'phones' || !this.layout.free || !Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
+    this.place[t.id] = { x: Math.round(clamp(msg.x, -3000, 3000) * 2) / 2, y: Math.round(clamp(msg.y, -3000, 3000) * 2) / 2 };
+    this.afterLayoutChange();
+  }
+
   swapSlots(dev, a, b) {
-    if (this.mode !== 'phones' || this.layout.auto && b >= this.slots.length) return;
+    if (this.mode !== 'phones' || this.layout.free || this.layout.auto && b >= this.slots.length) return;
     if (b < 0 || b >= this.layout.cols * this.layout.rows) return;
     while (this.slots.length <= Math.max(a, b)) this.slots.push(null);
     [this.slots[a], this.slots[b]] = [this.slots[b], this.slots[a]];
@@ -210,6 +256,9 @@ export class Room {
       case 'screen': dev.size = toMm(msg); this.rebuildSlots(); this.game?.onLayout?.(this); return this.pushLayouts();
       case 'name': dev.name = cleanName(msg.name) || dev.name; return this.broadcastLobby();
       case 'layout': return this.setLayout(dev, msg);
+      case 'align': return this.setAlign(dev, msg.align);
+      case 'rotate': return this.rotate(dev, msg);
+      case 'place': return this.placeDevice(dev, msg);
       case 'gap': this.gap = clamp(finite(msg.gap, 0), 0, 40); return this.afterLayoutChange();
       case 'swap': return this.swapSlots(dev, dev.slot, finite(msg.to, -1) | 0);
       case 'startGame': if (dev.id === this.owner && typeof msg.id === 'string') this.startGame(msg.id); return;
@@ -235,8 +284,8 @@ export class Room {
   broadcastLobby() {
     this.broadcast('lobby', {
       code: this.code, mode: this.mode, owner: this.owner, gap: this.gap,
-      layout: this.layout, slots: this.slots,
-      players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, slot: p.slot, away: p.away })),
+      layout: this.layout, slots: this.slots, world: this.world, views: this.views,
+      players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, slot: p.slot, away: p.away, rot: p.rot })),
       game: this.game?.id || null,
       games: Object.values(games).filter((g) => g.modes.includes(this.mode)).map((g) => ({ id: g.id, name: g.name, blurb: g.blurb, needs: g.needs || '' })),
     });
@@ -249,7 +298,7 @@ export class Room {
     if (g.minPlayers && this.players.length < g.minPlayers) return this.notify(`${g.name} needs at least ${g.minPlayers} phones.`);
     this.stopGame();
     // a game can ask for a table arrangement ({auto:'row'}) - apply it before the game reads room.world
-    if (this.mode === 'phones' && g.layout?.auto && this.layout.auto !== g.layout.auto) {
+    if (this.mode === 'phones' && g.layout?.auto && !this.layout.free && this.layout.auto !== g.layout.auto) {
       this.layout = { ...this.layout, auto: g.layout.auto };
       this.rebuildSlots(); this.pushLayouts();
     }

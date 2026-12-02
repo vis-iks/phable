@@ -27,7 +27,7 @@ Games never know which. Transports are interchangeable (`WsTransport`, `P2PClien
 
 | Layer | Files | Responsibility |
 |---|---|---|
-| Geometry | `src/layout.js`, `public/lib/surface.js` | World in mm, a `view` rect per phone, bezel gaps, px↔mm calibration |
+| Geometry | `src/layout.js`, `src/arena.js`, `public/shared/xform.js`, `public/lib/surface.js` | World in mm, a `view` per phone (grid or free, rotated), bezel gaps, dead space, px↔mm calibration |
 | Room | `src/room.js` | Devices, slots, lobby, game lifecycle, state sync (JSON meta + binary frames), room-wide render delay, resume/grace |
 | Games | `src/games/*`, `public/games/*` | Rules (server) and drawing/touch (client) |
 | Physics | `src/physics.js`, `public/shared/bumper-model.js` | Server Box2D in mm; client prediction mirrors the server law |

@@ -39,10 +39,10 @@ export function draw(ctx, f) {
   for (const h of s.hits) { const a = (now - h.t) / 500; if (a < 0 || a > 1) continue; ctx.strokeStyle = `rgba(30,40,60,${1 - a})`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(h.x, h.y, 2 + a * 9, 0, 7); ctx.stroke(); }
 
   // scoreboard fixed to each phone's top, big banners in world space (spanning phones)
-  if (v) {
+  surface?.screen(ctx, ({ w }) => {                      // upright for whoever holds this phone, however it is turned
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = 'bold 6px system-ui'; ctx.fillStyle = '#1a2330';
-    ctx.fillText(`${s.score[0]}  –  ${s.score[1]}`, v.x + v.w / 2, v.y + 2);
-  }
+    ctx.fillText(`${s.score[0]}  –  ${s.score[1]}`, w / 2, 2);
+  });
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const left = (s.startAt - now) / 1000, fs = Math.min(W.h * 0.5, 40);
   if (left > 0) { ctx.fillStyle = '#1a2330'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(Math.ceil(left), W.w / 2, W.h / 2); }

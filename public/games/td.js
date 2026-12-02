@@ -7,7 +7,7 @@ const COLORS = { g: '#ffe066', b: '#ff8a3d', f: '#7fd8ff' };
 let selected = 'g';           // this phone's tower choice (the server remembers it per player, and every build tap repeats it)
 let padMode = false;          // true while this device is a controller for a big screen (no view of the world)
 let view = null;              // this phone's own view rect in world mm (phones mode)
-const PICK_H = (v) => Math.min(16, v.h * 0.2);
+const PICK_H = (d) => Math.min(16, d.h * 0.2);        // picker strip height; `d` = this phone's own screen size in mm
 
 export function draw(ctx, f) {
   const { state: s, world: W, now, surface } = f, path = makePath(s.path);
@@ -66,14 +66,13 @@ export function draw(ctx, f) {
       ctx.beginPath(); ctx.arc(h.x1, h.y1, 4 + a * (h.k === 'b' ? 12 : 9), 0, 7); ctx.stroke();
     }
   }
-  if (view) {                                                         // HUD + picker fixed to this phone's own screen
-    const v = view;
+  surface?.screen(ctx, (dev) => {                                      // HUD + picker fixed to this phone's own screen, upright
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = 'bold 4.4px system-ui'; ctx.fillStyle = '#fff';
-    ctx.fillText(`💰${s.gold}  ❤${s.lives}  🌊${Math.max(1, s.wave)}/${s.waves}`, v.x + 3, v.y + 3);
+    ctx.fillText(`💰${s.gold}  ❤${s.lives}  🌊${Math.max(1, s.wave)}/${s.waves}`, 3, 3);
     const wait = (s.waveAt - now) / 1000;
-    if (s.phase === 'prep' && wait > 0) { ctx.fillStyle = '#ffd60a'; ctx.fillText(`Wave ${s.wave + 1} in ${Math.ceil(wait)}s: build!`, v.x + 3, v.y + 9); }
-    picker(ctx, v.x, v.y + v.h - PICK_H(v), v.w, PICK_H(v), s.gold);
-  }
+    if (s.phase === 'prep' && wait > 0) { ctx.fillStyle = '#ffd60a'; ctx.fillText(`Wave ${s.wave + 1} in ${Math.ceil(wait)}s: build!`, 3, 9); }
+    picker(ctx, 0, dev.h - PICK_H(dev), dev.w, PICK_H(dev), s.gold);
+  });
   if (s.phase === 'won' || s.phase === 'lost') {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const fs = Math.min(W.h * 0.12, 16);
     ctx.fillStyle = '#000b'; ctx.fillRect(0, W.h / 2 - fs * 1.4, W.w, fs * 2.8);
@@ -119,10 +118,10 @@ export function pointer(e) {
   if (e.type !== 'down') return null;
   if (padMode) {                                                     // phone = pad: bottom 22% is the picker
     if (e.v >= 0.78) { selected = KEYS[Math.min(KEYS.length - 1, Math.floor(clamp01(e.u) * KEYS.length))]; return { k: selected }; }
-  } else if (view) {
-    const ph = PICK_H(view);
-    if (e.wy >= view.y + view.h - ph && e.wx >= view.x && e.wx <= view.x + view.w) {
-      selected = KEYS[Math.min(KEYS.length - 1, Math.floor(((e.wx - view.x) / view.w) * KEYS.length))];
+  } else if (view) {                                                 // picker strip is in the phone's own (upright) screen coordinates
+    const dev = { w: view.dw, h: view.dh };
+    if (e.ly >= dev.h - PICK_H(dev)) {
+      selected = KEYS[Math.min(KEYS.length - 1, Math.floor(clamp01(e.lx / dev.w) * KEYS.length))];
       return { k: selected };
     }
   }
