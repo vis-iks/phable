@@ -1,0 +1,22 @@
+app = "partytable"
+primary_region = "ams"   # pick the region closest to your players
+
+[env]
+  TRUST_PROXY = "1"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = false   # rooms live in memory: never stop the machine mid-game
+  auto_start_machines = false
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+
+  [[http_service.checks]]
+    path = "/healthz"
+    interval = "15s"
+    timeout = "3s"
+    grace_period = "5s"

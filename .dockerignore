@@ -1,0 +1,9 @@
+node_modules
+public/vendor
+.git
+.github
+test
+tools
+docs
+*.log
+.env

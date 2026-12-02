@@ -1,0 +1,44 @@
+# PartyTable
+
+Party-game engine where **phones on a table become one shared screen**, or where phones are controllers for a big screen.
+
+- **Phones-only:** lay phones in a row (`n×1`), a 2×2, any grid. They form one continuous canvas: pucks, horses and enemies cross from one phone to the next.
+- **Screen mode:** a TV/laptop shows the game; phones join by QR and are controllers (Jackbox style).
+- **Three ways to connect:** a cloud server (4G/5G/Wi-Fi), a **venue server** on your own Wi-Fi/hotspot (no internet needed), or **LAN mode** where one browser tab hosts the game over WebRTC.
+- **Realtime physics** (Box2D in mm), binary snapshots, client prediction, per-room render delay, reconnect/resume.
+
+```
+npm install
+npm start          # prints the address + a QR code for phones on your network
+npm run check      # lint + tests
+```
+
+Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op tower defense), `hockey`.
+
+## Docs
+
+| | |
+|---|---|
+| [docs/VENUE.md](docs/VENUE.md) | **Running it at a cafe**: setups, hotspot, Wi-Fi pitfalls, troubleshooting |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Config, Docker, Fly.io, health checks |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit, trust boundaries, failure model |
+| [docs/WRITING-A-GAME.md](docs/WRITING-A-GAME.md) | Server + client game API, physics helper |
+| [docs/ILLUSION.md](docs/ILLUSION.md) | How separate phones act as one screen |
+| [docs/REALTIME.md](docs/REALTIME.md) | Where latency goes, 4G/LTE behaviour |
+| [docs/PROTOCOL.md](docs/PROTOCOL.md) | Wire messages and binary frames |
+| [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) | |
+
+## Status
+
+Tested: 37 automated tests (layout, physics, game rules, wire format, prediction accuracy, hostile-client robustness, simulated-LTE
+integration), configured to run in CI on Node 22. Browser behaviour has been checked in headless Chromium (cloud, LAN/WebRTC, relay).
+
+**Not yet verified:** real phones (iOS Safari especially), real venue Wi-Fi, real LTE. All latency numbers are from a simulator or from one
+machine. Rehearse on your actual devices before relying on it. See [docs/VENUE.md](docs/VENUE.md).
+
+## Ideas not built
+
+Tilt-as-gravity, auto-detected phone arrangement, rotation-aware layouts, persistence, horizontal scaling (rooms are in memory: one instance),
+WebTransport / TURN, more co-op games, a Colyseus/Phaser adapter (`Room.handle` and `layout.js` are the seams).
+
+MIT licensed.

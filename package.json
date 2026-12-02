@@ -1,0 +1,38 @@
+{
+  "name": "partytable",
+  "version": "0.1.0",
+  "description": "Party-game engine where phones lying on a table become one big screen. Realtime physics, QR join, LAN or cloud.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "keywords": [
+    "party-game",
+    "multiplayer",
+    "websocket",
+    "webrtc",
+    "physics",
+    "phones",
+    "local-multiplayer"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "lint": "eslint .",
+    "check": "npm run lint && npm test",
+    "postinstall": "node scripts/vendor.mjs"
+  },
+  "dependencies": {
+    "planck": "^1.4.2",
+    "qrcode-generator": "^1.4.4",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0"
+  }
+}
