@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Phaser 4.2.1 renderer (`public/lib/stage.js`, `docs/PHASER.md`): a game exports `stage` and Phaser draws each phone's slice (camera = Surface transform at every
-  rotation, upright UI camera, shared shake), lazy-loaded, with the Canvas `draw()` as fallback. Sports Day has a 16-bit pixel look, tween title cards and a podium finale.
+  rotation, upright UI camera, shared shake), lazy-loaded, with the Canvas `draw()` as fallback. Sports Day has a Sokpop-style look (pixel blobs with moods and silly hats, jelly squash, shouted words, bouncing letters, a loud colour world per minigame, tween title cards, podium finale).
 - Server compresses vendor files once and keeps them in memory; `tools/stage-check.mjs` verifies the camera maths in a browser.
 - Engine layer (`src/engine/`, `docs/ENGINE.md`): `defineGame()` with a phase state machine (timers, `until`, enter/leave), roster and scores, seeded RNG,
   effects, leave/layout policy. Sports Day and Crazy Course are built on it; the other games still use the plain module shape (both work).

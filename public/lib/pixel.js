@@ -17,14 +17,14 @@ export function shade(hex, k) {
 
 export const INK = '#1a1c2c';
 
-/** A 16x14 blob in the player's colour, with outline, shading and googly eyes. */
-export const BLOB = [
+/** A 16x13 blob body with NO face; faces are overlaid so one character can feel things (see FACES). */
+export const BODY = [
   '....oooooooo....',
   '..oooBBBBBBooo..',
   '.ooBBBBBBBBBBoo.',
   '.oBBBBBBBBBBBBo.',
-  'oBBBBwwBBwwBBBBo',
-  'oBBBBwkBBwkBBBBo',
+  'oBBBBBBBBBBBBBBo',
+  'oBBBBBBBBBBBBBBo',
   'oBBBBBBBBBBBBBBo',
   'oBBBBBBBBBBBBBDo',
   'oBBBBBBBBBBBBDDo',
@@ -33,10 +33,50 @@ export const BLOB = [
   '..oooDDDDDDooo..',
   '....oooooooo....',
 ];
-export function blobTexture(scene, color) {
-  return pixelTexture(scene, 'blob' + color, BLOB, { o: INK, B: color, D: shade(color, 0.7), w: '#ffffff', k: INK });
+export const BLOB = BODY;                                   // (kept for tests: rectangular map check)
+export const BLOB_SIZE = { w: 16, h: BODY.length };
+
+/** Face overlays, same grid as BODY ('.' = leave the body alone): k ink, w white, r tongue/pink. Goofy on purpose. */
+export const FACES = {
+  normal: { 4: '.....ww..ww.....', 5: '.....wk..wk.....', 8: '.....k....k.....', 9: '......kkkk......' },
+  blink: { 5: '.....kk..kk.....', 8: '.....k....k.....', 9: '......kkkk......' },
+  happy: { 4: '.....k....k.....', 5: '....k.k..k.k....', 8: '.....kkkkkk.....', 9: '.....krrrrk.....', 10: '......kkkk......' },
+  strain: { 4: '....kk....kk....', 5: '.....kk..kk.....', 8: '....kkkkkkkk....', 9: '....kwkwkwkw....', 10: '....kkkkkkkk....' },
+  shock: { 3: '.....ww..ww.....', 4: '....wwww.wwww...', 5: '....wkkw.wkkw...', 6: '....wwww.wwww...', 8: '.......kk.......', 9: '......k..k......', 10: '.......kk.......' },
+  dead: { 4: '....k.k..k.k....', 5: '.....k....k.....', 6: '....k.k..k.k....', 8: '.....kkkkkk.....', 9: '......rrrr......', 10: '......rrrr......' },
+};
+/** Body + face composed into one texture per (colour, face). */
+export function faceTexture(scene, color, face = 'normal') {
+  const key = `blob${color}${face}`;
+  if (scene.textures.exists(key)) return key;
+  const rows = BODY.map((r, y) => { const f = FACES[face]?.[y]; if (!f) return r; return [...r].map((c, x) => (f[x] && f[x] !== '.' ? f[x] : c)).join(''); });
+  return pixelTexture(scene, key, rows, { o: INK, B: color, D: shade(color, 0.7), w: '#ffffff', k: INK, r: '#ff6f91' });
 }
-export const BLOB_SIZE = { w: 16, h: BLOB.length };
+export const blobTexture = (scene, color) => faceTexture(scene, color, 'normal');
+
+/** Silly hats: 12-ish wide, drawn on top of the head. */
+export const HATS = {
+  crown: { rows: ['y..y..y..y.', 'yyyyyyyyyyy', 'yoyyyyyyoyy', 'yyyyyyyyyyy'], pal: { y: '#ffd23f', o: '#ee4266' } },
+  party: { rows: ['.....p.....', '....pwp....', '....wpw....', '...pwpwp...', '..pwpwpwp..', '.ppppppppp.'], pal: { p: '#ff6fb5', w: '#ffffff' } },
+  top: { rows: ['..kkkkkk..', '..kkkkkk..', '..kRRRRk..', '..kkkkkk..', 'kkkkkkkkkk'], pal: { k: INK, R: '#ee4266' } },
+  prop: { rows: ['..bbbbbbb..', '....ooo....', '..mmmmmmm..', '.mmmmmmmmm.'], pal: { b: '#2ee6a8', o: INK, m: '#7b5cff' } },
+  sprout: { rows: ['..g.gg..', '.gggg...', '..gg.g..', '...gg...', '...ss...'], pal: { g: '#3ddc84', s: '#8a5a2b' } },
+  cone: { rows: ['....y....', '....y....', '...yoy...', '..yoooy..', '.yyyyyyy.'], pal: { y: '#ffb627', o: '#ff6b35' } },
+};
+export const HAT_KEYS = Object.keys(HATS);
+export function hatTexture(scene, name) { const h = HATS[name]; return pixelTexture(scene, 'hat_' + name, h.rows, h.pal); }
+export const hatHeight = (name) => HATS[name].rows.length;
+
+/** Loud two-colour backgrounds (stripes, dots, checks) that scroll slowly. */
+export function patternTexture(scene, kind, a, b) {
+  const key = `pat_${kind}${a}${b}`;
+  const rows = {
+    stripes: Array.from({ length: 16 }, (_, y) => [...'aaaaaaaabbbbbbbb'].map((_, x) => ((x + y) % 16 < 8 ? 'a' : 'b')).join('')),
+    dots: Array.from({ length: 16 }, (_, y) => [...'................'].map((_, x) => ((x % 8 < 2 && y % 8 < 2) ? 'b' : 'a')).join('')),
+    check: Array.from({ length: 16 }, (_, y) => [...'................'].map((_, x) => (((x >> 3) + (y >> 3)) % 2 ? 'b' : 'a')).join('')),
+  }[kind];
+  return pixelTexture(scene, key, rows, { a, b });
+}
 
 const BOMB = [
   '.....yy..',
@@ -60,4 +100,4 @@ const ROPE = ['bbbbllll', 'dddbbbbl'];
 export function ropeTexture(scene) { return pixelTexture(scene, 'rope', ROPE, { b: '#a77b5b', l: '#c9a67f', d: '#733e39' }); }
 
 const FLAG = ['.pppp...', '.pppppp.', '.pppppppp', '.pppppp.', '.pppp...', '.p......', '.p......', '.p......', '.p......', '.p......', '.p......', 'pppp....'];
-export function flagTexture(scene) { return pixelTexture(scene, 'flag', FLAG, { p: '#ef7d57' }); }
+export function flagTexture(scene) { return pixelTexture(scene, 'flag', FLAG, { p: '#ffe66d' }); }

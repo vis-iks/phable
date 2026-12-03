@@ -47,8 +47,18 @@ requests on a cafe network and nothing to license.
 - **WebGL required.** If it cannot load or start, that phone falls back to the game's `draw()`; the rest of the room is unaffected.
 - **Pixel unevenness:** sprites keep one world size so seams match, which means one texel is not a whole number of device pixels. Pixels can differ
   by a device pixel in width; it is visible only when you look for it.
-- **Fonts:** text uses the system monospace font with a heavy outline. A real pixel font would need a font file served from `/vendor`.
+- **Text:** build all text from one glyph atlas (`word()` in `sports.stage.js`), not from many `Text` objects. Each `Text` is its own canvas texture, and
+  a frame with more than ~16 of them overflows Phaser's texture batch: we saw glyphs chopped in half. Rotating `Text` under nearest-neighbour
+  filtering also shreds glyphs, so the atlas is smooth-filtered and drawn at about one texel per device pixel. Limits: the atlas has Latin letters,
+  digits and common punctuation (other characters show as `?`), and it uses the system monospace font; a custom font needs a file served from `/vendor`.
 - **Sound** is not Phaser's: it comes from `lib/sfx.js`, driven by the same server events as before.
 - **Unverified:** checked only in headless Chromium with software WebGL (SwiftShader). Not tried on real phones, iOS Safari, or low-end Android,
   and no real frame-rate measurement exists. Do that before porting more games.
 - The Phaser `scene` and Arcade/Matter physics are deliberately unused: the server owns the simulation.
+
+## The look: Sokpop-style, not just "16-bit"
+
+Pixel sprites are the base, but the feel comes from the goofiness: characters with moods (`FACES` in `lib/pixel.js`: normal, blink, happy, strain, shock, dead)
+and silly hats, jelly squash from a damped spring that every tap kicks, shouted onomatopoeia (`shout()`), bouncing letters, a loud flat colour world per minigame
+with slowly scrolling patterns (a pure function of server time, so all phones scroll together), tilted cards with hard shadows, and tween cutscenes.
+Keep new games in that spirit: every event should *do* something to a character.

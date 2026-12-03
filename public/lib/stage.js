@@ -61,7 +61,7 @@ export class Stage {
     const sc = this.scene, v = this.surface.view; if (!sc || !f) return;
     this.canvas.style.display = v ? 'block' : 'none';
     if (!v) return;
-    const z = this.surface.pxPerMm * this.surface.dpr, main = sc.cameras.main, ui = sc.uiCam, sh = shakeOffset(f.state, f.now) || { x: 0, y: 0 };
+    const z = (sc.pxZoom = this.surface.pxPerMm * this.surface.dpr), main = sc.cameras.main, ui = sc.uiCam, sh = shakeOffset(f.state, f.now) || { x: 0, y: 0 };
     main.setZoom(z); main.setRotation((-(v.rot || 0) * Math.PI) / 180);
     main.centerOn(v.x + v.w / 2 + sh.x, v.y + v.h / 2 + sh.y);
     ui.setZoom(z); ui.centerOn(v.dw / 2, v.dh / 2);
