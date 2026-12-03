@@ -1,6 +1,7 @@
 import { PartyClient, screenInfo, getPxPerMm, setPxPerMm } from './lib/client.js';
 import { Surface } from './lib/surface.js';
 import { Stage } from './lib/stage.js';
+import { Stage3D } from './lib/stage3d.js';
 import { shakeOffset } from './lib/juice.js';
 import { unlock as unlockAudio, play as playSfx } from './lib/sfx.js';
 
@@ -209,15 +210,23 @@ function wirePhoneSetup(L) {
 }
 
 // ---------------------------------------------------------------- game
-let stage = null;                    // Phaser renderer of the current game, if it has one (see lib/stage.js)
+let stage = null;                    // Phaser (lib/stage.js) or Three.js (lib/stage3d.js) renderer of the current game, if it has one
+const want3d = () => { try { return params.get('view') === '3d' || (params.get('view') !== '2d' && localStorage.getItem('pt-view') === '3d'); } catch { return false; } };
+const view3d = document.getElementById('view3d');
+view3d.onclick = () => { try { localStorage.setItem('pt-view', want3d() ? '2d' : '3d'); } catch {} params.delete('view'); modId = null; if (client.game) enterGame(); };
 async function enterGame() {
   if (modId !== client.game) {
     const id = client.game; modId = id; mod = null; stage?.destroy(); stage = null;
     const loaded = await import(`/games/${id}.js`);
-    if (loaded.stage) {
+    if (loaded.stage3d && want3d()) {
+      try { stage = await Stage3D.create({ surface, client, spec: loaded.stage3d, frame: frameInfo }); }
+      catch (e) { console.error('Three.js unavailable, falling back to 2D:', e); stage = null; }
+    }
+    if (!stage && loaded.stage) {
       try { stage = await Stage.create({ surface, spec: loaded.stage, frame: frameInfo }); }
       catch (e) { console.error('Phaser unavailable, falling back to Canvas 2D:', e); stage = null; }     // the game keeps a draw() for this
     }
+    view3d.style.display = loaded.stage3d ? 'block' : 'none'; view3d.textContent = want3d() ? '2D' : '3D';
     mod = loaded;
     if (!gameStartedOnce) { gameStartedOnce = true; requestAnimationFrame(loop); }
   }

@@ -14,7 +14,7 @@ npm start          # prints the address + a QR code for phones on your network
 npm run check      # lint + tests
 ```
 
-Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op tower defense: gun/blast/frost towers, 5 enemy types, 8 waves), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob).
+Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Tower-Defense: build the maze with gun/blast/frost towers, 5 enemy types, 8 waves; has a 3D diorama view), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob).
 
 ## Docs
 

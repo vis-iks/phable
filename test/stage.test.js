@@ -33,3 +33,10 @@ test('server: Phaser is served cached and gzipped, compressed once', { skip: !fs
     assert.ok(performance.now() - t < 500);
   } finally { await s.close(); }
 });
+
+test('3D stage games export the stage3d contract and the 2D fallback; the 3D modules import without a browser', async () => {
+  const m = await import('../public/games/td.js');
+  for (const k of ['create', 'update', 'hud']) assert.equal(typeof m.stage3d[k], 'function', k);
+  assert.equal(typeof m.stage.update, 'function'); assert.equal(typeof m.draw, 'function');
+  await import('../public/lib/stage3d.js'); await import('../public/lib/tentacle-3d.js');     // Three.js itself is only loaded lazily in the browser
+});

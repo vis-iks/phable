@@ -2,6 +2,7 @@ import { PICKS, ENEMIES } from '../shared/td-model.js';
 import { Router, CELL, cellCenter } from '../shared/td-grid.js';
 
 export { stage } from './td.stage.js';
+export { stage3d } from './td.stage3d.js';
 export const hint = 'Tap to build · tap a tower to upgrade';
 export const KEYS = Object.keys(PICKS);
 const COLORS = { g: '#ffe066', b: '#ff8a3d', f: '#7fd8ff', x: '#ff6f91' };
@@ -68,22 +69,29 @@ export function draw(ctx, f) {
       ctx.beginPath(); ctx.arc(h.x1, h.y1, 4 + a * (h.k === 'b' ? 12 : 9), 0, 7); ctx.stroke();
     }
   }
+  hud(ctx, f);
+}
+
+/** Upright per-phone UI in own-screen mm: scoreboard, countdown, the picker, and the won/lost banner. Used by the Canvas fallback and the 3D stage. */
+export function hud(ctx, f) {
+  const { state: s, now, surface } = f, INK = '#1a1c2c';
+  const text = (str, x, y, size, color, align = 'left') => {                      // handmade: ink outline under bold mono
+    ctx.font = `bold ${size}px ui-monospace, Menlo, Consolas, monospace`; ctx.textAlign = align; ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.28; ctx.strokeStyle = INK; ctx.strokeText(str, x, y); ctx.fillStyle = color; ctx.fillText(str, x, y);
+  };
   surface?.screen(ctx, (dev) => {
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = 'bold 4.4px system-ui'; ctx.fillStyle = '#fff';
-    ctx.fillText(`GOLD ${s.gold}  LIVES ${s.lives}  WAVE ${Math.max(1, s.wave)}/${s.waves}`, 3, 3);
+    text(`GOLD ${s.gold}  LIVES ${s.lives}  WAVE ${Math.max(1, s.wave)}/${s.waves}`, 3, 3, 4.4, '#fff7d6');
     const wait = (s.waveAt - now) / 1000;
-    if (s.phase === 'prep' && wait > 0) { ctx.fillStyle = '#ffd60a'; ctx.fillText(`Wave ${s.wave + 1} in ${Math.ceil(wait)}s: build the maze!`, 3, 9); }
+    if (s.phase === 'prep' && wait > 0) text(`Wave ${s.wave + 1} in ${Math.ceil(wait)}s: build the maze!`, 3, 9.5, 4, '#ffe66d');
     picker(ctx, 0, dev.h - PICK_H(dev), dev.w, PICK_H(dev), s.gold);
+    if (s.phase === 'won' || s.phase === 'lost') {
+      const fs = Math.min(dev.h * 0.16, 14), y = dev.h / 2 - fs * 1.5;
+      ctx.fillStyle = s.phase === 'won' ? '#2ee6a8' : '#ee4266'; ctx.fillRect(0, y, dev.w, fs * 3); ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.strokeRect(0, y, dev.w, fs * 3);
+      text(s.phase === 'won' ? 'TABLE DEFENDED!' : 'OVERRUN!', dev.w / 2, y + fs * 0.35, fs, '#ffffff', 'center');
+      const best = s.best ? `  best ${s.best.cleared}/${s.waves}${s.newBest ? ' NEW!' : ''}` : '';
+      text(`${s.cleared}/${s.waves} waves  ${s.kills} kills${best}`, dev.w / 2, y + fs * 1.75, fs * 0.4, '#fff7d6', 'center');
+    }
   });
-  if (s.phase === 'won' || s.phase === 'lost') {
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const fs = Math.min(W.h * 0.12, 16);
-    ctx.fillStyle = '#000b'; ctx.fillRect(0, W.h / 2 - fs * 1.4, W.w, fs * 2.8);
-    ctx.fillStyle = s.phase === 'won' ? '#ffd60a' : '#ff6b6b'; ctx.font = `800 ${fs}px system-ui`;
-    ctx.fillText(s.phase === 'won' ? 'Table defended!' : 'Overrun!', W.w / 2, W.h / 2 - fs * 0.45);
-    ctx.fillStyle = '#fff'; ctx.font = `600 ${fs * 0.42}px system-ui`;
-    const best = s.best ? ` · best ${s.best.cleared}/${s.waves}${s.newBest ? ' NEW' : ''}` : '';
-    ctx.fillText(`${s.cleared}/${s.waves} waves · ${s.kills} kills${best}`, W.w / 2, W.h / 2 + fs * 0.7);
-  }
 }
 
 /** Three buttons: gun / blast / frost, with cost. Dimmed when you cannot afford them. */

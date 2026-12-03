@@ -29,6 +29,7 @@
     "phaser": "4.2.1",
     "planck": "^1.4.2",
     "qrcode-generator": "^1.4.4",
+    "three": "0.170.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {

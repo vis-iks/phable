@@ -24,6 +24,7 @@
   .slots { display:grid; gap:6px; } .slot { aspect-ratio:1/1.6; border-radius:8px; background:#0e121b; border:2px dashed #2b3347; display:grid; place-items:center; font-weight:700; padding:2px; text-align:center; font-size:13px; }
   .slot.me { border:2px solid var(--acc); } .slot.full { border-style:solid; }
   #qr { background:#fff; padding:10px; border-radius:12px; width:fit-content; margin:0 auto; } #qr img, #qr svg { display:block; width:200px; height:200px; }
+  #view3d { position:fixed; top:6px; right:46px; z-index:5; display:none; width:34px; height:34px; padding:0; border-radius:50%; background:#ffffff22; color:#fff; font:700 12px ui-monospace,monospace; }
   #menu { position:fixed; top:6px; right:6px; z-index:5; display:none; width:34px; height:34px; padding:0; border-radius:50%; background:#ffffff22; color:#fff; font-size:16px; }
   #big { position:fixed; inset:0; display:none; padding:40px; text-align:center; background:var(--bg); z-index:4; place-content:center; gap:20px; touch-action:none; }
 </style>
@@ -31,6 +32,7 @@
 <body>
 <canvas id="c"></canvas>
 <button id="menu" title="End game">✕</button>
+<button id="view3d" title="Switch between 2D and 3D">3D</button>
 <div id="ui"></div>
 <script type="importmap">{"imports":{"planck":"/vendor/planck.mjs"}}</script>
 <script src="/vendor/qrcode.js"></script>

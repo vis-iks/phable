@@ -27,6 +27,8 @@ export function createServer(overrides = {}) {
   const planckSrc = path.join(root, 'node_modules/planck/dist/planck.mjs'), planckDst = path.join(root, 'public/vendor/planck.mjs');
   const phaserSrc = path.join(root, 'node_modules/phaser/dist/phaser.min.js'), phaserDst = path.join(root, 'public/vendor/phaser.min.js');
   try { if (fs.existsSync(phaserSrc) && !fs.existsSync(phaserDst)) fs.copyFileSync(phaserSrc, phaserDst); } catch (e) { log.warn('could not copy phaser', e); }
+  const threeSrc = path.join(root, 'node_modules/three/build/three.module.min.js'), threeDst = path.join(root, 'public/vendor/three.module.min.js');
+  try { if (fs.existsSync(threeSrc) && !fs.existsSync(threeDst)) fs.copyFileSync(threeSrc, threeDst); } catch (e) { log.warn('could not copy three', e); }
   try { if (fs.existsSync(planckSrc) && !fs.existsSync(planckDst)) fs.copyFileSync(planckSrc, planckDst); } catch (e) { log.warn('could not copy planck', e); }
 
   // static roots: /src/* (engine, shared with the LAN host), /public/* (alias so engine imports of ../public/shared work), everything else from public/

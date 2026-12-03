@@ -26,7 +26,7 @@ Palettes, character design principles, environmental themes, typography, UI elem
 | Characters are blobs with moods, hats and a damped-spring jelly; nothing stands still | `public/lib/kit.js` `blob`, `poke`, `setFace` |
 | Limbs are procedural: FABRIK + travelling wave, two-tone, tip-weighted shadow, eyes that follow | `public/shared/tentacle.js`, `public/lib/tentacle-view.js` |
 | Every hit, tap and win gets a shout, a burst or a squash | `shout`, `burst`, `poke`, server `fx` channel |
-| 3D (not built yet): same palette tokens and glyph font, flat-shaded low-poly meshes, `Tentacle` from `shared/` driving a tube | next step |
+| 3D: low-poly flat-shaded meshes, soft shadows, rendered at ~0.5 mm per pixel and scaled up unsmoothed; towers wear faces on top so they read as characters from straight above; the `Tentacle` maths drives a tube | `public/lib/stage3d.js`, `public/lib/tentacle-3d.js`, `public/games/td.stage3d.js` |
 
 ## Credits
 The tentacle technique follows Smitner Studio's MIT-licensed `tentacle-arm-showcase`; the hard-pixel-plus-outline pass follows the creature drawer of Darwin Was Wrong.

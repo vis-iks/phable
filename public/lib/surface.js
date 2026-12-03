@@ -3,10 +3,10 @@
 import { viewMatrix, invert, apply } from '../shared/xform.js';
 
 export class Surface {
-  constructor(canvas, client) {
+  constructor(canvas, client, { alpha = false } = {}) {
     this.canvas = canvas; this.client = client;
     // alpha:false + desynchronized lower display latency where the browser supports them
-    this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    this.ctx = canvas.getContext('2d', alpha ? { alpha: true } : { alpha: false, desynchronized: true });
     this.resize();
   }
   resize() {
@@ -22,7 +22,8 @@ export class Surface {
   begin(bg = '#0b0d12') {
     const { ctx, view, dpr } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if (bg === null) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);          // a transparent overlay (HUD above a 3D stage)
+    else { ctx.fillStyle = bg; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
     if (!view) return ctx;
     const s = this.pxPerMm * dpr, m = viewMatrix(view);
     ctx.setTransform(m[0] * s, m[1] * s, m[2] * s, m[3] * s, m[4] * s, m[5] * s);

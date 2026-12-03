@@ -66,7 +66,7 @@ server timestamp so they also fire together. Games that need no interaction can 
 | `toss` | any | closed-form animation across seams |
 | `bumper` | any (2×2 is great) | server physics + snapshot interpolation |
 | `curling` | row of 2–6 | turn-based physics, curl (per-substep force hook), settle detection, slingshot aiming that all phones see |
-| `td` | 3+ phones | path generated from the layout (visits phones in table order, snaking through grids); closed-form enemies; build rules against bezel gaps |
+| `td` | 3+ phones | Desktop-Tower-Defense: grid, 2x2 towers block cells, enemies take the shortest route (deterministic, computed on both sides); closed-form enemies re-anchored when towers change; build rules against bezel gaps; also has a Three.js diorama |
 | `hockey` | row of 2–6 | kinematic paddles (`follow`), 60 Hz, 45 ms interpolation delay, local prediction of your own paddle |
 
 Games can declare `layout: {auto:'row'}` (applied when started), `minPlayers`, `hz` (tick rate) and `needs` (shown in the lobby).
