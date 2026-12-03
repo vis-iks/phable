@@ -1,5 +1,7 @@
 # Writing a game
 
+> New games should use the engine layer (`defineGame`, see [ENGINE.md](ENGINE.md)); this page describes the underlying module shape it produces.
+
 A game is two small modules: a **server module** (authoritative state) and a **client module** (drawing + touch).
 Add it to `src/games/index.js` and `public/games/`, and it appears in the lobby.
 

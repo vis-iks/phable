@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Engine layer (`src/engine/`, `docs/ENGINE.md`): `defineGame()` with a phase state machine (timers, `until`, enter/leave), roster and scores, seeded RNG,
+  effects, leave/layout policy. Sports Day and Crazy Course are built on it; the other games still use the plain module shape (both work).
 - Juice kit (`public/lib/juice.js`, `public/lib/sfx.js`, `src/fx.js`): squash & stretch, googly eyes, wobbly ink shapes, paper grain, particles, synthesised sound,
   and a server-timed effects channel (`state.fx`) so every phone plays the same splat/boom/coin at the same instant and the screen shake is shared.
 - New game **Crazy Course** (`course`): chicken-horse on the table. Pick a piece, place it secretly on your phone, reveal, everybody runs the course.

@@ -22,6 +22,7 @@ Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op tower defens
 | [docs/VENUE.md](docs/VENUE.md) | **Running it at a cafe**: setups, hotspot, Wi-Fi pitfalls, troubleshooting |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Config, Docker, Fly.io, health checks |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit, trust boundaries, failure model |
+| [docs/ENGINE.md](docs/ENGINE.md) | **The engine layer**: `defineGame`, phases, scores, layering |
 | [docs/WRITING-A-GAME.md](docs/WRITING-A-GAME.md) | Server + client game API, physics helper |
 | [docs/ILLUSION.md](docs/ILLUSION.md) | How separate phones act as one screen |
 | [docs/LAYOUTS.md](docs/LAYOUTS.md) | Grids, mixed portrait/landscape, rotation, free placement, dead space |
