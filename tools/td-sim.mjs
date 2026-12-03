@@ -2,7 +2,7 @@
 //   node tools/td-sim.mjs            prints a table of strategies x table layouts
 import td from '../src/games/td.js';
 import { computeLayout } from '../src/layout.js';
-import { distToPath, pathAt } from '../public/shared/path.js';
+import { blockedFor, distanceField } from '../public/shared/td-grid.js';
 import { TOWERS, upgradeCost, MAXLV } from '../public/shared/td-model.js';
 
 /** A fake phones-mode room: n phones in a row, a fake clock, phones can be swapped out with setPhones(). */
@@ -23,24 +23,31 @@ export function table(n, size = { w: 65, h: 140 }) {
   return room;
 }
 
-/** Valid tower spots ranked by how much path they cover (what a sensible player does: build at corners and seams). */
-function spots(room, range) {
-  const s = room.state, d = room.data, W = room.world, out = [], samples = [];
-  for (let l = 0; l < d.path.total; l += 4) samples.push(pathAt(d.path, l));
-  for (let x = 4; x < W.w; x += 5) for (let y = 4; y < W.h; y += 5) {
-    if (!room.pointInViews(x, y, 5) || distToPath(d.path, x, y) <= 9) continue;
-    let cover = 0; for (const p of samples) if (Math.hypot(p.x - x, p.y - y) <= range) cover++;
+/** Candidate tower spots ranked by how much of the current route they cover (what a sensible player does: hug the path, mind the corners). */
+function spots(room, range, maze) {
+  const g = room.state.grid, route = td.route(room) || [], samples = route.filter((_, i) => i % 2 === 0), out = [];
+  for (let cx = 3; cx < g.cols - 4; cx += 1) for (let cy = 0; cy < g.rows - 1; cy += 1) {
+    const x = (cx + 1) * g.cell, y = (cy + 1) * g.cell; let cover = 0;
+    for (const [px, py] of samples) if (Math.hypot(px - x, py - y) <= range) cover++;
     if (cover) out.push({ x, y, cover });
   }
-  return out.sort((a, b) => b.cover - a.cover).filter((c) => s.towers.every((t) => Math.hypot(t.x - c.x, t.y - c.y) > 13));
+  out.sort((a, b) => b.cover - a.cover || a.x - b.x || a.y - b.y);
+  if (!maze) return out;
+  // a mazing player also asks: how much longer does this make the walk? (blocked-in spots score nothing)
+  const len = (towers) => distanceField(g, blockedFor(g, towers))[g.sy * g.cols + g.sx], base = len(room.state.towers);
+  const top = out.slice(0, 60).map((c) => {
+    const l = len([...room.state.towers, { cx: Math.round(c.x / g.cell) - 1, cy: Math.round(c.y / g.cell) - 1 }]);
+    return { ...c, score: Number.isFinite(l) ? c.cover + 5 * (l - base) : -1 };
+  });
+  return top.sort((a, b) => b.score - a.score);
 }
 
 export const STRATEGIES = {
   idle: { build: [], upgrade: false },
   'three guns': { build: ['g', 'g', 'g'], upgrade: false },
   'guns only': { build: Array(40).fill('g'), upgrade: true },
-  'casual (8)': { build: ['g', 'f', 'b', 'g', 'b', 'f', 'g', 'b'], upgrade: true },
-  'mixed table': { build: ['g', 'g', 'f', 'b', 'g', 'b', 'f', 'g', 'b', 'f', 'g', 'b', 'g', 'f', 'b', 'g', 'g', 'b'], upgrade: true },
+  'casual (8)': { build: ['g', 'f', 'b', 'g', 'b', 'f', 'g', 'b'], upgrade: true, maze: true },
+  'mixed table': { maze: true, build: ['g', 'g', 'f', 'b', 'g', 'b', 'f', 'g', 'b', 'f', 'g', 'b', 'g', 'f', 'b', 'g', 'g', 'b'], upgrade: true },
 };
 
 /** Play one full game. Returns how it ended. */
@@ -53,9 +60,10 @@ export function play(room, strat, { maxMs = 15 * 60 * 1000, step = 100 } = {}) {
     for (let guard = 0; guard < 4; guard++) {
       const k = strat.build[i];
       if (k && s.gold >= TOWERS[k].cost) {
-        const c = spots(room, 42)[0]; if (!c) break;
-        td.input(room, who, { k }); td.input(room, who, { u: c.x / room.world.w, v: c.y / room.world.h });
-        if (s.towers.length > i) i++; else break;
+        td.input(room, who, { k });
+        let placed = false;
+        for (const c of spots(room, 42, strat.maze).slice(0, 40)) { td.input(room, who, { u: c.x / room.world.w, v: c.y / room.world.h }); if (s.towers.length > i) { placed = true; break; } }
+        if (placed) i++; else break;
       } else if (!k && strat.upgrade) {
         const up = s.towers.filter((x) => x.lv < MAXLV).sort((a, b) => a.lv - b.lv || upgradeCost(a.k, a.lv) - upgradeCost(b.k, b.lv))[0];
         if (up && s.gold >= upgradeCost(up.k, up.lv)) td.input(room, who, { u: up.x / room.world.w, v: up.y / room.world.h }); else break;

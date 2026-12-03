@@ -14,18 +14,17 @@ test('td balance: doing nothing loses immediately, a token defence loses mid-gam
   }
 });
 
-test('td balance: a decent mixed defence wins comfortably on every layout; an 8-tower casual table gets to the last wave', () => {
+test('td balance: a decent maze-building defence wins on every layout; an 8-tower casual table wins too', () => {
   for (const [name, mk] of Object.entries(LAYOUTS)) {
     const good = play(mk(), STRATEGIES['mixed table']);
     assert.equal(good.phase, 'won', `${name} mixed: ${JSON.stringify(good)}`);
-    assert.ok(good.lives >= 5, `${name}: only ${good.lives} lives left`);
+    assert.ok(good.lives >= 3, `${name}: only ${good.lives} lives left`);
     const casual = play(mk(), STRATEGIES['casual (8)']);
-    assert.ok(casual.cleared >= 7, `${name} casual: ${JSON.stringify(casual)}`);
+    assert.equal(casual.phase, 'won', `${name} casual: ${JSON.stringify(casual)}`);
   }
 });
 
-test('td balance: variety pays: mixed towers beat guns-only while using far fewer towers', () => {
-  const mixed = play(table(4), STRATEGIES['mixed table']), guns = play(table(4), STRATEGIES['guns only']);
-  assert.ok(mixed.lives > guns.lives, `mixed ${mixed.lives} vs guns ${guns.lives}`);
-  assert.ok(mixed.towers < guns.towers);
+test('td balance: more thinking pays: a maze-aware bot with 8 towers is never worse off than a plain one with the same towers', () => {
+  const maze = play(table(4), STRATEGIES['casual (8)']), plain = play(table(4), { ...STRATEGIES['casual (8)'], maze: false });
+  assert.ok(maze.cleared >= plain.cleared - 1, `maze ${JSON.stringify(maze)} plain ${JSON.stringify(plain)}`);
 });

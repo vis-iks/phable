@@ -6,6 +6,9 @@ export const TOWERS = {
   b: { id: 'b', name: 'Blast', icon: '💥', cost: 80, blurb: 'splash damage, slow reload' },
   f: { id: 'f', name: 'Frost', icon: '❄️', cost: 60, blurb: 'slows enemies, low damage' },
 };
+/** Sell is a picker choice too: tap one of your towers with it selected and get 70% back. */
+export const SELL_REFUND = 0.7;
+export const PICKS = { ...TOWERS, x: { id: 'x', name: 'Sell', icon: '$', cost: 0, blurb: 'tap a tower: 70% back' } };
 export const MAXLV = 3;
 export const UPGRADE_MUL = [0.8, 1.4];                                    // upgrade cost = kind cost × this (lv1->2, lv2->3)
 export const upgradeCost = (kind, lv) => Math.round(TOWERS[kind].cost * UPGRADE_MUL[lv - 1]);
@@ -28,7 +31,7 @@ export const ENEMIES = {
   boss:   { hp: 16,   spd: 0.5, r: 8,   leak: 5, gold: 80,  color: '#7c4dff' },
 };
 export const WAVES = 8;
-export const waveHp = (w) => 20 + 13 * w;
+export const waveHp = (w) => 14 + 8 * w;
 export const waveSpeed = (w) => 14 + 1.2 * w;
 
 /** What each wave sends: [kind, count, gap between spawns in ms]. Groups spawn one after the other. */
