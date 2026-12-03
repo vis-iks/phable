@@ -14,7 +14,7 @@ npm start          # prints the address + a QR code for phones on your network
 npm run check      # lint + tests
 ```
 
-Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Tower-Defense: build the maze with gun/blast/frost towers, 5 enemy types, 8 waves; has a 3D diorama view), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob), `joust` (Tiny Joust: pick a mount, stance, lance angle and speed in secret; every pair charges at once and physics decides who falls; 4 rounds, 2-8 players).
+Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Tower-Defense: build the maze with gun/blast/frost towers, 5 enemy types, 8 waves; has a 3D diorama view), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob), `joust` (Tiny Joust: pick a mount, stance, lance angle and speed in secret; every pair charges at once and physics decides who falls; 4 rounds, 2-8 players), `battle` (Tiny Battle Simulator: spend a budget on knights, archers, jellies, bombers, wizards and traps, alone or in formations; lock in and the armies fight by themselves on the server physics, the table edge is a cliff; versus or co-op against an AI army, 2 rounds, sides swap).
 
 ## Docs
 

@@ -7,4 +7,5 @@ import hockey from './hockey.js';
 import course from './course.js';
 import sports from './sports.js';
 import joust from './joust.js';
-export const games = { [race.id]: race, [toss.id]: toss, [bumper.id]: bumper, [curling.id]: curling, [td.id]: td, [hockey.id]: hockey, [course.id]: course, [sports.id]: sports, [joust.id]: joust };
+import battle from './battle.js';
+export const games = { [race.id]: race, [toss.id]: toss, [bumper.id]: bumper, [curling.id]: curling, [td.id]: td, [hockey.id]: hockey, [course.id]: course, [sports.id]: sports, [joust.id]: joust, [battle.id]: battle };
