@@ -105,3 +105,6 @@ Screen shake and sound are applied by `app.js` from the same events (`fx` kinds:
 Examples: `src/games/course.js`, `public/games/course.js`, `public/games/bumper.js`.
 
 Honest limit: "first to tap" games (Sports Day reflex) are decided by server arrival time, so network latency matters.
+
+
+Example of a game with secret inputs and closed-form playback: `joust` (server resolves the duel when both are locked in; clients only replay it).
