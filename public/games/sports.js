@@ -2,6 +2,7 @@
 import { inkRect, inkCircle, googlyEyes, burst, drawParticles, newEvents, paper } from '../lib/juice.js';
 
 const parts = [], seen = {}, INK = '#1a2330';
+export { stage } from './sports.stage.js';           // Phaser renderer; draw() below is the Canvas 2D fallback
 export const hint = 'Tap!';
 export const moveInterval = 1e9;                      // taps only; no drags
 

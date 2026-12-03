@@ -26,6 +26,7 @@
     "postinstall": "node scripts/vendor.mjs"
   },
   "dependencies": {
+    "phaser": "4.2.1",
     "planck": "^1.4.2",
     "qrcode-generator": "^1.4.4",
     "ws": "^8.18.0"

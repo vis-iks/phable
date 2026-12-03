@@ -1,5 +1,6 @@
 import { PartyClient, screenInfo, getPxPerMm, setPxPerMm } from './lib/client.js';
 import { Surface } from './lib/surface.js';
+import { Stage } from './lib/stage.js';
 import { shakeOffset } from './lib/juice.js';
 import { unlock as unlockAudio, play as playSfx } from './lib/sfx.js';
 
@@ -8,6 +9,7 @@ const ui = $('#ui'), canvas = $('#c'), menu = $('#menu');
 const client = new PartyClient();
 const surface = new Surface(canvas, client);
 window.pt = client; // handy for debugging in devtools
+window.ptStage = () => stage;
 let mod = null, modId = null, gameStartedOnce = false;
 const params = new URLSearchParams(location.search);
 
@@ -64,7 +66,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) clie
 addEventListener('online', () => client.wake());
 client.on('state', () => render());
 client.on('notice', (m) => alert(m.message));
-addEventListener('resize', () => { surface.resize(); client.send('screen', screenInfo()); });
+addEventListener('resize', () => { surface.resize(); stage?.resize(); client.send('screen', screenInfo()); });
 
 // ---------------------------------------------------------------- lobby
 let lastLobbyKey = '';
@@ -207,18 +209,30 @@ function wirePhoneSetup(L) {
 }
 
 // ---------------------------------------------------------------- game
+let stage = null;                    // Phaser renderer of the current game, if it has one (see lib/stage.js)
 async function enterGame() {
   if (modId !== client.game) {
-    const id = client.game; modId = id; mod = null;
-    mod = await import(`/games/${id}.js`);
+    const id = client.game; modId = id; mod = null; stage?.destroy(); stage = null;
+    const loaded = await import(`/games/${id}.js`);
+    if (loaded.stage) {
+      try { stage = await Stage.create({ surface, spec: loaded.stage, frame: frameInfo }); }
+      catch (e) { console.error('Phaser unavailable, falling back to Canvas 2D:', e); stage = null; }     // the game keeps a draw() for this
+    }
+    mod = loaded;
     if (!gameStartedOnce) { gameStartedOnce = true; requestAnimationFrame(loop); }
   }
   ui.style.display = 'none'; ui.dataset.view = ''; lastLobbyKey = '';
   canvas.style.display = 'block'; refreshMenu();
 }
-function leaveGame() { modId = null; mod = null; }
+function leaveGame() { modId = null; mod = null; stage?.destroy(); stage = null; }
 function refreshMenu() { menu.style.display = client.lobby?.owner === client.me.id ? 'block' : 'none'; }
 menu.onclick = () => { if (confirm('End game?')) client.send('endGame'); };
+
+/** Everything a game needs to draw one frame: shared by Canvas draw() and the Phaser stage. */
+function frameInfo() {
+  if (!client.state) return null;
+  return { state: client.state, stateAt: client.stateAt, world: surface.world, now: client.now(), me: client.me.id, surface, history: client.history, touches: touchList(), delay: client.interpDelay(), client };
+}
 
 function loop() {
   requestAnimationFrame(loop);
@@ -228,10 +242,11 @@ function loop() {
   if (surface.view) {
     const ctx = surface.begin();
     haptics(client.state, now);
+    if (stage) return;                                   // Phaser draws on its own canvas above this one; we keep input, sound and haptics
     const sh = shakeOffset(client.state, now);           // the whole table shakes together: a pure function of server time
     if (sh) ctx.translate(sh.x, sh.y);
-    mod.draw(ctx, { state: client.state, stateAt: client.stateAt, world: surface.world, now, me: client.me.id, surface, history: client.history, touches: touchList(), delay: client.interpDelay(), client });
-  } else drawController(surface.begin());
+    mod.draw(ctx, frameInfo());
+  } else { stage?.fit(null); drawController(surface.begin()); }
 }
 
 // phones in screen mode (or spectators) have no view of the world: show a pad.

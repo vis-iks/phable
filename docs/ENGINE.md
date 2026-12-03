@@ -8,7 +8,7 @@ engine        src/engine/*            defineGame(), phases, roster/scores, rng, 
 toolkit       physics.js arena.js layout.js fx.js     physics in mm, dead-space-aware arenas, table geometry, effects
 room          src/room.js             devices, layout, input sanitising, snapshots, crash isolation
 transport     src/server/* + WebRTC   WebSocket server, LAN host in a browser tab
-client        public/app.js lib/*     Surface (one canvas across phones), interpolation, prediction, juice, sound
+client        public/app.js lib/*     Surface (Canvas 2D) or Stage (Phaser 4) per game, interpolation, prediction, juice, sound
 ```
 
 Rule of thumb: a game imports from `../engine/index.js` only. If a game needs something the engine does not offer, add it to the engine

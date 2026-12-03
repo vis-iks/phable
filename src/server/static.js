@@ -48,6 +48,14 @@ export function createStatic(roots) {
     };
     const gz = TEXT.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     if (gz) { headers['content-encoding'] = 'gzip'; headers.vary = 'accept-encoding'; }
+    // Big vendor files (Phaser is 1.3 MB) are compressed once and kept in memory instead of on every request.
+    if (gz && p.startsWith('/vendor/')) {
+      const key = file + ':' + st.mtimeMs;
+      let buf = gzCache.get(key);
+      if (!buf) { try { buf = zlib.gzipSync(fs.readFileSync(file), { level: 9 }); } catch { return send(res, 500, 'error'); } gzCache.set(key, buf); }
+      res.writeHead(200, { ...headers, 'content-length': buf.length });
+      return res.end(req.method === 'HEAD' ? undefined : buf);
+    }
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
     const stream = fs.createReadStream(file);
@@ -55,6 +63,8 @@ export function createStatic(roots) {
     (gz ? stream.pipe(zlib.createGzip({ level: 6 })) : stream).pipe(res);
   };
 }
+
+const gzCache = new Map();
 
 function send(res, code, text) {
   res.writeHead(code, { ...SECURITY, 'content-type': 'text/plain; charset=utf-8' }).end(text);
