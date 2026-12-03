@@ -1,13 +1,14 @@
 import { makePath, pathAt } from '../shared/path.js';
 import { TOWERS, towerStats, ENEMIES, enemyDist } from '../shared/td-model.js';
 
+export { stage } from './td.stage.js';
 export const hint = 'Tap to build · tap a tower to upgrade';
-const KEYS = Object.keys(TOWERS);
+export const KEYS = Object.keys(TOWERS);
 const COLORS = { g: '#ffe066', b: '#ff8a3d', f: '#7fd8ff' };
 let selected = 'g';           // this phone's tower choice (the server remembers it per player, and every build tap repeats it)
 let padMode = false;          // true while this device is a controller for a big screen (no view of the world)
 let view = null;              // this phone's own view rect in world mm (phones mode)
-const PICK_H = (d) => Math.min(16, d.h * 0.2);        // picker strip height; `d` = this phone's own screen size in mm
+export const PICK_H = (d) => Math.min(16, d.h * 0.2);        // picker strip height; `d` = this phone's own screen size in mm
 
 export function draw(ctx, f) {
   const { state: s, world: W, now, surface } = f, path = makePath(s.path);
@@ -127,3 +128,7 @@ export function pointer(e) {
   }
   return { u: clamp01(e.u), v: clamp01(e.v), k: selected };
 }
+
+// The Phaser stage calls this each frame so pointer() knows this phone's own screen size (canvas draw() does it inline).
+export function syncTd(f) { padMode = false; view = f.surface?.view || null; }
+export const selectedTower = () => selected;

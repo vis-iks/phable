@@ -1,4 +1,5 @@
 // Client side of Horse Race. draw() renders the WHOLE world; the Surface clips it to this device.
+export { stage } from './race.stage.js';           // Phaser renderer; draw() below is the Canvas 2D fallback
 export const hint = 'Tap as fast as you can!';
 
 export function draw(ctx, f) {

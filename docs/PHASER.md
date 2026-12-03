@@ -2,7 +2,9 @@
 
 Games can be drawn with **Phaser 4** (pinned: 4.2.1) instead of Canvas 2D. Phaser draws; everything else stays ours: the server, rooms, layouts,
 clock sync, interpolation, input, haptics and sound. A game opts in by exporting `stage` from its client module and keeps a Canvas `draw()`
-as a fallback. Sports Day is the first game on it (`public/games/sports.stage.js`).
+as a fallback. All eight games have a stage (`public/games/<id>.stage.js`), built on the shared kit in `public/lib/kit.js`. Pointer handling stays in `<id>.js`; games that need it expose a small `sync*(f)` that the stage calls every frame (course, td) because `draw()` is not called while the stage runs.
+
+**Kit notes:** all text goes through `word()` (one glyph atlas; many separate Phaser `Text` objects overflow the 16-textures-per-batch limit and chop glyphs, and rotated nearest-filtered text shreds). Unknown characters render as `?`, so use ASCII names (no emoji). `poke()` is clamped and the jelly spring is clamped at +/-0.45, or repeated hits flatten a blob; debounce anything that pokes from a per-frame check.
 
 ```
 phone ── WebSocket/WebRTC ──> client.js (state, history, clock) ──> app.js frameInfo() ──┬─> mod.draw(ctx, f)        Canvas 2D (fallback / other games)

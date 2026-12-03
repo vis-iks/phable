@@ -1,11 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Every game now has a Phaser stage in the same Sokpop style (`*.stage.js`): race, toss, hockey, curling, bumper, Crazy Course, tower defense, Sports Day. They share `public/lib/kit.js` (blob, jelly spring, hats, glyph-atlas text `word()`, shouts, bursts, pill, title cards) and `public/lib/pixel.js` textures. Canvas `draw()` stays as fallback; pointer logic and prediction are unchanged. Verified only in headless Chromium with software WebGL.
 - Phaser 4.2.1 renderer (`public/lib/stage.js`, `docs/PHASER.md`): a game exports `stage` and Phaser draws each phone's slice (camera = Surface transform at every
   rotation, upright UI camera, shared shake), lazy-loaded, with the Canvas `draw()` as fallback. Sports Day has a Sokpop-style look (pixel blobs with moods and silly hats, jelly squash, shouted words, bouncing letters, a loud colour world per minigame, tween title cards, podium finale).
 - Server compresses vendor files once and keeps them in memory; `tools/stage-check.mjs` verifies the camera maths in a browser.
 - Engine layer (`src/engine/`, `docs/ENGINE.md`): `defineGame()` with a phase state machine (timers, `until`, enter/leave), roster and scores, seeded RNG,
-  effects, leave/layout policy. Sports Day and Crazy Course are built on it; the other games still use the plain module shape (both work).
+  effects, leave/layout policy. Sports Day and Crazy Course are built on it; the other games use the plain module shape (both work).
 - Juice kit (`public/lib/juice.js`, `public/lib/sfx.js`, `src/fx.js`): squash & stretch, googly eyes, wobbly ink shapes, paper grain, particles, synthesised sound,
   and a server-timed effects channel (`state.fx`) so every phone plays the same splat/boom/coin at the same instant and the screen shake is shared.
 - New game **Crazy Course** (`course`): chicken-horse on the table. Pick a piece, place it secretly on your phone, reveal, everybody runs the course.

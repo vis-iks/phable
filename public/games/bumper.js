@@ -2,6 +2,7 @@ import { sampleBodies } from '../lib/snapshots.js';
 import { predict } from '../shared/bumper-model.js';
 import { withSquash, googlyEyes, burst, drawParticles, newEvents, paper } from '../lib/juice.js';
 const parts = [], seen = {};
+export { stage } from './bumper.stage.js';
 export const hint = 'Touch to steer & lunge';
 
 export function draw(ctx, f) {
@@ -79,7 +80,7 @@ function shade(hex) { const n = parseInt(hex.slice(1), 16); const f = (v) => Mat
 // Instead: take the newest snapshot, replay my not-yet-acknowledged inputs on top (shared movement law), and
 // low-pass the visual error so corrections (e.g. a collision the prediction could not know about) glide.
 let vis = null;
-function predictMine(f, s) {
+export function predictMine(f, s) {
   const last = f.history[f.history.length - 1], me = f.me;
   if (!last || s.phase !== 'racing' || !f.client) { vis = null; return null; }
   const b = last.state.bodies.find((r) => r[0] === me);

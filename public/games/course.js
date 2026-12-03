@@ -6,10 +6,20 @@ import { withSquash, googlyEyes, inkRect, inkCircle, burst, drawParticles, newEv
 const parts = [], seen = {}, INK = '#1a2330', PAPER = '#f3ead7';
 let view = null, padMode = false, mySel = null, ghost = null;
 const held = new Map();                                    // pointer id -> 'l' | 'r' | 'j'
+export { stage } from './course.stage.js';
 export const hint = 'Pick a piece, place it, then run!';
 export const moveInterval = 60;
 
 const STRIP = (d) => Math.min(d.h * 0.3, 24);
+export const stripH = (w, h) => STRIP({ w, h });
+export const heldKeys = () => [...held.values()];
+// Pointer logic reads these; the Phaser stage calls syncCourse() each frame (the canvas draw() does the same inline).
+export const selected = { get k() { return mySel; }, get ghost() { return ghost; } };
+export function syncCourse(f) {
+  const s = f.state, W = f.world; view = f.surface?.view || null; padMode = false; S = s; ME = f.me;
+  if (ghost && s.phase !== 'place') ghost = null; else if (ghost && ghost.u !== undefined) { ghost.x = snap(ghost.u * W.w); ghost.y = snap(ghost.v * W.h); }
+  if (s.phase === 'pick' || s.phase === 'place') { if (!s.offers[f.me]?.includes(mySel)) mySel = null; } else mySel = null;
+}
 
 export function draw(ctx, f) {
   const { state: s, now, me, surface } = f, W = f.world;

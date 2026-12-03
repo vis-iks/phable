@@ -1,3 +1,4 @@
+export { stage } from './toss.stage.js';           // Phaser renderer; draw() below is the Canvas 2D fallback
 export const hint = 'Flick to throw a ball';
 const R = 9;
 const reflect = (p, L) => { const m = ((p % (2 * L)) + 2 * L) % (2 * L); return m <= L ? m : 2 * L - m; };

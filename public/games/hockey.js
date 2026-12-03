@@ -1,5 +1,6 @@
 import { withSquash } from '../lib/juice.js';
 import { sampleBodies } from '../lib/snapshots.js';
+export { stage } from './hockey.stage.js';           // Phaser renderer; draw() below is the Canvas 2D fallback
 export const hint = 'Move your paddle with your finger';
 export const moveInterval = 16; // send finger moves at ~60 Hz
 

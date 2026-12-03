@@ -1,4 +1,5 @@
 import { sampleBodies } from '../lib/snapshots.js';
+export { stage } from './curling.stage.js';           // Phaser renderer; draw() below is the Canvas 2D fallback
 export const hint = 'Pull back anywhere and release to throw';
 
 export function draw(ctx, f) {
