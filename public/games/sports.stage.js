@@ -2,6 +2,7 @@
 // onomatopoeia, bouncing letters. Pixel sprites are generated in code (no asset files). All game state still comes from the server;
 // this file only draws and animates it. Everything animated from `f.now` is the same on every phone.
 import { initKit, tickKit, setWorld, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, T, SHOUT } from '../lib/kit.js';
+import { tentacleArm } from '../lib/tentacle-view.js';
 import { bombTexture, flagTexture, ropeTexture, faceTexture, hatTexture, INK } from '../lib/pixel.js';
 
 const TITLES = { tug: 'TUG OF WAR!', reflex: 'REFLEX!!', whack: 'WHACK-A-BLOB' };
@@ -29,6 +30,7 @@ function create(scene, f) {
 const setBackground = (scene, kind) => setWorld(scene, WORLD[kind] || WORLD.reflex);
 
 function rebuild(scene, s, f) {
+  scene.arms?.forEach((a) => a.destroy()); scene.arms = [];
   scene.stuff.removeAll(true); scene.blobs.clear(); scene.targets.clear();
   const W = f.world, n = s.players.length;
   setBackground(scene, s.game);
@@ -38,6 +40,7 @@ function rebuild(scene, s, f) {
     const A = s.players.filter((p) => s.teams?.[p.id] === 0), B = s.players.filter((p) => s.teams?.[p.id] === 1);
     A.forEach((p, i) => { const b = blob(scene, p, W.w * (0.36 - 0.07 * i), W.h / 2 + (i % 2 ? 11 : -11)); b.side = -1; });
     B.forEach((p, i) => { const b = blob(scene, p, W.w * (0.64 + 0.07 * i), W.h / 2 + (i % 2 ? 11 : -11)); b.side = 1; });
+    for (const b of scene.blobs.values()) b.arm = tentacleArm(scene, { x: b.x, y: b.y, color: b.color, length: 30, width: 7, eyes: 1, amp: 1.6 }), scene.arms.push(b.arm);      // each blob reaches for the rope knot
   } else if (s.game === 'reflex') {
     s.players.forEach((p, i) => blob(scene, p, (W.w * (i + 1)) / (n + 1), W.h * 0.68));
   } else if (s.game === 'whack') {
@@ -48,7 +51,7 @@ function rebuild(scene, s, f) {
 
 function update(scene, f) {
   const s = f.state, W = f.world, v = f.surface.view; if (!v) return;
-  const key = `${s.game}#${s.round}#${s.players.length}#${Math.round(W.w)}x${Math.round(W.h)}`;
+  const key = `${s.game}#${s.round}#${s.players.length}#${s.teams ? "teams" : "-"}#${Math.round(W.w)}x${Math.round(W.h)}`;
   if (key !== scene.key) { scene.key = key; if (s.game === 'done') setBackground(scene, 'done'); else rebuild(scene, s, f); }
   const pkey = `${s.phase}|${key}|${v.dw}x${v.dh}`;
   if (pkey !== scene.phaseKey) { scene.phaseKey = pkey; overlay(scene, s, f, v); }
@@ -64,8 +67,10 @@ function tug(scene, s, f) {
   const W = f.world, x = W.w / 2 + (s.rope || 0) * W.w * 0.42, play = s.phase === 'play';
   scene.mark.x += (x - scene.mark.x) * 0.25; scene.mark.angle = Math.sin(f.now / 90) * 4;
   scene.rope.tilePositionX += (s.rope || 0) * 0.4;
+  const dt = Math.min(0.05, Math.max(0.001, (f.now - (scene.armT || f.now)) / 1000)); scene.armT = f.now;
   for (const [id, b] of scene.blobs) {
     const pl = s.players.find((p) => p.id === id), taps = pl?.mark || 0;
+    b.arm?.update(dt, { x: b.x - b.side * 4, y: b.y + 1 }, { x: scene.mark.x, y: W.h / 2 });
     b.lean = play ? -b.side * 9 + Math.sin(f.now / 60 + b.baseY) * 3 : 0;               // leaning back, straining
     if (play) setFace(scene, b, 'strain');
     if (taps > b.mark) {                                                                // someone tapped: jelly kick, dust, and sometimes a grunt

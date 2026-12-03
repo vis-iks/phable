@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Hard-pixel pass (`public/lib/pixelart.js`): draw with soft canvas calls, snap to solid pixels, wrap in a 1px ink outline. Procedural tentacles (`public/shared/tentacle.js`, FABRIK + travelling wave; `public/lib/tentacle-view.js` for Phaser: tapered, two-tone, shadow, tracking eyes). In Sports Day tug of war every blob reaches for the rope knot. `docs/ART.md` writes the art brief down as rules.
+- Fixed: the tug-of-war scene was built before the server assigned teams, so no blobs showed up in that round.
 - Every game now has a Phaser stage in the same Sokpop style (`*.stage.js`): race, toss, hockey, curling, bumper, Crazy Course, tower defense, Sports Day. They share `public/lib/kit.js` (blob, jelly spring, hats, glyph-atlas text `word()`, shouts, bursts, pill, title cards) and `public/lib/pixel.js` textures. Canvas `draw()` stays as fallback; pointer logic and prediction are unchanged. Verified only in headless Chromium with software WebGL.
 - Phaser 4.2.1 renderer (`public/lib/stage.js`, `docs/PHASER.md`): a game exports `stage` and Phaser draws each phone's slice (camera = Surface transform at every
   rotation, upright UI camera, shared shake), lazy-loaded, with the Canvas `draw()` as fallback. Sports Day has a Sokpop-style look (pixel blobs with moods and silly hats, jelly squash, shouted words, bouncing letters, a loud colour world per minigame, tween title cards, podium finale).
