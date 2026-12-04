@@ -1,19 +1,20 @@
 // Crazy Course on Phaser: a doodled paper world, blobs running a trap course that the players built against each other.
 import { sampleBodies } from '../lib/snapshots.js';
+import { WORLDS } from '../shared/palette.js';
 import { PIECES, CHAR, sawPos, rectOf } from '../shared/course-model.js';
 import { newEvents } from '../lib/juice.js';
 import { initKit, tickKit, word, blob, setFace, poke, shout, burst, hex, pick, SHOUT, CREAM , setHat } from '../lib/kit.js';
 import { INK } from '../lib/pixel.js';
 import { syncCourse, heldKeys, selected, stripH as STRIP } from './course.js';
 
-const WORLD = { kind: 'dots', a: '#f3ead7', b: '#eadfc6', speed: 0.002 };
-export const stage = { background: '#f3ead7', create, update };
+const WORLD = WORLDS.course;
+export const stage = { background: WORLD.a, create, update };
 
 function create(scene, f) {
   initKit(scene, f, WORLD);
   Object.assign(scene, { art: scene.add.graphics(), hud: scene.add.graphics(), hudWords: [], hudKey: '', seenFx: {}, phaseKey: '', tags: [] });
   scene.world.addAt(scene.art, 1); scene.ui.add(scene.hud);
-  scene.top = word(scene, scene.ui, 0, 0, ' ', 3.8, '#1a2330').setOrigin(0);
+  scene.top = word(scene, scene.ui, 0, 0, ' ', 3.8, '#2e1f3e').setOrigin(0);
   scene.banner = null;
 }
 
@@ -44,7 +45,7 @@ function pieces(scene, f, s) {
   const ghost = selected.ghost;
   if (s.phase === 'place' && s.ready.includes(f.me) && ghost) one(ghost, 0.45);
   for (const q of s.pings) { const a = (now - q.t) / 700; if (a >= 0 && a <= 1) g.lineStyle(1, 0xdc3232, 1 - a).strokeCircle(q.x, q.y, 3 + a * 8); }
-  for (const p of s.pieces) if (p.kind === 'belt') { const k = `${p.id}b`; (scene.belts ||= new Map()); let w = scene.belts.get(k); if (!w) { w = word(scene, scene.world, p.x, p.y, p.dir > 0 ? '▶▶▶' : '◀◀◀', 4, '#1a2330'); scene.belts.set(k, w); } }
+  for (const p of s.pieces) if (p.kind === 'belt') { const k = `${p.id}b`; (scene.belts ||= new Map()); let w = scene.belts.get(k); if (!w) { w = word(scene, scene.world, p.x, p.y, p.dir > 0 ? '▶▶▶' : '◀◀◀', 4, '#2e1f3e'); scene.belts.set(k, w); } }
 }
 
 function hud(scene, f, s, v) {
@@ -58,13 +59,13 @@ function hud(scene, f, s, v) {
     const h = STRIP(v.dw, v.dh), bw = v.dw / 3, y = v.dh - h;
     offers.forEach((k, i) => {
       const on = k === sel; scene.hud.fillStyle(0xffffff, on ? 0.95 : 0.7).fillRoundedRect(i * bw + 1, y + 1, bw - 2, h - 2, 2).lineStyle(on ? 1.2 : 0.6, on ? 0xe63946 : ink, 1).strokeRoundedRect(i * bw + 1, y + 1, bw - 2, h - 2, 2);
-      scene.hudWords.push(word(scene, scene.ui, i * bw + bw / 2, y + h / 2, PIECES[k].name, Math.min(h * 0.26, (bw * 0.9) / (PIECES[k].name.length * 0.62)), '#1a2330'));
+      scene.hudWords.push(word(scene, scene.ui, i * bw + bw / 2, y + h / 2, PIECES[k].name, Math.min(h * 0.26, (bw * 0.9) / (PIECES[k].name.length * 0.62)), '#2e1f3e'));
     });
   } else if (mode === 'pad') {
     const h = STRIP(v.dw, v.dh) * 1.4, y = v.dh - h, bw = v.dw / 4, xs = [0, bw, bw * 2], ws = [bw, bw, v.dw - bw * 2];
     [['◀', 'l'], ['▶', 'r'], ['JUMP', 'j']].forEach(([t, k], i) => {
       scene.hud.fillStyle(held.includes(k) ? 0xffd166 : 0xffffff, 0.85).fillRoundedRect(xs[i] + 1, y + 1, ws[i] - 2, h - 2, 2).lineStyle(0.6, ink, 1).strokeRoundedRect(xs[i] + 1, y + 1, ws[i] - 2, h - 2, 2);
-      scene.hudWords.push(word(scene, scene.ui, xs[i] + ws[i] / 2, y + h / 2, t, h * 0.4, '#1a2330'));
+      scene.hudWords.push(word(scene, scene.ui, xs[i] + ws[i] / 2, y + h / 2, t, h * 0.4, '#2e1f3e'));
     });
   }
 }
@@ -81,8 +82,8 @@ function banner(scene, f, s, v) {
   if (!t) return;
   const size = Math.min(8, (v.dw * 0.8) / (Math.max(t.length, 3) * 0.62));
   const band = scene.add.rectangle(v.dw / 2, 18, v.dw, sub ? 18 : 12, 0xffffff, 0.8); scene.ui.add(band);
-  scene.banner.push(band, word(scene, scene.ui, v.dw / 2, sub ? 15 : 18, t, size, '#1a2330'));
-  if (sub) scene.banner.push(word(scene, scene.ui, v.dw / 2, 22.5, sub, Math.min(3.6, (v.dw * 0.9) / (sub.length * 0.62)), '#1a2330'));
+  scene.banner.push(band, word(scene, scene.ui, v.dw / 2, sub ? 15 : 18, t, size, '#2e1f3e'));
+  if (sub) scene.banner.push(word(scene, scene.ui, v.dw / 2, 22.5, sub, Math.min(3.6, (v.dw * 0.9) / (sub.length * 0.62)), '#2e1f3e'));
 }
 
 function update(scene, f) {
@@ -95,7 +96,7 @@ function update(scene, f) {
     const b = pos.get(pl.id); if (!b || pl.status !== 'run') continue;
     alive.add(pl.id);
     let o = scene.blobs.get(pl.id);
-    if (!o) { o = blob(scene, pl, b.x, b.y, { big: (CHAR.r * 2.3) / 12.8 }); o.bob = 0; o.tag = word(scene, scene.stuff, 0, 0, pl.name, 3, '#1a2330'); }
+    if (!o) { o = blob(scene, pl, b.x, b.y, { big: (CHAR.r * 2.3) / 12.8 }); o.bob = 0; o.tag = word(scene, scene.stuff, 0, 0, pl.name, 3, '#2e1f3e'); }
     const vx = b.vx ?? 0, vy = b.vy ?? 0;
     o.x = b.x; o.y = b.y; o.lean = Math.max(-14, Math.min(14, vx * 0.12));
     setFace(scene, o, Math.abs(vy) > 60 ? 'shock' : Math.abs(vx) > 5 ? 'strain' : 'normal');
@@ -103,8 +104,8 @@ function update(scene, f) {
   }
   for (const [id, o] of scene.blobs) if (!alive.has(id)) { o.tag?.destroy(); scene.blobs.delete(id); o.destroy(); }
   for (const e of newEvents(s.fx, scene.seenFx, f.now)) {
-    if (e.k === 'splat' || e.k === 'smash') { burst(scene, e.x, e.y, hex(e.c || '#ffffff'), 14, 38, 6); shout(scene, e.x, e.y - 8, pick(SHOUT.splat), '#ee4266', 5); }
-    else if (e.k === 'coin') burst(scene, e.x, e.y, 0xffd60a, 10, 28, 6);
+    if (e.k === 'splat' || e.k === 'smash') { burst(scene, e.x, e.y, hex(e.c || '#ffffff'), 14, 38, 6); shout(scene, e.x, e.y - 8, pick(SHOUT.splat), '#f25c6e', 5); }
+    else if (e.k === 'coin') burst(scene, e.x, e.y, 0xffd84d, 10, 28, 6);
     else if (e.k === 'boing' || e.k === 'jump') { burst(scene, e.x, e.y + CHAR.r, 0xffffff, 4, 14, 2); const o = scene.blobs.get(e.id); if (o) poke(o, 3); }
   }
   const mine = s.players.find((p) => p.id === f.me);

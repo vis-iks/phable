@@ -3,7 +3,7 @@
 import { Tentacle } from '../shared/tentacle.js';
 
 /** @returns {{ group, update(dt, base:{x,z}, target:{x,z}), tip }} Add `group` to a scene; call update() every frame. */
-export function tentacleMesh(THREE, { color = 0xff6f91, length = 24, radius = 2, segments = 10, radial = 6, lift = 4, eyes = true, amp = 1.2 } = {}) {
+export function tentacleMesh(THREE, { color = 0xff7aa8, length = 24, radius = 2, segments = 10, radial = 6, lift = 4, eyes = true, amp = 1.2 } = {}) {
   const model = new Tentacle({ segments, length, amp, freq: 1.3, speed: 3 }), n = segments + 1;
   const pos = new Float32Array(n * radial * 3), index = [];
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < radial; j++) {
@@ -19,7 +19,7 @@ export function tentacleMesh(THREE, { color = 0xff6f91, length = 24, radius = 2,
     eye = new THREE.Group();
     for (const s of [-1, 1]) {
       const w = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.5, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
-      const p = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.25, 5, 4), new THREE.MeshBasicMaterial({ color: 0x1a1c2c }));
+      const p = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.25, 5, 4), new THREE.MeshBasicMaterial({ color: 0x2e1f3e }));
       w.position.set(0, 0, s * radius * 0.55); p.position.set(radius * 0.3, radius * 0.1, s * radius * 0.55);
       eye.add(w, p);
     }

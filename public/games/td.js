@@ -5,7 +5,7 @@ export { stage } from './td.stage.js';
 export { stage3d } from './td.stage3d.js';
 export const hint = 'Tap to build · tap a tower to upgrade';
 export const KEYS = Object.keys(PICKS);
-const COLORS = { g: '#ffe066', b: '#ff8a3d', f: '#7fd8ff', x: '#ff6f91' };
+const COLORS = { g: '#ffd84d', b: '#ff8a5c', f: '#6ccdf2', x: '#ff7aa8' };
 let selected = 'g';           // this phone's tower choice (the server remembers it per player, and every build tap repeats it)
 let padMode = false;          // true while this device is a controller for a big screen (no view of the world)
 let view = null;              // this phone's own view rect in world mm (phones mode)
@@ -52,14 +52,14 @@ export function draw(ctx, f) {
     const E = ENEMIES[e.kind] || ENEMIES.grunt, p = R.pos(e, now);
     if (surface && !surface.visible(p.x, p.y, 10)) continue;
     ctx.fillStyle = E.color; ctx.beginPath(); ctx.arc(p.x, p.y, E.r, 0, 7); ctx.fill();
-    if (e.slowUntil && now < e.slowUntil) { ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(p.x, p.y, E.r + 1.2, 0, 7); ctx.stroke(); }
+    if (e.slowUntil && now < e.slowUntil) { ctx.strokeStyle = '#6ccdf2'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(p.x, p.y, E.r + 1.2, 0, 7); ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x + Math.cos(p.a) * E.r * 0.35, p.y + Math.sin(p.a) * E.r * 0.35, E.r * 0.26, 0, 7); ctx.fill();
     const bw = Math.max(6, E.r * 2.4), by = p.y - E.r - 3;
     ctx.fillStyle = '#0008'; ctx.fillRect(p.x - bw / 2, by, bw, 1.4);
-    ctx.fillStyle = '#5ee27a'; ctx.fillRect(p.x - bw / 2, by, bw * Math.max(0, e.hp / e.max), 1.4);
+    ctx.fillStyle = '#58c98b'; ctx.fillRect(p.x - bw / 2, by, bw * Math.max(0, e.hp / e.max), 1.4);
   }
   for (const h of s.shots) {
-    const col = COLORS[h.k] || '#ffe066', k = (now - h.t0) / Math.max(1, h.t1 - h.t0);
+    const col = COLORS[h.k] || '#ffd84d', k = (now - h.t0) / Math.max(1, h.t1 - h.t0);
     if (k >= 0 && k <= 1) {
       const x = h.x0 + (h.x1 - h.x0) * k, y = h.y0 + (h.y1 - h.y0) * k, k0 = Math.max(0, k - 0.25);
       ctx.strokeStyle = col; ctx.lineWidth = h.k === 'b' ? 1.6 : 0.9;
@@ -74,22 +74,22 @@ export function draw(ctx, f) {
 
 /** Upright per-phone UI in own-screen mm: scoreboard, countdown, the picker, and the won/lost banner. Used by the Canvas fallback and the 3D stage. */
 export function hud(ctx, f) {
-  const { state: s, now, surface } = f, INK = '#1a1c2c';
+  const { state: s, now, surface } = f, INK = '#2e1f3e';
   const text = (str, x, y, size, color, align = 'left') => {                      // handmade: ink outline under bold mono
     ctx.font = `bold ${size}px ui-monospace, Menlo, Consolas, monospace`; ctx.textAlign = align; ctx.textBaseline = 'top';
     ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.28; ctx.strokeStyle = INK; ctx.strokeText(str, x, y); ctx.fillStyle = color; ctx.fillText(str, x, y);
   };
   surface?.screen(ctx, (dev) => {
-    text(`GOLD ${s.gold}  LIVES ${s.lives}  WAVE ${Math.max(1, s.wave)}/${s.waves}`, 3, 3, 4.4, '#fff7d6');
+    text(`GOLD ${s.gold}  LIVES ${s.lives}  WAVE ${Math.max(1, s.wave)}/${s.waves}`, 3, 3, 4.4, '#fff3dc');
     const wait = (s.waveAt - now) / 1000;
-    if (s.phase === 'prep' && wait > 0) text(`Wave ${s.wave + 1} in ${Math.ceil(wait)}s: build the maze!`, 3, 9.5, 4, '#ffe66d');
+    if (s.phase === 'prep' && wait > 0) text(`Wave ${s.wave + 1} in ${Math.ceil(wait)}s: build the maze!`, 3, 9.5, 4, '#ffd84d');
     picker(ctx, 0, dev.h - PICK_H(dev), dev.w, PICK_H(dev), s.gold);
     if (s.phase === 'won' || s.phase === 'lost') {
       const fs = Math.min(dev.h * 0.16, 14), y = dev.h / 2 - fs * 1.5;
-      ctx.fillStyle = s.phase === 'won' ? '#2ee6a8' : '#ee4266'; ctx.fillRect(0, y, dev.w, fs * 3); ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.strokeRect(0, y, dev.w, fs * 3);
+      ctx.fillStyle = s.phase === 'won' ? '#58c98b' : '#f25c6e'; ctx.fillRect(0, y, dev.w, fs * 3); ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.strokeRect(0, y, dev.w, fs * 3);
       text(s.phase === 'won' ? 'TABLE DEFENDED!' : 'OVERRUN!', dev.w / 2, y + fs * 0.35, fs, '#ffffff', 'center');
       const best = s.best ? `  best ${s.best.cleared}/${s.waves}${s.newBest ? ' NEW!' : ''}` : '';
-      text(`${s.cleared}/${s.waves} waves  ${s.kills} kills${best}`, dev.w / 2, y + fs * 1.75, fs * 0.4, '#fff7d6', 'center');
+      text(`${s.cleared}/${s.waves} waves  ${s.kills} kills${best}`, dev.w / 2, y + fs * 1.75, fs * 0.4, '#fff3dc', 'center');
     }
   });
 }

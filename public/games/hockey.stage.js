@@ -1,15 +1,16 @@
 // Table hockey on Phaser, Sokpop-style: two loud halves, paddles are blobs that panic when the puck is near, the puck squashes as it flies.
 import { sampleBodies } from '../lib/snapshots.js';
+import { WORLDS } from '../shared/palette.js';
 import { initKit, tickKit, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, clamp, T, SHOUT } from '../lib/kit.js';
 import { INK, pixelTexture } from '../lib/pixel.js';
 
-const WORLD = { kind: 'stripes', a: '#ff9ec7', b: '#ff8fbc', speed: 0.004 };
-export const stage = { background: '#ff9ec7', create, update };
+const WORLD = WORLDS.hockey;
+export const stage = { background: WORLD.a, create, update };
 const PUCK = ['..oooo..', '.oyyyyo.', 'oyoooyyo', 'oyoooyyo', '.oyyyyo.', '..oooo..'];
 
 function create(scene, f) {
   initKit(scene, f, WORLD);
-  pixelTexture(scene, 'puck', PUCK, { o: INK, y: '#ffd23f' });
+  pixelTexture(scene, 'puck', PUCK, { o: INK, y: '#ffd84d' });
   Object.assign(scene, { rink: scene.add.graphics(), rinkKey: '', phaseKey: null, lastGoal: 0 });
   scene.world.addAt(scene.rink, 1);
   scene.puck = scene.add.image(0, 0, 'puck').setScale(T * 1.5); scene.world.add(scene.puck);
@@ -19,11 +20,11 @@ function create(scene, f) {
 
 function drawRink(scene, s, W) {
   const g = scene.rink.clear(), gy0 = (W.h - s.rink.goalH) / 2;
-  g.fillStyle(0x7ae7c7, 1).fillRect(W.w / 2, 0, W.w / 2, W.h);                          // right half is mint, left is pink (the loud background)
+  g.fillStyle(0x2fbfae, 1).fillRect(W.w / 2, 0, W.w / 2, W.h);                          // right half is mint, left is pink (the loud background)
   g.lineStyle(1.6, 0xffffff, 1).beginPath().moveTo(W.w / 2, 0).lineTo(W.w / 2, W.h).strokePath();
   g.lineStyle(1.2, 0xffffff, 1).strokeCircle(W.w / 2, W.h / 2, Math.min(W.h * 0.2, 20));
   for (const [x, dir] of [[0, 1], [W.w, -1]]) {
-    g.fillStyle(0xee4266, 1).fillRect(dir > 0 ? 0 : W.w - 3, gy0, 3, s.rink.goalH);
+    g.fillStyle(0xf25c6e, 1).fillRect(dir > 0 ? 0 : W.w - 3, gy0, 3, s.rink.goalH);
     g.lineStyle(1, 0xffffff, 0.8).strokeCircle(x, W.h / 2, s.rink.goalH * 0.75);
   }
   g.lineStyle(2, hex(INK), 1).strokeRect(0, 0, W.w, W.h);
@@ -60,12 +61,12 @@ function update(scene, f) {
   scene.score.setPosition(v.dw / 2, 6).setText(`${s.score[0]}  -  ${s.score[1]}`);
   const left = (s.startAt - f.now) / 1000, c = scene.count.setPosition(v.dw / 2, v.dh / 2);
   if (left > 0) c.setText(String(Math.ceil(left))).setVisible(true).setScale(1 + (left % 1) * 0.5);
-  else if (left > -0.7) c.setText('FACE-OFF!').setVisible(true).setColor('#ffe66d').setScale(1);
+  else if (left > -0.7) c.setText('FACE-OFF!').setVisible(true).setColor('#ffd84d').setScale(1);
   else c.setVisible(false);
   scene.pill.hide();
   if (s.phase !== scene.phaseKey) {
     scene.phaseKey = s.phase; scene.over.removeAll(true); scene.letters = [];
-    if (s.phase === 'goal') { card(scene, v, { title: pick(SHOUT.goal), sub: `${s.score[0]} - ${s.score[1]}`, color: s.goalBy ? '#2ee6a8' : '#ff6f91', hold: 1300 }); burst(scene, pk?.x ?? W.w / 2, pk?.y ?? W.h / 2, 0xffe66d, 20, 50); }
-    else if (s.phase === 'done') card(scene, v, { title: `${s.winner === 0 ? 'LEFT' : 'RIGHT'} WINS!`, sub: `${s.score[0]} - ${s.score[1]}`, color: s.winner ? '#2ee6a8' : '#ff6f91', hold: 0 });
+    if (s.phase === 'goal') { card(scene, v, { title: pick(SHOUT.goal), sub: `${s.score[0]} - ${s.score[1]}`, color: s.goalBy ? '#58c98b' : '#ff7aa8', hold: 1300 }); burst(scene, pk?.x ?? W.w / 2, pk?.y ?? W.h / 2, 0xffd84d, 20, 50); }
+    else if (s.phase === 'done') card(scene, v, { title: `${s.winner === 0 ? 'LEFT' : 'RIGHT'} WINS!`, sub: `${s.score[0]} - ${s.score[1]}`, color: s.winner ? '#58c98b' : '#ff7aa8', hold: 0 });
   }
 }

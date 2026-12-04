@@ -1,9 +1,10 @@
 // Toss on Phaser: every ball is a bouncy blob. Position is closed-form from the server clock, so no per-frame traffic.
 import { initKit, tickKit, word, blob, setFace, poke, shout, burst, hex, pick, clamp, T } from '../lib/kit.js';
+import { WORLDS } from '../shared/palette.js';
 import { ballAt } from './toss.js';
 
-const WORLD = { kind: 'check', a: '#4cc9f0', b: '#3bb5dc', speed: 0.006 };
-export const stage = { background: '#4cc9f0', create, update };
+const WORLD = WORLDS.toss;
+export const stage = { background: WORLD.a, create, update };
 
 function create(scene, f) {
   initKit(scene, f, WORLD);
@@ -14,7 +15,7 @@ function create(scene, f) {
 function update(scene, f) {
   const s = f.state, W = f.world, v = f.surface.view; if (!v) return;
   const wk = `${Math.round(W.w)}x${Math.round(W.h)}`;
-  if (wk !== scene.wallKey) { scene.wallKey = wk; scene.walls.clear().lineStyle(1.6, 0x1a1c2c, 1).strokeRect(0.8, 0.8, W.w - 1.6, W.h - 1.6); }
+  if (wk !== scene.wallKey) { scene.wallKey = wk; scene.walls.clear().lineStyle(1.6, 0x2e1f3e, 1).strokeRect(0.8, 0.8, W.w - 1.6, W.h - 1.6); }
   tickKit(scene, f);
   const alive = new Set();
   for (const b of s.balls) {

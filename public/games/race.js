@@ -45,7 +45,7 @@ export function draw(ctx, f) {
     const fs = Math.min(W.h * 0.22, 24);
     ctx.font = `bold ${fs}px system-ui`;
     ctx.fillStyle = '#000b'; ctx.fillRect(0, W.h / 2 - fs, W.w, fs * 2);
-    ctx.fillStyle = '#ffd60a'; ctx.fillText(`🏆 ${w ? w.name : '?'} wins!`, W.w / 2, W.h / 2);
+    ctx.fillStyle = '#ffd84d'; ctx.fillText(`🏆 ${w ? w.name : '?'} wins!`, W.w / 2, W.h / 2);
   }
 }
 

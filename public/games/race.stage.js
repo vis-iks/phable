@@ -1,11 +1,12 @@
 // Horse Race on Phaser, Sokpop-style: every "horse" is a hatted blob that hops along a loud striped lane, kicking up dust.
 import { initKit, tickKit, word, blob, setFace, poke, shout, burst, pill, hex, pick, T, SHOUT, CREAM , setHat } from '../lib/kit.js';
+import { WORLDS } from '../shared/palette.js';
 import { INK } from '../lib/pixel.js';
 
-const WORLD = { kind: 'dots', a: '#ffb627', b: '#ff9f1c', speed: 0.008 };
-const LANES = [0x7b5cff, 0x6a4de0, 0x2ee6a8, 0x23d397];
+const WORLD = WORLDS.race;
+const LANES = [0x9b7bf0, 0x8a69e6, 0x58c98b, 0x49bb7c];
 
-export const stage = { background: '#ffb627', create, update };
+export const stage = { background: WORLD.a, create, update };
 
 function create(scene, f) {
   initKit(scene, f, WORLD);
@@ -53,7 +54,7 @@ function update(scene, f) {
   const c = scene.count, dw = v.dw, dh = v.dh;
   c.setPosition(dw / 2, dh / 2);
   if (left > 0) { c.setText(String(Math.ceil(left))).setVisible(true).setScale(1 + (left % 1) * 0.5).setAngle(Math.sin(f.now / 90) * 6); }
-  else if (left > -0.8) { c.setText('GO!').setVisible(true).setScale(1.3 + Math.sin(f.now / 60) * 0.1).setColor('#ffe66d'); }
+  else if (left > -0.8) { c.setText('GO!').setVisible(true).setScale(1.3 + Math.sin(f.now / 60) * 0.1).setColor('#ffd84d'); }
   else c.setVisible(false);
   if (s.phase !== scene.phaseKey) {
     scene.phaseKey = s.phase; scene.over.removeAll(true); scene.letters = []; scene.time.removeAllEvents();
@@ -65,13 +66,13 @@ function update(scene, f) {
 
 function win(scene, s, f, v, L) {
   const w = s.horses.find((h) => h.id === s.winner), dw = v.dw;
-  const band = scene.add.rectangle(dw / 2, 9, dw, 15, 0xffe66d).setStrokeStyle(1, hex(INK)); scene.over.add(band);
-  const t = word(scene, scene.over, dw / 2, 9, `${w ? w.name : '?'} WINS!`, Math.min(7, (dw * 0.9) / 11), '#ee4266'); scene.letters.push(t);
+  const band = scene.add.rectangle(dw / 2, 9, dw, 15, 0xffd84d).setStrokeStyle(1, hex(INK)); scene.over.add(band);
+  const t = word(scene, scene.over, dw / 2, 9, `${w ? w.name : '?'} WINS!`, Math.min(7, (dw * 0.9) / 11), '#f25c6e'); scene.letters.push(t);
   [band, t].forEach((o, i) => { o.y -= 18; scene.tweens.add({ targets: o, y: o.y + 18, duration: 420, delay: 150 + i * 60, ease: 'Bounce.easeOut' }); });
   const wb = scene.blobs.get(s.winner);
   if (wb) { setHat(scene, wb, 'crown'); scene.tweens.add({ targets: wb, baseY: wb.baseY - 8, duration: 230, yoyo: true, repeat: -1, ease: 'Quad.easeOut' }); }
   scene.time.addEvent({ delay: 140, loop: true, callback: () => {
-    const c = scene.add.image(Math.random() * L.W.w, -2, 'px').setScale(T * 1.6).setTint(pick([0xffe66d, 0xff6f91, 0x2ee6a8, 0x7b5cff, 0xffffff])); scene.stuff.add(c);
+    const c = scene.add.image(Math.random() * L.W.w, -2, 'px').setScale(T * 1.6).setTint(pick([0xffd84d, 0xff7aa8, 0x58c98b, 0x9b7bf0, 0xffffff])); scene.stuff.add(c);
     scene.tweens.add({ targets: c, y: L.W.h + 4, angle: 360, duration: 1500 + Math.random() * 800, onComplete: () => c.destroy() });
   } });
   shout(scene, wb ? wb.x : L.W.w / 2, wb ? wb.y - 14 : L.W.h / 2, pick(SHOUT.yay), CREAM, 6);

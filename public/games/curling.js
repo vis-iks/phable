@@ -11,21 +11,21 @@ export function draw(ctx, f) {
   ctx.strokeStyle = '#b6cfe2'; ctx.lineWidth = 0.4;
   for (let x = 0; x < W.w; x += 15) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, W.h); ctx.stroke(); }
   // house
-  [[1, '#2b6cb0'], [0.67, '#f4f8fb'], [0.34, '#d64545'], [0.12, '#f4f8fb']].forEach(([k, c]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(g.hx, g.hy, g.houseR * k, 0, 7); ctx.fill(); });
+  [[1, '#2b6cb0'], [0.67, '#f4f8fb'], [0.34, '#f25c6e'], [0.12, '#f4f8fb']].forEach(([k, c]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(g.hx, g.hy, g.houseR * k, 0, 7); ctx.fill(); });
   ctx.strokeStyle = '#2b3d54aa'; ctx.lineWidth = 0.6;
   ctx.beginPath(); ctx.moveTo(0, g.hy); ctx.lineTo(W.w, g.hy); ctx.moveTo(g.hx, 0); ctx.lineTo(g.hx, W.h); ctx.stroke();
-  ctx.strokeStyle = '#d64545'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(g.hog, 0); ctx.lineTo(g.hog, W.h); ctx.stroke();
+  ctx.strokeStyle = '#f25c6e'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(g.hog, 0); ctx.lineTo(g.hog, W.h); ctx.stroke();
   // hack + curl toggle
   ctx.fillStyle = '#2b3d54'; ctx.beginPath(); ctx.arc(g.hack, g.hy, 1.8, 0, 7); ctx.fill();
   const ic = g.icon, myTurn = s.turn === me;
-  ctx.fillStyle = myTurn ? '#ffd60a' : '#9fb4c8'; ctx.beginPath(); ctx.arc(ic.x, ic.y, ic.r, 0, 7); ctx.fill();
-  ctx.fillStyle = '#1a2330'; ctx.font = `bold ${ic.r * 1.4}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = myTurn ? '#ffd84d' : '#9fb4c8'; ctx.beginPath(); ctx.arc(ic.x, ic.y, ic.r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2e1f3e'; ctx.font = `bold ${ic.r * 1.4}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(s.spin > 0 ? '↻' : '↺', ic.x, ic.y + 0.5);
 
   // slingshot aim (everyone sees it, across all phones)
   if (s.aim && s.phase === 'aim') {
     const a = s.aim, dx = a.x0 - a.x1, dy = a.y0 - a.y1, len = Math.hypot(dx, dy), pw = Math.min(1, len / s.D);
-    ctx.strokeStyle = '#1a2330'; ctx.lineWidth = 0.8; ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = '#2e1f3e'; ctx.lineWidth = 0.8; ctx.setLineDash([2, 2]);
     ctx.beginPath(); ctx.moveTo(a.x0, a.y0); ctx.lineTo(a.x1, a.y1); ctx.stroke(); ctx.setLineDash([]);
     if (len > 6) {
       const ex = g.hack + (dx / len) * (30 + pw * 90), ey = g.hy + (dy / len) * (30 + pw * 90);
@@ -47,7 +47,7 @@ export function draw(ctx, f) {
   surface?.screen(ctx, ({ w, h }) => {
     const t = s.players.find((p) => p.id === s.turn);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = 'bold 4.2px system-ui'; ctx.lineJoin = 'round';
-    const label = (txt, x, y, c) => { ctx.strokeStyle = '#1a2330'; ctx.lineWidth = 1.4; ctx.strokeText(txt, x, y); ctx.fillStyle = c; ctx.fillText(txt, x, y); };
+    const label = (txt, x, y, c) => { ctx.strokeStyle = '#2e1f3e'; ctx.lineWidth = 1.4; ctx.strokeText(txt, x, y); ctx.fillStyle = c; ctx.fillText(txt, x, y); };
     label(`End ${s.end}/${s.ends}`, 3, 3, '#fff');
     if (t) label(`● ${t.name}${t.id === me ? ' (you!)' : ''}  · ${s.stonesLeft} left`, 3, 9, t.color);
     ctx.textAlign = 'right';
@@ -56,7 +56,7 @@ export function draw(ctx, f) {
   if (s.banner) {
     const fs = Math.min(W.h * 0.12, 16);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000b'; ctx.fillRect(0, W.h / 2 - fs, W.w, fs * 2);
-    ctx.fillStyle = '#ffd60a'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(s.banner, W.w / 2, W.h / 2);
+    ctx.fillStyle = '#ffd84d'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(s.banner, W.w / 2, W.h / 2);
   }
   for (const h of s.hits) { const a = (now - h.t) / 600; if (a < 0 || a > 1) continue; ctx.strokeStyle = `rgba(30,40,60,${1 - a})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(h.x, h.y, 2 + a * 10, 0, 7); ctx.stroke(); }
 }

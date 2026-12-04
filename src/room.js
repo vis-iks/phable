@@ -8,7 +8,8 @@ export const LIMITS = { devices: 12, name: 14 };
 const GRACE_MS = 45000;                       // a dropped phone keeps its seat this long (mobile networks drop constantly)
 const DEAD_LINK = { readyState: 3, send() {} };
 const randomToken = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const COLORS = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c', '#52b788', '#f15bb5'];
+import { PLAYER_COLORS } from '../public/shared/palette.js';
+const COLORS = PLAYER_COLORS;
 
 /**
  * A Room holds devices and one running game.

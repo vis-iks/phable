@@ -2,27 +2,23 @@
 // onomatopoeia, bouncing letters. Pixel sprites are generated in code (no asset files). All game state still comes from the server;
 // this file only draws and animates it. Everything animated from `f.now` is the same on every phone.
 import { initKit, tickKit, setWorld, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, T, SHOUT , setHat } from '../lib/kit.js';
+import { WORLDS } from '../shared/palette.js';
 import { tentacleArm } from '../lib/tentacle-view.js';
 import { bombTexture, flagTexture, ropeTexture, faceTexture, INK } from '../lib/pixel.js';
 
 const TITLES = { tug: 'TUG OF WAR!', reflex: 'REFLEX!!', whack: 'WHACK-A-BLOB' };
 const HOW = { tug: 'tap tap tap tap tap!!', reflex: 'wait for GREEN. no cheating!', whack: 'hit the blobs. not the bombs.' };
 // each minigame gets its own loud world
-const WORLD = {
-  tug: { kind: 'stripes', a: '#ff6f91', b: '#ff8fa8', speed: 0.012 },
-  reflex: { kind: 'check', a: '#7b5cff', b: '#6a4de0', speed: 0.006 },
-  whack: { kind: 'dots', a: '#ffb627', b: '#ff9f1c', speed: 0.01 },
-  done: { kind: 'stripes', a: '#2ee6a8', b: '#3ddc84', speed: 0.015 },
-};
+const WORLD = WORLDS;
 
-export const stage = { background: '#7b5cff', create, update };
+export const stage = { background: WORLDS.reflex.a, create, update };
 
 function create(scene, f) {
   [bombTexture, flagTexture, ropeTexture].forEach((fn) => fn(scene));
   initKit(scene, f, WORLD.reflex);
   Object.assign(scene, { key: null, phaseKey: null, targets: new Map() });
   scene.pill = pill(scene);
-  scene.hud = { prompt: word(scene, scene.ui, 0, 0, ' ', 12, '#ffe66d'), bar: scene.add.graphics() };
+  scene.hud = { prompt: word(scene, scene.ui, 0, 0, ' ', 12, '#ffd84d'), bar: scene.add.graphics() };
   scene.ui.add(scene.hud.bar); scene.ui.bringToTop(scene.hud.prompt);
 }
 
@@ -85,12 +81,12 @@ function tug(scene, s, f) {
 function reflex(scene, s, f) {
   const play = s.phase === 'play', ready = play && f.now >= s.goAt;
   setBackground(scene, 'reflex');
-  if (play) scene.cameras.main.setBackgroundColor(ready ? '#2ee6a8' : '#7b5cff');
+  if (play) scene.cameras.main.setBackgroundColor(ready ? '#58c98b' : '#9b7bf0');
   if (play) scene.bg.setTint(ready ? 0x9dffd6 : 0xffffff); else scene.bg.clearTint();
   for (const [id, b] of scene.blobs) {
     const early = s.early?.includes(id), r = s.react?.[id];
-    if (early) { if (b.face !== 'dead') { setFace(scene, b, 'dead'); shout(scene, b.x, b.y - 13, pick(SHOUT.oops), '#ff6f91'); poke(b, -4); } }
-    else if (r !== undefined) { if (b.face !== 'happy') { setFace(scene, b, 'happy'); poke(b, 4); shout(scene, b.x, b.y - 13, `${r}ms`, '#ffe66d', 4.4); } }
+    if (early) { if (b.face !== 'dead') { setFace(scene, b, 'dead'); shout(scene, b.x, b.y - 13, pick(SHOUT.oops), '#ff7aa8'); poke(b, -4); } }
+    else if (r !== undefined) { if (b.face !== 'happy') { setFace(scene, b, 'happy'); poke(b, 4); shout(scene, b.x, b.y - 13, `${r}ms`, '#ffd84d', 4.4); } }
     else if (ready) { if (b.face !== 'shock') { setFace(scene, b, 'shock'); poke(b, 2.5); } }
     else if (b.face !== 'blink') setFace(scene, b, 'normal');
   }
@@ -102,19 +98,19 @@ function whack(scene, s, f) {
   const live = new Set((s.targets || []).map((t) => t.id));
   for (const t of s.targets || []) {
     if (scene.targets.has(t.id)) continue;
-    const img = scene.add.image(t.x, t.y, t.bomb ? 'bomb' : faceTexture(scene, '#ffe66d', 'shock')).setScale(0); scene.stuff.add(img);
+    const img = scene.add.image(t.x, t.y, t.bomb ? 'bomb' : faceTexture(scene, '#ffd84d', 'shock')).setScale(0); scene.stuff.add(img);
     scene.tweens.add({ targets: img, scale: T * 1.4, angle: { from: -25, to: 0 }, duration: 200, ease: 'Back.easeOut' });
     img.t = t; scene.targets.set(t.id, img);
   }
   for (const [id, img] of scene.targets) {
-    if (live.has(id)) { const left = 1 - (f.now - img.t.t0) / 2100; img.angle = Math.sin(f.now / (left < 0.3 ? 30 : 110)) * (left < 0.3 ? 12 : 5); if (img.t.bomb && Math.random() < 0.3) burst(scene, img.x + 1.5, img.y - 5, 0xffd23f, 1, 6, 4); continue; }
+    if (live.has(id)) { const left = 1 - (f.now - img.t.t0) / 2100; img.angle = Math.sin(f.now / (left < 0.3 ? 30 : 110)) * (left < 0.3 ? 12 : 5); if (img.t.bomb && Math.random() < 0.3) burst(scene, img.x + 1.5, img.y - 5, 0xffd84d, 1, 6, 4); continue; }
     scene.targets.delete(id);
     scene.tweens.add({ targets: img, scale: 0, angle: 200, y: img.y - 4, duration: 170, onComplete: () => img.destroy() });
   }
   for (const [id, b] of scene.blobs) {
     const pl = s.players.find((p) => p.id === id), m = pl?.mark || 0;
     if (m > b.mark) { poke(b, 4); setFace(scene, b, 'happy'); b.faceUntil = f.now + 400; if (m % 3 === 0) shout(scene, b.x, b.y - 10, pick(SHOUT.yay), '#ffffff', 4); }
-    else if (m < b.mark) { poke(b, -5); setFace(scene, b, 'dead'); b.faceUntil = f.now + 700; shout(scene, b.x, b.y - 10, pick(SHOUT.boom), '#ff4d4d', 5); }
+    else if (m < b.mark) { poke(b, -5); setFace(scene, b, 'dead'); b.faceUntil = f.now + 700; shout(scene, b.x, b.y - 10, pick(SHOUT.boom), '#f25c6e', 5); }
     b.mark = m;
     if (b.faceUntil && f.now > b.faceUntil) { b.faceUntil = 0; setFace(scene, b, 'normal'); }
   }
@@ -133,11 +129,11 @@ function hud(scene, s, f, v) {
   hud.prompt.setPosition(dw / 2, dh / 2).setVisible(play && s.game !== 'whack');
   hud.prompt.setText(s.game === 'reflex' && f.now < s.goAt ? 'wait…' : 'TAP!!');
   hud.prompt.setScale(1 + Math.abs(Math.sin(f.now / 110)) * 0.18).setAngle(Math.sin(f.now / 140) * 5);
-  hud.prompt.setColor(Math.floor(f.now / 160) % 2 ? '#ffe66d' : '#ffffff');
+  hud.prompt.setColor(Math.floor(f.now / 160) % 2 ? '#ffd84d' : '#ffffff');
   hud.bar.clear();
   if (s.game === 'tug' && play) {
     hud.bar.fillStyle(hex(INK), 0.7).fillRoundedRect(3, dh - 7, dw - 6, 3.4, 1.6);
-    hud.bar.fillStyle(0xffe66d, 1).fillCircle(3 + (dw - 6) * (0.5 + (s.rope || 0) / 2), dh - 5.3, 2.6).lineStyle(0.7, hex(INK), 1).strokeCircle(3 + (dw - 6) * (0.5 + (s.rope || 0) / 2), dh - 5.3, 2.6);
+    hud.bar.fillStyle(0xffd84d, 1).fillCircle(3 + (dw - 6) * (0.5 + (s.rope || 0) / 2), dh - 5.3, 2.6).lineStyle(0.7, hex(INK), 1).strokeCircle(3 + (dw - 6) * (0.5 + (s.rope || 0) / 2), dh - 5.3, 2.6);
   }
 }
 
@@ -151,28 +147,28 @@ function overlay(scene, s, f, v) {
     card(scene, v, { title: TITLES[s.game] || '', sub: HOW[s.game] || '', top: `ROUND ${s.round}/${s.rounds}`, color: (WORLD[s.game] || WORLD.reflex).a, hold: 2050 });
     let k = 0; for (const b of scene.blobs.values()) { scene.tweens.add({ targets: b, baseY: b.baseY - 6, duration: 160, yoyo: true, repeat: 2, delay: 400 + k * 90, ease: 'Quad.easeOut' }); poke(b, 3); k++; }
   } else if (s.phase === 'done') {
-    const band = scene.add.rectangle(dw / 2, 9, dw, 15, 0xffe66d).setStrokeStyle(1, hex(INK)); scene.over.add(band);
-    const head = bounceText(scene, scene.over, dw / 2, 9, s.result?.note || '', Math.min(7, (dw * 0.92) / (((s.result?.note || 'x').length) * 0.62)), '#ee4266');
+    const band = scene.add.rectangle(dw / 2, 9, dw, 15, 0xffd84d).setStrokeStyle(1, hex(INK)); scene.over.add(band);
+    const head = bounceText(scene, scene.over, dw / 2, 9, s.result?.note || '', Math.min(7, (dw * 0.92) / (((s.result?.note || 'x').length) * 0.62)), '#f25c6e');
     [band, ...head].forEach((o, i) => { o.y -= 18; scene.tweens.add({ targets: o, y: o.y + 18, duration: 420, delay: 200 + i * 18, ease: 'Bounce.easeOut' }); });
     podium(scene, s, f, W);
   } else if (s.phase === 'result') {
     const rows = [...s.players].sort((a, b) => b.score - a.score);
     const group = scene.add.container(dw / 2, dh / 2); scene.over.add(group);
-    const shadow = scene.add.rectangle(2, 2.4, dw * 0.88, dh * 0.82, hex(INK), 0.5), panel = scene.add.rectangle(0, 0, dw * 0.88, dh * 0.82, 0xfff7d6).setStrokeStyle(1.2, hex(INK));
+    const shadow = scene.add.rectangle(2, 2.4, dw * 0.88, dh * 0.82, hex(INK), 0.5), panel = scene.add.rectangle(0, 0, dw * 0.88, dh * 0.82, 0xfff3dc).setStrokeStyle(1.2, hex(INK));
     group.add([shadow, panel]);
-    word(scene, group, 0, -dh * 0.3, s.result?.note || '', Math.min(6.2, (dw * 0.8) / (((s.result?.note || 'x').length) * 0.62)), '#ee4266');
+    word(scene, group, 0, -dh * 0.3, s.result?.note || '', Math.min(6.2, (dw * 0.8) / (((s.result?.note || 'x').length) * 0.62)), '#f25c6e');
     const step = Math.min(7, (dh * 0.5) / Math.max(1, rows.length));
     rows.forEach((p, i) => {
       const y = -dh * 0.14 + i * step;
       const chip = scene.add.rectangle(-dw * 0.3, y, 4, 4, hex(p.color)).setStrokeStyle(0.7, hex(INK)); group.add(chip);
-      const name = word(scene, group, -dw * 0.24, y, p.name, Math.min(5, step * 0.75), '#1a1c2c').setOrigin(0);
-      const sc = word(scene, group, dw * 0.3, y, `${p.score - (p.gain || 0)}`, Math.min(5, step * 0.75), p.gain ? '#1a8f4a' : '#1a1c2c').setOrigin(1);
+      const name = word(scene, group, -dw * 0.24, y, p.name, Math.min(5, step * 0.75), '#2e1f3e').setOrigin(0);
+      const sc = word(scene, group, dw * 0.3, y, `${p.score - (p.gain || 0)}`, Math.min(5, step * 0.75), p.gain ? '#1a8f4a' : '#2e1f3e').setOrigin(1);
       [chip, name, sc].forEach((o) => { o.alpha = 0; scene.tweens.add({ targets: o, alpha: 1, duration: 200, delay: 250 + i * 110 }); });
       if (p.gain) scene.tweens.addCounter({ from: p.score - p.gain, to: p.score, duration: 500, delay: 700 + i * 110, onUpdate: (tw) => sc.setText(`${Math.round(tw.getValue())}  +${p.gain}`) });
     });
     group.setScale(0).setAngle(-8);
     scene.tweens.add({ targets: group, scale: 1, angle: -1.5, duration: 380, ease: 'Back.easeOut' });
-    burst(scene, W.w / 2, W.h / 2, 0xffe66d, 18, 40);
+    burst(scene, W.w / 2, W.h / 2, 0xffd84d, 18, 40);
   }
 }
 
@@ -181,7 +177,7 @@ function podium(scene, s, f, W) {
   const ranked = [...s.players].sort((a, b) => b.score - a.score), n = ranked.length, base = W.h * 0.88;
   s.players.forEach((p, slot) => {
     const rank = ranked.indexOf(p), h = 4 + (n - rank) * 4, px = (W.w * (slot + 1)) / (n + 1), win = s.winners?.includes(p.id);
-    const block = scene.add.rectangle(px, base, 16, h, win ? 0xffe66d : 0xff6f91).setOrigin(0.5, 1).setStrokeStyle(0.8, hex(INK)); block.scaleY = 0;
+    const block = scene.add.rectangle(px, base, 16, h, win ? 0xffd84d : 0xff7aa8).setOrigin(0.5, 1).setStrokeStyle(0.8, hex(INK)); block.scaleY = 0;
     scene.stuff.add(block);
     scene.tweens.add({ targets: block, scaleY: 1, duration: 420, delay: 400 + (n - rank) * 260, ease: 'Bounce.easeOut' });
     const b = blob(scene, p, px, base - h - 6); b.alpha = 0; setFace(scene, b, win ? 'happy' : 'shock');
@@ -194,7 +190,7 @@ function podium(scene, s, f, W) {
     }
   });
   scene.time.addEvent({ delay: 110, loop: true, callback: () => {                       // confetti rain
-    const c = scene.add.image(Math.random() * W.w, -2, 'px').setScale(T * 1.6).setTint(pick([0xffe66d, 0xff6f91, 0x2ee6a8, 0x7b5cff, 0xffffff]));
+    const c = scene.add.image(Math.random() * W.w, -2, 'px').setScale(T * 1.6).setTint(pick([0xffd84d, 0xff7aa8, 0x58c98b, 0x9b7bf0, 0xffffff]));
     scene.stuff.add(c); scene.tweens.add({ targets: c, y: W.h + 4, x: c.x + (Math.random() - 0.5) * 20, angle: 360 * (Math.random() > 0.5 ? 1 : -1), duration: 1600 + Math.random() * 900, onComplete: () => c.destroy() });
   } });
 }

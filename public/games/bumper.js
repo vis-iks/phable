@@ -41,7 +41,7 @@ export function draw(ctx, f) {
       const g = ctx.createRadialGradient(-R * 0.35, -R * 0.35, 1, 0, 0, R);
       g.addColorStop(0, '#fff'); g.addColorStop(0.25, pl.color); g.addColorStop(1, shade(pl.color));
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#1a2330'; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.strokeStyle = '#2e1f3e'; ctx.lineWidth = 0.7; ctx.stroke();
     }, { k: 0.0006, max: 0.35 });
     googlyEyes(ctx, b.x, b.y - R * 0.1, R, { vx, vy, t: now, seed: pl.id.length + pl.name.length });
     if (pl.id === me) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(b.x, b.y, R + 2, 0, 7); ctx.stroke(); }
@@ -57,11 +57,11 @@ export function draw(ctx, f) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const left = (s.startAt - now) / 1000, fs = Math.min(W.w, W.h) * 0.3;
   if (left > 0) { ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(Math.ceil(left), cx, cy); }
-  else if (left > -0.7) { ctx.fillStyle = '#ffd60a'; ctx.font = `800 ${fs * 0.5}px system-ui`; ctx.fillText('GO!', cx, cy); }
+  else if (left > -0.7) { ctx.fillStyle = '#ffd84d'; ctx.font = `800 ${fs * 0.5}px system-ui`; ctx.fillText('GO!', cx, cy); }
   if (s.phase === 'done') {
     const w = s.players.find((p) => p.id === s.winner), t = Math.min(W.w, W.h) * 0.11;
     ctx.fillStyle = '#000b'; ctx.fillRect(0, cy - t * 1.1, W.w, t * 2.2);
-    ctx.fillStyle = '#ffd60a'; ctx.font = `800 ${t}px system-ui`; ctx.fillText(w ? `🏆 ${w.name} wins!` : 'Draw!', cx, cy);
+    ctx.fillStyle = '#ffd84d'; ctx.font = `800 ${t}px system-ui`; ctx.fillText(w ? `🏆 ${w.name} wins!` : 'Draw!', cx, cy);
   }
 }
 

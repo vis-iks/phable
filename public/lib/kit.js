@@ -8,7 +8,7 @@ import { newEvents } from './juice.js';
 import { hatTexture, HAT_KEYS, patternTexture, squareTexture, INK } from './pixel.js';
 import { design, creatureTexture, shadowTexture, CH, GROUND } from './creature.js';
 
-export const CREAM = '#fff7d6';
+export const CREAM = '#fff3dc';
 export const T = 0.8;                                   // mm per texel of a 16-texel blob (12.8 mm wide)
 export const hex = (c) => parseInt(String(c).slice(1, 7), 16);
 export const hash = (str) => { let h = 7; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
@@ -83,7 +83,7 @@ export function tickKit(scene, f, onFx) {
   for (const e of newEvents(f.state.fx, scene.seen, now)) {
     if (onFx?.(e) === false) continue;
     if (e.x === undefined) continue;
-    burst(scene, e.x, e.y, e.k === 'smash' ? 0xff4d4d : e.c ? hex(e.c) : 0xffe66d, e.k === 'win' ? 16 : 10);
+    burst(scene, e.x, e.y, e.k === 'smash' ? 0xf25c6e : e.c ? hex(e.c) : 0xffd84d, e.k === 'win' ? 16 : 10);
   }
   animate(scene, f, dt);
   scene.letters.forEach((w) => w.list.forEach((img, i) => { img.y = Math.sin(now / 140 + i * 0.8) * 1.4; img.angle = Math.sin(now / 190 + i) * 6; }));
@@ -142,7 +142,7 @@ function animate(scene, f, dt) {
 
 // ---------------------------------------------------------------- noise
 /** A word that pops out, floats up wobbling and fades. */
-export function shout(scene, x, y, str, color = '#ffe66d', size = 5) {
+export function shout(scene, x, y, str, color = '#ffd84d', size = 5) {
   const t = word(scene, scene.world, x, y, str, size, color).setScale(0).setAngle((Math.random() - 0.5) * 24);
   scene.tweens.add({ targets: t, scale: 1, duration: 140, ease: 'Back.easeOut' });
   scene.tweens.add({ targets: t, y: y - 9, alpha: 0, angle: t.angle + (Math.random() - 0.5) * 20, duration: 650, delay: 260, onComplete: () => t.destroy() });
@@ -167,12 +167,12 @@ export function pill(scene) {
   };
 }
 /** A title card that whooshes in (and out after `hold` ms). Lives in scene.over; remove with scene.over.removeAll(true). */
-export function card(scene, v, { title, sub = '', top = '', color = '#7b5cff', hold = 2000 }) {
+export function card(scene, v, { title, sub = '', top = '', color = '#9b7bf0', hold = 2000 }) {
   const dw = v.dw, dh = v.dh, ink = hex(INK);
   const shadow = scene.add.rectangle(dw / 2 + 1.5, dh / 2 + 1.8, dw, 24, ink, 0.5), band = scene.add.rectangle(dw / 2, dh / 2, dw, 24, hex(color)).setStrokeStyle(1, ink);
   scene.over.add([shadow, band]);
   const parts = [shadow, band];
-  if (top) parts.push(word(scene, scene.over, dw / 2, dh / 2 - 11.5, top, 3.6, '#ffe66d'));
+  if (top) parts.push(word(scene, scene.over, dw / 2, dh / 2 - 11.5, top, 3.6, '#ffd84d'));
   if (sub) parts.push(word(scene, scene.over, dw / 2, dh / 2 + 8, sub, 4.4, CREAM));
   const tw = word(scene, scene.over, dw / 2, dh / 2 - 2, title, Math.min(10, (dw * 0.8) / (title.length * 0.62)), '#ffffff'); scene.letters.push(tw); parts.push(tw);
   parts.forEach((o, i) => { const x = o.x; o.x = x + dw * 1.2; o.angle = 6; scene.tweens.add({ targets: o, x, angle: 0, duration: 420, delay: i * 25, ease: 'Back.easeOut' }); });

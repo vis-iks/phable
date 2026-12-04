@@ -1,12 +1,13 @@
 // Bumper Arena on Phaser: wobbly blobs shove each other off a floor floating in a lava world.
 import { sampleBodies } from '../lib/snapshots.js';
+import { WORLDS } from '../shared/palette.js';
 import { newEvents } from '../lib/juice.js';
 import { initKit, tickKit, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, SHOUT , setHat } from '../lib/kit.js';
 import { INK } from '../lib/pixel.js';
 import { predictMine } from './bumper.js';
 
-const WORLD = { kind: 'stripes', a: '#ff5d3a', b: '#e8452a', speed: 0.004 };
-export const stage = { background: '#ff5d3a', create, update };
+const WORLD = WORLDS.bumper;
+export const stage = { background: WORLD.a, create, update };
 
 function create(scene, f) {
   initKit(scene, f, WORLD);
@@ -19,10 +20,10 @@ function create(scene, f) {
 function drawFloor(scene, s) {
   const A = s.arena, g = scene.floor.clear();
   g.fillStyle(hex(INK), 0.5).fillRoundedRect(A.x + 1.5, A.y + 2, A.w, A.h, 6);
-  g.fillStyle(0x3b4a8c, 1).fillRoundedRect(A.x, A.y, A.w, A.h, 6);
-  for (let x = A.x, i = 0; x < A.x + A.w; x += 20, i++) for (let y = A.y, j = 0; y < A.y + A.h; y += 20, j++) if ((i + j) % 2) g.fillStyle(0x34417d, 1).fillRect(x, y, Math.min(20, A.x + A.w - x), Math.min(20, A.y + A.h - y));
+  g.fillStyle(0x664478, 1).fillRoundedRect(A.x, A.y, A.w, A.h, 6);
+  for (let x = A.x, i = 0; x < A.x + A.w; x += 20, i++) for (let y = A.y, j = 0; y < A.y + A.h; y += 20, j++) if ((i + j) % 2) g.fillStyle(0x5a3a6e, 1).fillRect(x, y, Math.min(20, A.x + A.w - x), Math.min(20, A.y + A.h - y));
   g.lineStyle(1.6, hex(INK), 1).strokeRoundedRect(A.x, A.y, A.w, A.h, 6);
-  for (const p of s.statics) { g.fillStyle(hex(INK), 0.5).fillCircle(p.x + 1, p.y + 1.4, p.r); g.fillStyle(0xc8cfe6, 1).fillCircle(p.x, p.y, p.r).fillStyle(0xffffff, 1).fillCircle(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.35).lineStyle(0.8, hex(INK), 1).strokeCircle(p.x, p.y, p.r); }
+  for (const p of s.statics) { g.fillStyle(hex(INK), 0.5).fillCircle(p.x + 1, p.y + 1.4, p.r); g.fillStyle(0xd3a8f5, 1).fillCircle(p.x, p.y, p.r).fillStyle(0xffffff, 1).fillCircle(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.35).lineStyle(0.8, hex(INK), 1).strokeCircle(p.x, p.y, p.r); }
 }
 
 function update(scene, f) {
@@ -45,20 +46,20 @@ function update(scene, f) {
   }
   for (const [id, o] of scene.blobs) if (!alive.has(id)) { o.tag?.destroy(); scene.blobs.delete(id); o.destroy(); }
   for (const h of newEvents(s.hits, scene.seenHits ||= {}, f.now, 600)) { burst(scene, h.x, h.y, 0xffffff, 4, 18, 2); for (const o of scene.blobs.values()) if (Math.hypot(o.x - h.x, o.y - h.y) < R * 2) poke(o, 2 + h.s * 4); }
-  for (const e of newEvents(s.fx, scene.seenFx, f.now)) if (e.k === 'splat') { burst(scene, e.x, e.y, hex(e.c || '#ffffff'), 14, 40, 6); shout(scene, e.x, e.y - 8, pick(SHOUT.splat), '#ffe66d', 5); }
+  for (const e of newEvents(s.fx, scene.seenFx, f.now)) if (e.k === 'splat') { burst(scene, e.x, e.y, hex(e.c || '#ffffff'), 14, 40, 6); shout(scene, e.x, e.y - 8, pick(SHOUT.splat), '#ffd84d', 5); }
   const me = s.players.find((p) => p.id === f.me);
   if (me && s.phase !== 'done') scene.pill.set(`${me.name} *`, me.color); else scene.pill.hide();
   const left = (s.startAt - f.now) / 1000, c = scene.count;
   c.setPosition(v.dw / 2, v.dh / 2);
   if (left > 0) c.setText(String(Math.ceil(left))).setVisible(true).setScale(1 + (left % 1) * 0.5).setAngle(Math.sin(f.now / 90) * 6);
-  else if (left > -0.7) c.setText('GO!').setVisible(true).setColor('#ffe66d').setScale(1.3);
+  else if (left > -0.7) c.setText('GO!').setVisible(true).setColor('#ffd84d').setScale(1.3);
   else c.setVisible(false);
   if (s.phase !== scene.phaseKey) {
     scene.phaseKey = s.phase; scene.over.removeAll(true); scene.letters = [];
     if (s.phase === 'done') {
       const w = s.players.find((p) => p.id === s.winner), wb = scene.blobs.get(s.winner);
       if (wb) setHat(scene, wb, 'crown');
-      card(scene, v, { title: w ? `${w.name} WINS!` : 'DRAW!', color: '#ee4266', hold: 0 });
+      card(scene, v, { title: w ? `${w.name} WINS!` : 'DRAW!', color: '#f25c6e', hold: 0 });
     }
   }
 }

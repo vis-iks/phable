@@ -58,7 +58,7 @@ client.on('lobby', () => { if (!client.game) render(); else refreshMenu(); });
 // mobile networks drop all the time: say so, keep the game on screen, and resume the same seat automatically
 let toast = null;
 const showToast = (text) => {
-  if (!toast) { toast = document.createElement('div'); toast.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:20;padding:6px 14px;border-radius:99px;background:#ee4266;color:#fff;border:2.5px solid #1a1c2c;font:700 14px Fredoka,system-ui;pointer-events:none'; document.body.appendChild(toast); }
+  if (!toast) { toast = document.createElement('div'); toast.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:20;padding:6px 14px;border-radius:99px;background:#f25c6e;color:#fff;border:2.5px solid #2e1f3e;font:700 14px Fredoka,system-ui;pointer-events:none'; document.body.appendChild(toast); }
   toast.textContent = text;
 };
 client.on('reconnecting', () => showToast('📶 Connection lost — reconnecting…'));
@@ -158,7 +158,7 @@ function tableMap(L) {
     </g>`;
   }).join('');
   const warn = overlap.size ? '<div style="color:var(--acc);font-weight:700;font-size:14px">⚠ Some phones overlap. Phones cannot lie on top of each other, so move them apart.</div>' : '';
-  return `${warn}<svg id="tmap" viewBox="${-pad} ${-pad} ${W.w + 2 * pad} ${W.h + 2 * pad}" style="width:100%;max-height:340px;background:#1a1c2c;border-radius:12px;touch-action:none">${rects}</svg>`;
+  return `${warn}<svg id="tmap" viewBox="${-pad} ${-pad} ${W.w + 2 * pad} ${W.h + 2 * pad}" style="width:100%;max-height:340px;background:#2e1f3e;border-radius:12px;touch-action:none">${rects}</svg>`;
 }
 
 /** Free layout: drag phones around, snapping edges to neighbours (keeping the table gap) and to a 0.5 mm grid. */

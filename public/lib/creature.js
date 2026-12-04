@@ -4,12 +4,13 @@
 // The technique and the look follow the creature drawer of Darwin Was Wrong (client/src/creature/sim.ts); the design here is seeded
 // from a name, so every player gets their own creature without anything being sent.
 import { snapOutline } from './pixelart.js';
+import { ACCENTS, P } from '../shared/palette.js';
 
 export const CW = 44, CH = 42, GROUND = 38;                  // art pixels; the body is centred on CW / 2
 export const MOODS = ['normal', 'blink', 'happy', 'strain', 'shock', 'dead'];
 export const FRAMES = 6;                                     // 0-1 idle (breathing), 2-5 one walk cycle
-export const ACCENTS = ['#e5484d', '#ff8a3d', '#f5b800', '#9bd14b', '#30a46c', '#35c2c2', '#3b82f6', '#7c5cff', '#d55ccf', '#ff8fb1', '#8d6e4f', '#e9e4d8'];
-const BONE = '#f3ead7', MOUTH = '#7a1f2b', DARK = '#1a1208';
+export { ACCENTS };
+const BONE = P.cream, MOUTH = '#8a2440', DARK = P.ink;
 
 const SHAPES = {
   bean: [[-6, 0, 6.5], [0, -1, 8], [6, -2.5, 7]],
@@ -23,10 +24,10 @@ export const SHAPE_KEYS = Object.keys(SHAPES);
 
 function mulberry(seed) { let a = seed | 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const hashStr = (str) => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
-/** Mix a colour towards black (f < 0) or white (f > 0). */
+/** Mix a colour towards the shadow tone (f < 0) or the light tone (f > 0). */
 export function tone(hex, f) {
-  const n = parseInt(hex.slice(1, 7), 16), to = f < 0 ? 0 : 255, a = Math.abs(f), ch = (v) => Math.round(v + (to - v) * a);
-  return `rgb(${ch(n >> 16)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+  const n = parseInt(hex.slice(1, 7), 16), to = f < 0 ? [70, 30, 95] : [255, 246, 214], a = Math.abs(f), ch = (v, i) => Math.round(v + (to[i] - v) * a);   // shadows lean plum, lights lean cream
+  return `rgb(${ch(n >> 16, 0)},${ch((n >> 8) & 255, 1)},${ch(n & 255, 2)})`;
 }
 const frac = (v) => v - Math.floor(v);
 
@@ -38,7 +39,7 @@ export function design(look, color, opts = {}) {
   const seed = hashStr(look) % 97, R = mulberry(seed * 7919 + 13), pick = (list) => list[Math.floor(R() * list.length)];
   const shape = opts.shape || pick(['bean', 'bean', 'ball', 'ball', 'egg', 'long', 'pear', 'loaf']);
   const leg = shape === 'egg' || shape === 'pear' ? 4 + Math.floor(R() * 3) : 5 + Math.floor(R() * 5);
-  let c2 = pick(ACCENTS); if (c2.toLowerCase() === String(color).toLowerCase()) c2 = '#e9e4d8';
+  let c2 = pick(ACCENTS); if (c2.toLowerCase() === String(color).toLowerCase()) c2 = P.cream;
   const d = {
     key: `${seed}|${color}|${shape}|${opts.plain ? 1 : 0}`, shape, color, c2, leg,
     pattern: Math.floor(R() * 4), pairs: shape === 'long' || shape === 'loaf' || R() < 0.25 ? 2 : 1,
@@ -71,7 +72,7 @@ function scratch() {
 /** Draw one frame of a creature into ctx at (0, 0): CW x CH art pixels, hard edged, outlined. */
 export function drawCreature(ctx, d, mood = 'normal', frame = 0) {
   scratch();
-  const g = buf, C1 = d.color, C2 = d.c2, LIMB = tone(C1, -0.3), FAR = tone(C1, -0.55);
+  const g = buf, C1 = d.color, C2 = d.c2, LIMB = tone(C1, -0.32), FAR = tone(C1, -0.58);
   g.clearRect(0, 0, CW, CH); g.lineCap = 'round'; g.lineJoin = 'round';
   const walking = frame >= 2, phase = walking ? (frame - 2) / 4 : 0;
   const bob = mood === 'dead' ? 1.5 : walking ? Math.abs(Math.sin(phase * 2 * Math.PI)) * 1.1 : frame === 1 ? -0.9 : 0;   // up is positive
@@ -116,8 +117,8 @@ export function drawCreature(ctx, d, mood = 'normal', frame = 0) {
   if (d.pattern === 1) for (let x = -10; x < CW + 10; x += 7) { b.beginPath(); b.moveTo(x, 0); b.lineTo(x + 3, 0); b.lineTo(x - 5, CH); b.lineTo(x - 8, CH); b.fill(); }
   else if (d.pattern === 2) for (let x = 2; x < CW; x += 7) for (let y = 2; y < CH; y += 6) { b.beginPath(); b.arc(x + ((y / 6) % 2 ? 3 : 0), y, 1.7, 0, 7); b.fill(); }
   else if (d.pattern === 3) b.fillRect(0, d.cy + 1.5 - bob, CW, CH);
-  b.fillStyle = 'rgba(255,255,255,0.22)'; b.fillRect(0, 0, CW, d.cy - 3 - bob);
-  b.fillStyle = 'rgba(0,0,0,0.13)'; b.fillRect(0, d.cy + 4.5 - bob, CW, CH);
+  b.fillStyle = 'rgba(255,244,200,0.3)'; b.fillRect(0, 0, CW, d.cy - 3 - bob);
+  b.fillStyle = 'rgba(80,30,120,0.2)'; b.fillRect(0, d.cy + 4.5 - bob, CW, CH);
   g.drawImage(body.canvas, 0, 0);
 
   // things on the skin
@@ -180,7 +181,7 @@ export function creatureTexture(scene, d) {
 export function shadowTexture(scene) {
   if (scene.textures.exists('cr_shadow')) return 'cr_shadow';
   const c = document.createElement('canvas'); c.width = 26; c.height = 8;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#1a1c2c'; g.beginPath(); g.ellipse(13, 4, 12, 3.2, 0, 0, 7); g.fill();
+  const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#2e1f3e'; g.beginPath(); g.ellipse(13, 4, 12, 3.2, 0, 0, 7); g.fill();
   const img = g.getImageData(0, 0, 26, 8); snapOutline(img.data, 26, 8, { outline: false }); g.putImageData(img, 0, 0);
   scene.textures.addCanvas('cr_shadow', c); return 'cr_shadow';
 }

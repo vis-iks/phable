@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **One palette** (`public/shared/palette.js`): dusty candy colours on a warm plum ink instead of navy. Player colours, creature accents, the lobby, and each game's background now come from it; older hard-coded game colours were remapped onto it. Creature shadows lean plum and highlights lean cream instead of black and white. Backgrounds are 32-texel tiles with new patterns (grass tufts, waves, confetti, grain) and sprinkled grain on all of them.
 - **Base graphics pass.** Characters are now creatures (`public/lib/creature.js`), a port of the Darwin Was Wrong creature drawer: a lumpy spine body, two-tone with stripes/dots/belly, googly eyes, six moods, two-bone legs with a walk cycle, optional tail, arms, horns, spikes and antenna, a ground shadow, all snapped to hard pixels with an ink outline. Each player's creature is seeded from their name, so nothing is sent. `kit.blob()` uses it, so every game got it at once; creatures walk when they move and face where they go. `/creatures.html` is a contact sheet.
 - **Fonts**: DynaPuff (in-game text, titles, buttons) and Fredoka (lobby text), both OFL, shipped in `public/fonts`. In-game text is proportional now, and dark text gets its own cream-edged glyph set instead of turning into a blob.
 - **Lobby restyle**: loud flat colours, ink outlines, hard drop shadows, slightly crooked cards.

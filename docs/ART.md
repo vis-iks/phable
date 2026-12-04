@@ -21,7 +21,7 @@ Palettes, character design principles, environmental themes, typography, UI elem
 | Rule | Where |
 | --- | --- |
 | Everything dynamic is drawn small, then snapped to hard pixels with a 1px ink outline (no anti-aliasing, whole-number scaling) | `public/lib/pixelart.js` (`snapOutline`, `hardPixels`) |
-| One ink colour, one shade function, flat palettes | `public/lib/pixel.js` (`INK`, `shade`), character colours from the player colour |
+| One palette for everything: plum ink, cream, a dozen dusty candy colours; shadows lean plum, lights lean cream | `public/shared/palette.js` (`P`, `PLAYER_COLORS`, `ACCENTS`, `WORLDS`), `public/lib/pixel.js` (`INK`, `patternTexture`) |
 | All text is one pixel-ish glyph set, never system text objects | `public/lib/kit.js` `word()` |
 | Characters are creatures: spine body, pattern, googly eyes, moods, walking legs, shadow, seeded from the player's name; with hats and a damped-spring jelly; nothing stands still | `public/lib/creature.js`, `public/lib/kit.js` `blob`, `poke`, `setFace`, `setHat` |
 | Typography: DynaPuff for anything loud, Fredoka for reading; ink outline on light text, cream edge on dark text | `public/fonts`, `kit.js` `word()`, `public/index.html` |

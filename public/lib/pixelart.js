@@ -1,6 +1,6 @@
 // The hard-pixel pass: draw anything with canvas calls (soft edges, rotation, arcs), then snap it to real pixels with a bold ink outline,
 // so everything on screen shares one silhouette rule at any angle. (Technique from Darwin Was Wrong's creature drawer.)
-export const INK_RGB = [26, 28, 44];
+export const INK_RGB = [46, 31, 62];
 
 /** In place on RGBA bytes: alpha >= threshold becomes solid, the rest empty, then every empty pixel touching a solid one (4-neighbours) becomes ink. */
 export function snapOutline(data, w, h, { threshold = 110, outline = true, ink = INK_RGB } = {}) {

@@ -40,14 +40,14 @@ export function googlyEyes(ctx, x, y, r, { vx = 0, vy = 0, t = 0, seed = 0, look
   const swing = Math.min(1, sp / 150), er = r * 0.3, gap = r * 0.36;
   for (const dx of [-gap, gap]) {
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + dx, y, er, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#1a2330'; ctx.lineWidth = er * 0.16; ctx.stroke();
+    ctx.strokeStyle = '#2e1f3e'; ctx.lineWidth = er * 0.16; ctx.stroke();
     const px = x + dx + (lx * swing + wobble(seed + dx, t, 2) * 0.35) * er * 0.5, py = y + (ly * swing + wobble(seed + 5 + dx, t, 2) * 0.35 + 0.15) * er * 0.5;
-    ctx.fillStyle = '#1a2330'; ctx.beginPath(); ctx.arc(px, py, er * 0.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#2e1f3e'; ctx.beginPath(); ctx.arc(px, py, er * 0.5, 0, TAU); ctx.fill();
   }
 }
 
 /** A hand-inked circle: wobbly outline that "boils" at ~8 fps, like a flipbook. */
-export function inkCircle(ctx, x, y, r, t, { fill, stroke = '#1a2330', width = 0.9, seed = 0, wob = 0.07 } = {}) {
+export function inkCircle(ctx, x, y, r, t, { fill, stroke = '#2e1f3e', width = 0.9, seed = 0, wob = 0.07 } = {}) {
   const frame = Math.floor(t / 125), n = 14;
   ctx.beginPath();
   for (let i = 0; i <= n; i++) {
@@ -60,7 +60,7 @@ export function inkCircle(ctx, x, y, r, t, { fill, stroke = '#1a2330', width = 0
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.stroke(); }
 }
 /** A hand-inked rectangle (wobbly corners), same boil. */
-export function inkRect(ctx, x, y, w, h, t, { fill, stroke = '#1a2330', width = 0.9, seed = 0, wob = 0.6 } = {}) {
+export function inkRect(ctx, x, y, w, h, t, { fill, stroke = '#2e1f3e', width = 0.9, seed = 0, wob = 0.6 } = {}) {
   const f = Math.floor(t / 125), j = (i) => (hash(seed * 31 + i * 11 + f * 5) - 0.5) * 2 * wob;
   ctx.beginPath(); ctx.moveTo(x + j(0), y + j(1)); ctx.lineTo(x + w + j(2), y + j(3)); ctx.lineTo(x + w + j(4), y + h + j(5)); ctx.lineTo(x + j(6), y + h + j(7)); ctx.closePath();
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }

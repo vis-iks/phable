@@ -6,7 +6,7 @@ import { tentacleMesh } from '../lib/tentacle-3d.js';
 import { newEvents } from '../lib/juice.js';
 import { syncTd, getRouter, hud } from './td.js';
 
-const COL = { grass: ['#7fd36b', '#72c75f'], lane: '#6cbf5a', wood: 0x8a5a3c, ink: 0x1a1c2c, g: 0xffe066, b: 0xff8a3d, f: 0x7fd8ff };
+const COL = { grass: ['#7fd36b', '#72c75f'], lane: '#6cbf5a', wood: 0x8a5a3c, ink: 0x2e1f3e, g: 0xffd84d, b: 0xff8a5c, f: 0x6ccdf2 };
 export const stage3d = { background: '#2a2238', create, update, hud };
 
 const hex = (c) => parseInt(String(c).slice(1, 7), 16);
@@ -17,7 +17,7 @@ function create(c, f) {
   const { THREE, world } = c, S = (c.td = { THREE, towers: new Map(), enemies: new Map(), pool: { shot: [], ring: [] }, parts: [], boardKey: '', last: f.now, seen: {}, shake: 0 });
   S.board = new THREE.Group(); world.add(S.board);
   S.things = new THREE.Group(); world.add(S.things);
-  S.dots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.9, 0.9, 0.25, 8), new THREE.MeshBasicMaterial({ color: 0xfff7d6 }), 600);
+  S.dots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.9, 0.9, 0.25, 8), new THREE.MeshBasicMaterial({ color: 0xfff3dc }), 600);
   S.dots.frustumCulled = false; S.dots.count = 0; world.add(S.dots);
   S.arms = [];
 }
@@ -39,12 +39,12 @@ function board(c, s) {
   const [ex, ey] = cellCenter(g, g.ex, g.ey), [sx, sy] = cellCenter(g, g.sx, g.sy);
   const hole = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 0.3, 10), new THREE.MeshBasicMaterial({ color: 0x2a1a14 })); hole.position.set(sx, 0.2, sy); S.board.add(hole);
   const keep = shadowed(new THREE.Mesh(new THREE.BoxGeometry(12, 9, 12), lam(THREE, 0xe8e0d0))); keep.position.set(ex, 4.5, ey);
-  const roof = shadowed(new THREE.Mesh(new THREE.ConeGeometry(10, 7, 4), lam(THREE, 0xee4266))); roof.position.set(ex, 12.5, ey); roof.rotation.y = Math.PI / 4;
+  const roof = shadowed(new THREE.Mesh(new THREE.ConeGeometry(10, 7, 4), lam(THREE, 0xf25c6e))); roof.position.set(ex, 12.5, ey); roof.rotation.y = Math.PI / 4;
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4, 3), lam(THREE, COL.ink)); door.position.set(ex - 6.1, 2, ey);
   S.board.add(keep, roof, door);
   S.castle = { x: ex, z: ey };
   for (const [i, dz] of [-7, 0, 7].entries()) {                                         // three tentacle guards, waving at whatever comes close
-    const t = tentacleMesh(THREE, { color: [0xff6f91, 0x7b5cff, 0x2ee6a8][i], length: 22, radius: 1.7, segments: 9, lift: 4.5, amp: 1.5 });
+    const t = tentacleMesh(THREE, { color: [0xff7aa8, 0x9b7bf0, 0x58c98b][i], length: 22, radius: 1.7, segments: 9, lift: 4.5, amp: 1.5 });
     S.board.add(t.group); S.arms.push({ t, base: { x: ex - 7.5, z: ey + dz }, rest: { x: ex - 24, z: ey + dz * 1.6 } });
   }
 }
@@ -82,10 +82,10 @@ function enemyMesh(S, kind) {
     g.add(w, p);
   }
   const bw = Math.max(6, E.r * 2.4);
-  const back = new THREE.Sprite(new THREE.SpriteMaterial({ color: COL.ink, depthTest: false })), fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x5ee27a, depthTest: false }));
+  const back = new THREE.Sprite(new THREE.SpriteMaterial({ color: COL.ink, depthTest: false })), fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x58c98b, depthTest: false }));
   for (const sp of [back, fill]) { sp.center.set(0, 0.5); sp.renderOrder = 5; sp.position.set(-bw / 2, E.r * 2.9 + 2, 0); g.add(sp); }
   back.scale.set(bw + 0.8, 1.9, 1); fill.scale.set(bw, 1.2, 1);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(E.r * 1.1, E.r * 1.4, 12), new THREE.MeshBasicMaterial({ color: 0x7fd8ff, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.3; ring.visible = false; g.add(ring);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(E.r * 1.1, E.r * 1.4, 12), new THREE.MeshBasicMaterial({ color: 0x6ccdf2, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.3; ring.visible = false; g.add(ring);
   Object.assign(g, { body, fill, ring, bw, r: E.r, hp: undefined, sv: 0, sd: 0, phase: Math.random() * 6 });
   return g;
 }
@@ -138,7 +138,7 @@ function update(c, f) {
     const want = -g.aim; g.head.rotation.y += (Math.atan2(Math.sin(want - g.head.rotation.y), Math.cos(want - g.head.rotation.y))) * 0.2;
     if (t.k === 'f') g.head.rotation.y += dt * 1.5;
   }
-  for (const [id, g] of S.towers) if (!seen.has(id)) { burst(S, g.position.x, g.position.z, 0xffe066, 6); S.things.remove(g); S.towers.delete(id); }
+  for (const [id, g] of S.towers) if (!seen.has(id)) { burst(S, g.position.x, g.position.z, 0xffd84d, 6); S.things.remove(g); S.towers.delete(id); }
 
   // enemies
   const alive = new Set(); let nearest = null;

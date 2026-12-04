@@ -7,7 +7,7 @@ export const pointer = ptr;
 /** Canvas 2D fallback: plain lanes and circles, the same controls and the same playback. */
 export function draw(ctx, f) {
   sync(f);
-  const { state: s, world: W, now, surface } = f, n = Math.max(1, s.lanes.length), lh = W.h / n, mm = (W.w - 24) / TRACK, INK = '#1a1c2c';
+  const { state: s, world: W, now, surface } = f, n = Math.max(1, s.lanes.length), lh = W.h / n, mm = (W.w - 24) / TRACK, INK = '#2e1f3e';
   ctx.fillStyle = '#9ad46b'; ctx.fillRect(0, 0, W.w, W.h);
   const name = (id) => s.players.find((p) => p.id === id)?.name || '';
   const col = (id) => s.players.find((p) => p.id === id)?.color || '#999';
@@ -31,7 +31,7 @@ export function draw(ctx, f) {
     ctx.fillText(`ROUND ${s.round}/${s.rounds}  ${s.phase.toUpperCase()}`, 3, 3);
     if (!ui.active) return;
     const P = panel(dev.w, dev.h), k = ui.kit;
-    const btn = (r, label, on) => { ctx.fillStyle = on ? '#ffe66d' : '#000a'; ctx.fillRect(r.x + 0.5, r.y, r.w - 1, r.h); ctx.fillStyle = on ? INK : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '3px system-ui'; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2); };
+    const btn = (r, label, on) => { ctx.fillStyle = on ? '#ffd84d' : '#000a'; ctx.fillRect(r.x + 0.5, r.y, r.w - 1, r.h); ctx.fillStyle = on ? INK : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '3px system-ui'; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2); };
     P.mounts.forEach((m) => btn(m, MOUNTS[m.k].name, k.mount === m.k)); P.stances.forEach((m) => btn(m, STANCES[m.k].name, k.stance === m.k));
     btn(P.angle, `Lance ${k.angle > 0 ? '+' : ''}${k.angle}°`, false); btn(P.speed, `Speed ${k.speed}/5`, false); btn(P.lock, 'LOCK IN', true);
     void angleU; void speedU;

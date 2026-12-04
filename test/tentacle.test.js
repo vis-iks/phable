@@ -39,7 +39,7 @@ test('pixelart: soft alpha snaps to solid/empty and a 1px ink outline wraps the 
   const a = (x, y) => d[(y * w + x) * 4 + 3], rgb = (x, y) => [d[(y * w + x) * 4], d[(y * w + x) * 4 + 1], d[(y * w + x) * 4 + 2]];
   assert.equal(a(2, 2), 255);
   assert.equal(a(3, 2), 255, 'the faint pixel next to a solid one becomes outline');
-  assert.deepEqual(rgb(3, 2), [26, 28, 44]);
+  assert.deepEqual(rgb(3, 2), [46, 31, 62]);
   assert.equal(a(0, 0), 0);
   assert.equal(a(4, 4), 0);
   assert.equal(a(2, 1), 255); assert.equal(a(2, 3), 255);

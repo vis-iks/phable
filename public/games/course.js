@@ -3,7 +3,7 @@ import { sampleBodies } from '../lib/snapshots.js';
 import { PIECES, CHAR, sawPos, rectOf, snap } from '../shared/course-model.js';
 import { withSquash, googlyEyes, inkRect, inkCircle, burst, drawParticles, newEvents, paper } from '../lib/juice.js';
 
-const parts = [], seen = {}, INK = '#1a2330', PAPER = '#f3ead7';
+const parts = [], seen = {}, INK = '#2e1f3e', PAPER = '#f6e3c0';
 let view = null, padMode = false, mySel = null, ghost = null;
 const held = new Map();                                    // pointer id -> 'l' | 'r' | 'j'
 export { stage } from './course.stage.js';
@@ -52,7 +52,7 @@ export function draw(ctx, f) {
   }
   for (const e of newEvents(s.fx, seen, now)) {
     if (e.k === 'splat' || e.k === 'smash') burst(parts, e.x, e.y, e.c || '#fff', 18, { speed: 100, now: e.t });
-    else if (e.k === 'coin') burst(parts, e.x, e.y, '#ffd60a', 12, { speed: 70, now: e.t });
+    else if (e.k === 'coin') burst(parts, e.x, e.y, '#ffd84d', 12, { speed: 70, now: e.t });
     else if (e.k === 'boing' || e.k === 'jump') burst(parts, e.x, e.y + CHAR.r, '#fff', 5, { speed: 30, now: e.t, life: 300 });
   }
   drawParticles(ctx, parts, now);

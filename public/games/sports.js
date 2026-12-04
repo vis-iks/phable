@@ -1,7 +1,7 @@
 // Sports Day client: big, loud, paper-and-ink. Every microgame is "tap"; whack uses where you tap.
 import { inkRect, inkCircle, googlyEyes, burst, drawParticles, newEvents, paper } from '../lib/juice.js';
 
-const parts = [], seen = {}, INK = '#1a2330';
+const parts = [], seen = {}, INK = '#2e1f3e';
 export { stage } from './sports.stage.js';           // Phaser renderer; draw() below is the Canvas 2D fallback
 export const hint = 'Tap!';
 export const moveInterval = 1e9;                      // taps only; no drags
@@ -11,20 +11,20 @@ const HOW = { tug: 'Tap as fast as you can to pull!', reflex: 'Wait for GREEN. T
 
 export function draw(ctx, f) {
   const { state: s, now, surface } = f, W = f.world;
-  ctx.fillStyle = '#f3ead7'; ctx.fillRect(-1000, -1000, 4000, 4000);
+  ctx.fillStyle = '#f6e3c0'; ctx.fillRect(-1000, -1000, 4000, 4000);
   const go = s.phase === 'play';
   if (s.game === 'tug') tug(ctx, s, now, W);
   else if (s.game === 'reflex') reflex(ctx, s, now, W);
   else if (s.game === 'whack') whack(ctx, s, now, W, go);
   for (const e of newEvents(s.fx, seen, now)) {
-    if (e.k === 'coin') burst(parts, e.x ?? W.w / 2, e.y ?? W.h / 2, e.c || '#ffd60a', 12, { speed: 80, now: e.t });
+    if (e.k === 'coin') burst(parts, e.x ?? W.w / 2, e.y ?? W.h / 2, e.c || '#ffd84d', 12, { speed: 80, now: e.t });
     else if (e.k === 'smash') burst(parts, e.x ?? W.w / 2, e.y ?? W.h / 2, '#333', 16, { speed: 100, now: e.t });
   }
   drawParticles(ctx, parts, now);
   paper(ctx, W.w, W.h, 0.05);
   surface?.screen(ctx, (d) => {
     overlay(ctx, s, d);
-    if (s.game === 'tug' && go) { ctx.fillStyle = '#0002'; ctx.fillRect(3, d.h - 7, d.w - 6, 3); ctx.fillStyle = '#ffd60a'; ctx.fillRect(3 + (d.w - 6) * (0.5 + (s.rope || 0) / 2) - 1.5, d.h - 8, 3, 5); }
+    if (s.game === 'tug' && go) { ctx.fillStyle = '#0002'; ctx.fillRect(3, d.h - 7, d.w - 6, 3); ctx.fillStyle = '#ffd84d'; ctx.fillRect(3 + (d.w - 6) * (0.5 + (s.rope || 0) / 2) - 1.5, d.h - 8, 3, 5); }
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = 'bold 4px system-ui'; ctx.fillStyle = INK;
     const me = s.players.find((p) => p.id === f.me); ctx.fillText(`${me?.name ?? ''}  ★${me?.score ?? 0}${s.game === 'tug' && s.teams ? `  team ${s.teams[f.me] ? 'B' : 'A'}` : ''}`, 3, 3);
     if (go && s.game !== 'whack') { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${Math.min(d.h * 0.3, 16)}px system-ui`; ctx.fillStyle = INK; ctx.fillText(s.game === 'reflex' && now < s.goAt ? 'wait…' : 'TAP!', d.w / 2, d.h / 2); }
@@ -57,7 +57,7 @@ function tug(ctx, s, now, W) {
   ctx.fillStyle = '#8fb7e833'; ctx.fillRect(0, 0, W.w / 2, W.h); ctx.fillStyle = '#ff6b6b33'; ctx.fillRect(W.w / 2, 0, W.w / 2, W.h);
   ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.moveTo(W.w / 2, 0); ctx.lineTo(W.w / 2, W.h); ctx.stroke(); ctx.setLineDash([]);
   ctx.strokeStyle = '#a0733a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, cy); for (let i = 1; i <= 24; i++) ctx.lineTo((W.w * i) / 24, cy + Math.sin(i * 1.3 + now / 120) * 0.9); ctx.stroke();
-  inkRect(ctx, x - 4, cy - 9, 8, 18, now, { fill: '#ffd60a', seed: 1, wob: 0.3 });
+  inkRect(ctx, x - 4, cy - 9, 8, 18, now, { fill: '#ffd84d', seed: 1, wob: 0.3 });
   const A = s.players.filter((p) => s.teams?.[p.id] === 0), B = s.players.filter((p) => s.teams?.[p.id] === 1);
   [[A, 0], [B, 1]].forEach(([list, side]) => list.forEach((p, i) => {
     const px = side ? W.w * (0.62 + 0.07 * i) : W.w * (0.38 - 0.07 * i), py = cy + (i % 2 ? 14 : -14) + Math.sin(now / 90 + i) * (s.phase === 'play' ? 1.5 : 0.3);
@@ -68,7 +68,7 @@ function tug(ctx, s, now, W) {
 
 function reflex(ctx, s, now, W) {
   const live = s.phase === 'play', ready = live && now >= s.goAt;
-  ctx.fillStyle = !live ? '#f3ead7' : ready ? '#7bdc8f' : '#e86a5a'; ctx.fillRect(0, 0, W.w, W.h);
+  ctx.fillStyle = !live ? '#f6e3c0' : ready ? '#7bdc8f' : '#e86a5a'; ctx.fillRect(0, 0, W.w, W.h);
   ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (s.react && ready) {
     ctx.font = '700 6px system-ui';
