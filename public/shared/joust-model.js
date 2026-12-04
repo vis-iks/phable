@@ -49,32 +49,35 @@ export function parseLook(str) {
 /** Numeric genes, all 0..1. */
 export const GENES = ['legs', 'neck', 'bulk', 'len', 'horns', 'hop', 'shell', 'wing', 'ears', 'nose', 'tusk', 'trunk', 'antler', 'spike', 'claw'];
 /** Either/or genes and their values. */
-export const PARTS = { head: ['beak', 'snout', 'muzzle', 'wide', 'stalk', 'point', 'jaw', 'plain'], feet: ['web', 'hoof', 'pad', 'crab'], tail: ['feather', 'curl', 'puff', 'stub', 'none', 'thick'], quad: [0, 1], spots: [0, 1] };
+export const PARTS = { head: ['beak', 'snout', 'muzzle', 'wide', 'stalk', 'point', 'jaw', 'plain', 'round'], feet: ['web', 'hoof', 'pad', 'crab'], tail: ['feather', 'curl', 'puff', 'stub', 'none', 'thick', 'long'], quad: [0, 1], build: ['round', 'box', 'cat', 'deer', 'bird'], coat: ['plain', 'belly', 'spots', 'patch', 'stripe', 'band', 'bare'] };
 
 /** The animals everybody starts from (and the wild partners on offer). */
 /** A species only lists what it has; every other gene is 0 and every other part the first of its list. */
-const sp = (o) => ({ ...Object.fromEntries(GENES.map((k) => [k, 0])), quad: 0, spots: 0, ...o });
+const sp = (o) => ({ ...Object.fromEntries(GENES.map((k) => [k, 0])), quad: 0, coat: 'plain', build: 'round', ...o });
 export const SPECIES = {
-  goose: sp({ name: 'Goose', legs: 0.45, neck: 0.55, bulk: 0.3, len: 0.5, wing: 0.9, head: 'beak', feet: 'web', tail: 'feather', c1: '#fff6e6', c2: '#ffa53c' }),
-  pig: sp({ name: 'Pig', legs: 0.14, bulk: 0.75, len: 0.6, ears: 0.6, head: 'snout', feet: 'hoof', tail: 'curl', quad: 1, c1: '#ff7aa8', c2: '#ffc4dc' }),
-  llama: sp({ name: 'Llama', legs: 0.8, neck: 0.8, bulk: 0.45, len: 0.45, ears: 0.8, head: 'muzzle', feet: 'hoof', tail: 'puff', quad: 1, spots: 1, c1: '#f3dfb8', c2: '#fff3dc' }),
-  snail: sp({ name: 'Snail', neck: 0.25, bulk: 0.15, len: 0.7, shell: 1, head: 'stalk', feet: 'pad', tail: 'none', c1: '#f4cf8e', c2: '#ff8a5c' }),
-  frog: sp({ name: 'Frog', legs: 0.2, bulk: 0.5, len: 0.25, hop: 1, head: 'wide', feet: 'pad', tail: 'none', quad: 1, c1: '#58c98b', c2: '#b9e769' }),
-  goat: sp({ name: 'Goat', legs: 0.5, neck: 0.3, bulk: 0.4, len: 0.4, horns: 0.85, hop: 0.15, ears: 0.5, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#cfd0dc', c2: '#fff3dc' }),
-  giraffe: sp({ name: 'Giraffe', legs: 1, neck: 1, bulk: 0.35, len: 0.4, horns: 0.12, ears: 0.3, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, spots: 1, c1: '#f2c14e', c2: '#b0704c' }),
-  rhino: sp({ name: 'Rhino', legs: 0.25, bulk: 1, len: 0.7, nose: 0.9, ears: 0.3, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#9aa0b4', c2: '#cfd0dc' }),
-  tort: sp({ name: 'Tortoise', legs: 0.12, neck: 0.3, bulk: 0.5, len: 0.5, shell: 0.85, head: 'point', feet: 'pad', tail: 'stub', quad: 1, c1: '#8fc46b', c2: '#b0704c' }),
-  roo: sp({ name: 'Kangaroo', legs: 0.5, neck: 0.25, bulk: 0.4, len: 0.3, hop: 0.9, ears: 0.7, head: 'point', feet: 'pad', tail: 'thick', c1: '#d99a5b', c2: '#f6e3c0' }),
-  ostrich: sp({ name: 'Ostrich', legs: 1, neck: 0.9, bulk: 0.4, len: 0.3, wing: 0.6, head: 'beak', feet: 'hoof', tail: 'feather', c1: '#6a5a84', c2: '#ffc4dc' }),
-  rabbit: sp({ name: 'Rabbit', legs: 0.2, bulk: 0.2, len: 0.2, hop: 0.7, ears: 1, head: 'point', feet: 'pad', tail: 'puff', quad: 1, c1: '#f1ece4', c2: '#ffc4dc' }),
-  eleph: sp({ name: 'Elephant', legs: 0.45, bulk: 1, len: 0.8, trunk: 1, tusk: 0.8, ears: 0.9, head: 'plain', feet: 'hoof', tail: 'stub', quad: 1, c1: '#aab0c4', c2: '#cfd0dc' }),
-  croc: sp({ name: 'Croc', legs: 0.1, bulk: 0.35, len: 1, spike: 0.35, head: 'jaw', feet: 'pad', tail: 'thick', quad: 1, c1: '#6fae5a', c2: '#e9e2a8' }),
-  moose: sp({ name: 'Moose', legs: 0.9, neck: 0.35, bulk: 0.7, len: 0.6, antler: 1, ears: 0.4, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#9a6a4a', c2: '#f6e3c0' }),
-  hedge: sp({ name: 'Hedgehog', legs: 0.08, bulk: 0.3, len: 0.3, spike: 1, head: 'point', feet: 'pad', tail: 'none', quad: 1, c1: '#d9b48a', c2: '#f6e3c0' }),
-  dachs: sp({ name: 'Dachshund', legs: 0.1, neck: 0.15, bulk: 0.2, len: 1, ears: 0.5, head: 'point', feet: 'pad', tail: 'stub', quad: 1, c1: '#b8703f', c2: '#f6e3c0' }),
-  crab: sp({ name: 'Crab', legs: 0.15, bulk: 0.5, len: 0.5, claw: 1, head: 'stalk', feet: 'crab', tail: 'none', quad: 1, c1: '#f25c6e', c2: '#ffc4dc' }),
-  bat: sp({ name: 'Bat', legs: 0.15, bulk: 0.15, len: 0.2, wing: 1, ears: 1, hop: 0.2, head: 'point', feet: 'pad', tail: 'none', c1: '#8a78ac', c2: '#d3a8f5' }),
-  chicken: sp({ name: 'Chicken', legs: 0.3, neck: 0.3, bulk: 0.3, len: 0.3, wing: 0.6, head: 'beak', feet: 'web', tail: 'feather', c1: '#f2a65a', c2: '#f25c6e' }),
+  goose: sp({ name: 'Goose', legs: 0.45, neck: 0.55, bulk: 0.3, len: 0.5, wing: 0.9, build: 'bird', head: 'beak', feet: 'web', tail: 'feather', c1: '#f7f1e3', c2: '#ffa53c' }),
+  pig: sp({ name: 'Pig', legs: 0.14, bulk: 0.75, len: 0.6, ears: 0.6, build: 'box', head: 'snout', feet: 'hoof', tail: 'curl', quad: 1, c1: '#f0909e', c2: '#f7c4c4' }),
+  llama: sp({ name: 'Llama', legs: 0.8, neck: 0.8, bulk: 0.45, len: 0.45, ears: 0.8, build: 'deer', head: 'muzzle', feet: 'hoof', tail: 'puff', quad: 1, c1: '#f0dcae', c2: '#fff3dc' }),
+  snail: sp({ name: 'Snail', neck: 0.25, bulk: 0.15, len: 0.7, shell: 1, head: 'stalk', feet: 'pad', tail: 'none', c1: '#f0c98a', c2: '#e0703c' }),
+  frog: sp({ name: 'Frog', legs: 0.2, bulk: 0.5, len: 0.25, hop: 1, head: 'wide', feet: 'pad', tail: 'none', quad: 1, coat: 'belly', c1: '#5fb85a', c2: '#f3e2a0' }),
+  goat: sp({ name: 'Goat', legs: 0.5, neck: 0.3, bulk: 0.4, len: 0.4, horns: 0.85, hop: 0.15, ears: 0.5, build: 'deer', head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#d8d4d0', c2: '#fff3dc' }),
+  giraffe: sp({ name: 'Giraffe', legs: 1, neck: 1, bulk: 0.35, len: 0.4, horns: 0.12, ears: 0.3, build: 'deer', head: 'muzzle', feet: 'hoof', tail: 'long', quad: 1, coat: 'patch', c1: '#f3d08a', c2: '#b8693c' }),
+  rhino: sp({ name: 'Rhino', legs: 0.25, bulk: 1, len: 0.7, nose: 0.9, ears: 0.3, build: 'box', head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#9a98c4', c2: '#cfd0dc' }),
+  tort: sp({ name: 'Tortoise', legs: 0.12, neck: 0.3, bulk: 0.5, len: 0.5, shell: 0.85, head: 'point', feet: 'pad', tail: 'stub', quad: 1, c1: '#8a5a48', c2: '#d9aa62' }),
+  roo: sp({ name: 'Kangaroo', legs: 0.5, neck: 0.25, bulk: 0.4, len: 0.3, hop: 0.9, ears: 0.7, build: 'deer', head: 'point', feet: 'pad', tail: 'thick', coat: 'belly', c1: '#c98450', c2: '#f3dcae' }),
+  ostrich: sp({ name: 'Ostrich', legs: 1, neck: 0.9, bulk: 0.4, len: 0.3, wing: 0.6, build: 'bird', head: 'beak', feet: 'pad', tail: 'feather', coat: 'bare', c1: '#3e3454', c2: '#f0cfa4' }),
+  rabbit: sp({ name: 'Rabbit', legs: 0.2, bulk: 0.2, len: 0.2, hop: 0.7, ears: 1, head: 'point', feet: 'pad', tail: 'puff', quad: 1, coat: 'belly', c1: '#d9a070', c2: '#f7d8c4' }),
+  eleph: sp({ name: 'Elephant', legs: 0.45, bulk: 1, len: 0.8, trunk: 1, tusk: 0.8, ears: 0.9, build: 'box', head: 'plain', feet: 'hoof', tail: 'long', quad: 1, c1: '#8f8cba', c2: '#ee8aa2' }),
+  croc: sp({ name: 'Croc', legs: 0.1, bulk: 0.35, len: 1, spike: 0.35, head: 'jaw', feet: 'pad', tail: 'thick', quad: 1, coat: 'belly', c1: '#4fa056', c2: '#cfe08a' }),
+  moose: sp({ name: 'Moose', legs: 0.9, neck: 0.35, bulk: 0.7, len: 0.6, antler: 1, ears: 0.4, build: 'deer', head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#8a5a40', c2: '#f6e3c0' }),
+  hedge: sp({ name: 'Hedgehog', legs: 0.08, bulk: 0.3, len: 0.3, spike: 1, head: 'point', feet: 'pad', tail: 'none', quad: 1, coat: 'belly', c1: '#b8845a', c2: '#f3dcae' }),
+  dachs: sp({ name: 'Dachshund', legs: 0.1, neck: 0.15, bulk: 0.2, len: 1, ears: 0.5, build: 'cat', head: 'point', feet: 'pad', tail: 'stub', quad: 1, c1: '#a8643c', c2: '#f6e3c0' }),
+  crab: sp({ name: 'Crab', legs: 0.15, bulk: 0.5, len: 0.5, claw: 1, head: 'stalk', feet: 'crab', tail: 'none', quad: 1, c1: '#e8505c', c2: '#ffc4dc' }),
+  bat: sp({ name: 'Bat', legs: 0.15, bulk: 0.15, len: 0.2, wing: 1, ears: 1, hop: 0.2, head: 'point', feet: 'pad', tail: 'none', c1: '#7a6a9c', c2: '#d3a8f5' }),
+  chicken: sp({ name: 'Chicken', legs: 0.3, neck: 0.3, bulk: 0.3, len: 0.3, wing: 0.6, build: 'bird', head: 'beak', feet: 'web', tail: 'feather', c1: '#e8a45a', c2: '#e8505c' }),
+  zebra: sp({ name: 'Zebra', legs: 0.75, neck: 0.4, bulk: 0.5, len: 0.5, ears: 0.4, build: 'deer', head: 'muzzle', feet: 'hoof', tail: 'long', quad: 1, coat: 'stripe', c1: '#f1ece4', c2: '#3e3454' }),
+  leopard: sp({ name: 'Leopard', legs: 0.5, neck: 0.15, bulk: 0.4, len: 0.75, ears: 0.3, hop: 0.2, build: 'cat', head: 'round', feet: 'pad', tail: 'long', quad: 1, coat: 'spots', c1: '#e8b86a', c2: '#f6e3c0' }),
+  tapir: sp({ name: 'Tapir', legs: 0.3, neck: 0.1, bulk: 0.7, len: 0.65, trunk: 0.25, ears: 0.3, build: 'box', head: 'plain', feet: 'hoof', tail: 'none', quad: 1, coat: 'band', c1: '#3a3048', c2: '#dcdcec' }),
 };
 export const SPECIES_KEYS = Object.keys(SPECIES);
 export const START_CHOICES = 6;

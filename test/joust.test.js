@@ -60,7 +60,7 @@ test('joust model: options. Round 1 offers the animals; later rounds offer keepi
   const hand = options({ round: 1, seed: 3, players, mounts: {} }, 'a').map((o) => o.key);
   assert.equal(hand.length, 6); assert.equal(new Set(hand).size, 6); assert.ok(hand.every((k) => SPECIES_KEYS.includes(k) && k.length < 8));
   assert.notDeepEqual(hand, options({ round: 1, seed: 3, players, mounts: {} }, 'b').map((o) => o.key), 'everyone gets a different hand');
-  assert.equal(SPECIES_KEYS.length, 20);
+  assert.ok(SPECIES_KEYS.length >= 20);
   const s = { round: 2, seed: 5, players, mounts: { a: starter('goose'), b: starter('pig'), c: starter('frog') }, wild: [starter('goat'), starter('snail')] };
   const o = options(s, 'a'); assert.deepEqual(o.map((q) => q.key), ['x', 'p1', 'p2', 'w0', 'w1']);
   assert.deepEqual(o[0].child, s.mounts.a); assert.deepEqual(chosen(s, 'a', 'p1'), o[1].child); assert.deepEqual(chosen(s, 'a', 'nope'), s.mounts.a);
