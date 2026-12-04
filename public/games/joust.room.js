@@ -7,7 +7,7 @@
 // draws. Buttons and bars are painted on one Graphics every frame; words, icons and small animals are kept by
 // name and reused.
 import { word, hex } from '../lib/kit.js';
-import { play } from '../lib/sfx.js';
+import { cue, muted } from './joust.sound.js';
 import { P, WORLDS } from '../shared/palette.js';
 import * as A from './joust.art.js';
 import { iconTexture } from './joust-art/icons.js';
@@ -22,6 +22,7 @@ import {
   statChanges,
   statTrend,
   carriedChips,
+  soundButton,
   LANCE_CARRY,
 } from './joust.ui.js';
 import { accentFor, originOf, scaleOf, secondsSince, showLiveMount } from './joust.sprites.js';
@@ -47,7 +48,10 @@ import { accentFor, originOf, scaleOf, secondsSince, showLiveMount } from './jou
  * Everything the fitting room keeps between frames.
  * @typedef {Object} Room
  * @property {Graphics} g  buttons, bars and boxes, painted anew every frame
- * @property {Fitting} fitting
+ * @property {Fitting} fitting  the animal on show: the first of the rigs
+ * @property {Fitting[]} rigs  three mounted knights' worth of sprites: the pair of a duel, a podium
+ * @property {Record<string, number>} beats  when each beat of the game was first drawn, ms on the server clock
+ * @property {Set<string>} heard  the sounds of the beats that have been played
  * @property {LiveLayer} live  the live parts of the animal on show
  * @property {number} seenAt  when the animal was last drawn, ms
  * @property {Record<string, Word>} labels  the words, by name
@@ -56,6 +60,7 @@ import { accentFor, originOf, scaleOf, secondsSince, showLiveMount } from './jou
  * @property {Set<string>} shown  the words, icons and pictures drawn this frame; the rest are hidden
  * @property {number} slides  how many turns of the carousel have been heard
  * @property {number} coins  my coins when last drawn, to hear a purchase
+ * @property {number} denied  how many purchases I could not afford have been heard
  * @property {boolean} locked  whether I had locked in when last drawn
  * @property {string} timerKey  the round the timer was started for
  * @property {number} timerTotal  how long that round's fitting takes, ms
@@ -70,6 +75,7 @@ import { accentFor, originOf, scaleOf, secondsSince, showLiveMount } from './jou
  * @property {View} view
  * @property {Graphics} g
  * @property {number} clock  ms on this phone's clock, for the animations
+ * @property {JoustPlayer | undefined} me
  */
 
 // ---------------------------------------------------------------- colours and sizes
@@ -139,17 +145,24 @@ export function makeRoom(scene) {
     rider: A.riderTexture(scene, P.cream, P.cream),
     grip: A.gripTexture(scene, P.cream),
   };
-  const fitting = /** @type {Fitting} */ ({});
-  for (const piece of A.RIG_ORDER) {
-    fitting[piece] = scene.add
-      .image(0, 0, textures[piece], 0)
-      .setOrigin(...originOf(piece))
-      .setVisible(false);
-    scene.ui.add(fitting[piece]);
-  }
+  const rigs = Array.from({ length: 3 }, () => {
+    const fitting = /** @type {Fitting} */ ({});
+    for (const piece of A.RIG_ORDER) {
+      fitting[piece] = scene.add
+        .image(0, 0, textures[piece], 0)
+        .setOrigin(...originOf(piece))
+        .setVisible(false);
+      scene.ui.add(fitting[piece]);
+    }
+    return fitting;
+  });
   return {
     g,
-    fitting,
+    fitting: rigs[0],
+    rigs,
+    beats: {},
+    heard: new Set(),
+    denied: ui.denied,
     live,
     seenAt: 0,
     labels: {},
@@ -176,7 +189,7 @@ export function makeRoom(scene) {
  * @param {string} [colour]
  * @param {number} [origin]  0 to start at x, 0.5 to be centred on it, 1 to end there
  */
-function label(hud, name, x, y, text, size, colour = P.cream, origin = 0.5) {
+export function label(hud, name, x, y, text, size, colour = P.cream, origin = 0.5) {
   const { room, scene } = hud;
   /** @type {Word} */
   const w = room.labels[name] || (room.labels[name] = word(scene, scene.ui, 0, 0, ' ', LABEL_BASE, colour));
@@ -200,7 +213,7 @@ function label(hud, name, x, y, text, size, colour = P.cream, origin = 0.5) {
  * @param {number} size  mm wide and high
  * @param {number} [alpha]
  */
-function icon(hud, name, icon, x, y, size, alpha = 1) {
+export function icon(hud, name, icon, x, y, size, alpha = 1) {
   const { room, scene } = hud;
   let image = room.icons[name];
   if (!image) {
@@ -218,7 +231,7 @@ function icon(hud, name, icon, x, y, size, alpha = 1) {
  * @param {Genome} genome
  * @param {Rect} box
  */
-function picture(hud, name, genome, box) {
+export function picture(hud, name, genome, box) {
   const { room, scene } = hud;
   let image = room.pictures[name];
   if (!image) {
@@ -245,7 +258,7 @@ function picture(hud, name, genome, box) {
  * @param {number} colour
  * @param {number} [inset]  how much smaller than its rectangle it is drawn, on every side
  */
-function button(hud, r, colour, inset = 0.4) {
+export function button(hud, r, colour, inset = 0.4) {
   const { shadow, line, round } = BUTTON;
   const x = r.x + inset;
   const y = r.y + inset;
@@ -257,7 +270,7 @@ function button(hud, r, colour, inset = 0.4) {
 }
 
 /** The middle of a button drawn by button(): up and left of the middle of its rectangle, by half the shadow. @param {Rect} r */
-const middle = (r) => ({ x: r.x + r.w / 2 - BUTTON.shadow / 2, y: r.y + r.h / 2 - BUTTON.shadow / 2 });
+export const middle = (r) => ({ x: r.x + r.w / 2 - BUTTON.shadow / 2, y: r.y + r.h / 2 - BUTTON.shadow / 2 });
 
 /**
  * A dashed square: the sign for "it is there, but it does not show".
@@ -282,7 +295,7 @@ function dashedSquare(g, x, y, size, colour) {
 }
 
 /** Ease out with a little overshoot, 0..1. @param {number} t */
-const backOut = (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
+export const backOut = (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
 
 /**
  * How the thing in the carousel is moved right now: hopping in after a turn (from the side it came from,
@@ -302,6 +315,86 @@ function slideMotion(clock) {
   };
 }
 
+// ---------------------------------------------------------------- a mounted knight
+/**
+ * How large a mounted knight with his lance up can be drawn in a box, mm per art pixel, and how far his
+ * mount's middle is from the middle of the box so that he stands centred in it.
+ * @param {Genome} genome
+ * @param {number} width  mm
+ * @param {number} height  mm
+ * @param {number} [most]  the largest zoom
+ */
+export function fitRig(genome, width, height, most = MAX_ZOOM) {
+  const shape = geom(genome);
+  const behind = shape.hl + shape.rb + ROOM_FOR.tail;
+  const ahead = shape.hx + shape.hr + ROOM_FOR.face;
+  const lanceTop = A.rigOf(genome).lance[1] + (A.LW - A.L_OX) * Math.sin((LANCE_CARRY * Math.PI) / 180) + 2;
+  const zoom = Math.min(most, height / Math.max(shape.top + 2, lanceTop), width / (behind + ahead));
+  return { zoom, offset: ((behind - ahead) / 2) * zoom };
+}
+
+/**
+ * Who sits on a mount: colours, gear and look.
+ * @typedef {{ color: string, accent: string, gear: string[], look?: import('../shared/joust-types.js').Look }} Knight
+ */
+/**
+ * Show a mounted knight with one of the room's rigs: mount, saddle, knight and lance, his feet on `floor`.
+ * Only the first rig has live parts (give it `live`: what the mount is doing); the others show the whole
+ * mount as it was painted.
+ * @param {Hud} hud
+ * @param {number} index  which rig
+ * @param {Genome} genome
+ * @param {Knight} who
+ * @param {{
+ *   x: number,
+ *   floor: number,
+ *   zoom: number,
+ *   flip?: boolean,
+ *   frame?: number,
+ *   drop?: number,
+ *   angle?: number,
+ *   live?: import('./joust.live.js').LiveStep,
+ * }} at  x: the middle of the mount; flip: facing left; drop: how far the knight is above the saddle, mm;
+ *   angle: of the lance, degrees above level
+ */
+export function showRig(hud, index, genome, who, at) {
+  const { scene, room } = hud;
+  const fitting = room.rigs[index];
+  const flip = !!at.flip;
+  const dir = flip ? -1 : 1;
+  const frame = at.frame ?? 0;
+  if (index === 0 && at.live) showLiveMount(scene, fitting, room.live, genome, at.live);
+  else {
+    fitting.mount.setTexture(A.mountTexture(scene, genome), frame);
+    fitting.live.setVisible(false);
+  }
+  const rig = A.rigOf(genome);
+  const bob = A.mountBob(genome, frame) * at.zoom;
+  const gear = /** @type {import('../shared/joust-types.js').GearKey[]} */ (who.gear);
+  fitting.saddle.setTexture(A.saddleTexture(scene, who.color, who.accent), 0);
+  fitting.rider.setTexture(
+    A.riderTexture(scene, who.color, who.accent, gear, who.look),
+    A.riderFrame('up', 'normal'),
+  );
+  fitting.lance.setTexture(A.lanceTexture(scene, who.color, gear.includes('banner') ? who.accent : null), 0);
+  fitting.grip.setTexture(A.gripTexture(scene, who.color, who.look?.metal || 0), 0);
+  const angle = ((at.angle ?? LANCE_CARRY) * Math.PI) / 180;
+  for (const piece of A.RIG_ORDER) {
+    const image = fitting[piece];
+    const [x, y] = rig[piece];
+    const held = piece === 'lance' || piece === 'grip';
+    const riding = piece === 'mount' || piece === 'live' ? 0 : bob;
+    const falling = held || piece === 'rider' ? at.drop || 0 : 0;
+    if (piece !== 'live') image.setVisible(true);
+    image
+      .setFlipX(flip)
+      .setOrigin(...originOf(piece, held && flip))
+      .setScale(...scaleOf(genome, piece, at.zoom))
+      .setRotation(held ? -angle * dir : 0)
+      .setPosition(at.x + dir * x * at.zoom, at.floor - y * at.zoom - riding - falling);
+  }
+}
+
 // ---------------------------------------------------------------- every frame
 /**
  * Draw the fitting room for this frame, if this phone is in it: the carousel while I am choosing, the knight
@@ -311,16 +404,17 @@ function slideMotion(clock) {
  * @param {Frame} f
  * @param {View} view
  * @param {JoustPlayer | undefined} me
+ * @param {(hud: Hud) => void} [beats]  draws what this phone shows when the fitting room is not open
  */
-export function drawRoom(scene, room, f, view, me) {
+export function drawRoom(scene, room, f, view, me, beats) {
   const s = f.state;
   const g = room.g.clear();
   room.shown = new Set();
   /** @type {Hud} */
-  const hud = { scene, room, f, view, g, clock: Date.now() };
+  const hud = { scene, room, f, view, g, clock: Date.now(), me };
   const child = preview(f);
   const mine = s.phase === 'setup' && !!me && !!child;
-  for (const image of Object.values(room.fitting)) image.setVisible(false);
+  for (const rig of room.rigs) for (const image of Object.values(rig)) image.setVisible(false);
 
   if (mine && ui.active) {
     drawChoosing(hud, me, child);
@@ -329,23 +423,31 @@ export function drawRoom(scene, room, f, view, me) {
   } else if (s.phase === 'setup' && !s.mounts[f.me]) {
     label(hud, 'spectating', view.dw / 2, view.dh - 20, 'SPECTATING', 3.6);
   }
+  const covered = mine && (ui.active || ui.locked);
+  if (!covered) beats?.(hud);
+  // the sound button, in every phase
+  const sound = soundButton(view.dw);
+  icon(hud, 'sound', muted() ? 'mute' : 'sound', sound.x + sound.w / 2, sound.y + sound.h / 2, 5.5);
   for (const pool of [room.labels, room.icons, room.pictures]) {
     for (const [name, thing] of Object.entries(pool)) {
       if (!room.shown.has(name)) thing.setVisible(false);
     }
   }
   sounds(room);
-  return mine && (ui.active || ui.locked);
+  return covered;
 }
 
 /**
- * A blip when the carousel turns, a coin when something is bought, a fanfare when I lock in.
+ * A blip when the carousel turns, a coin when something is bought, a buzz when it costs too much, a fanfare
+ * when I lock in.
  * @param {Room} room
  */
 function sounds(room) {
-  if (ui.slide.count !== room.slides) play('boop');
-  if (ui.active && ui.coins < room.coins) play('coin');
-  if (ui.locked && !room.locked) play('go');
+  if (ui.slide.count !== room.slides) cue('step');
+  if (ui.active && ui.coins < room.coins) cue('buy');
+  if (ui.denied !== room.denied) cue('deny');
+  if (ui.locked && !room.locked) cue('ride');
+  room.denied = ui.denied;
   room.slides = ui.slide.count;
   room.coins = ui.coins;
   room.locked = ui.locked;
@@ -755,7 +857,7 @@ function drawShop(hud, controls) {
  * @param {Genome} child
  */
 function drawWaiting(hud, me, child) {
-  const { scene, room, f, view, g } = hud;
+  const { room, f, view, g } = hud;
   const s = f.state;
   const controls = panel(view.dw, view.dh, 'mount');
   const floor = Math.min(controls.floor + 6, view.dh * 0.62);
@@ -763,47 +865,21 @@ function drawWaiting(hud, me, child) {
   drawTimer(hud, controls.timer);
 
   // the whole rig, as large as fits with the lance up
-  const shape = geom(child);
-  const behind = shape.hl + shape.rb + ROOM_FOR.tail;
-  const ahead = shape.hx + shape.hr + ROOM_FOR.face;
-  const rig = A.rigOf(child);
-  const lanceTop = rig.lance[1] + (A.LW - A.L_OX) * Math.sin((LANCE_CARRY * Math.PI) / 180) + 2;
-  const zoom = Math.min(
-    MAX_ZOOM,
-    (floor - controls.stage.y - 1) / Math.max(shape.top + 2, lanceTop),
-    (view.dw - 6) / (behind + ahead),
-  );
-  const centreX = view.dw / 2 + ((behind - ahead) / 2) * zoom;
+  const fit = fitRig(child, view.dw - 6, floor - controls.stage.y - 1);
   const frame = 1 + Math.floor(((f.now / STAMP_CYCLE_MS) % 1) * (A.MOUNT_FRAMES - 1));
-  const bob = A.mountBob(child, frame) * zoom;
   const dt = secondsSince(f.now, room.seenAt);
   room.seenAt = f.now;
-  const fitting = room.fitting;
-  showLiveMount(scene, fitting, room.live, child, { now: f.now, dt, frame, speed: 0, running: true });
   // the knight comes down into the saddle and lands with a bump
   const since = ui.lockedAt ? (hud.clock - ui.lockedAt) / MOUNT_UP.ms : 1;
-  const drop = since < 1 ? (1 - backOut(Math.max(0, since))) * MOUNT_UP.from : 0;
-  const accent = accentFor(me, s);
-  fitting.saddle.setTexture(A.saddleTexture(scene, me.color, accent), 0);
-  fitting.rider.setTexture(
-    A.riderTexture(scene, me.color, accent, ui.gear, ui.look),
-    A.riderFrame('up', 'normal'),
-  );
-  fitting.lance.setTexture(A.lanceTexture(scene, me.color, ui.gear.includes('banner') ? accent : null), 0);
-  fitting.grip.setTexture(A.gripTexture(scene, me.color, ui.look.metal), 0);
-  for (const piece of A.RIG_ORDER) {
-    const image = fitting[piece];
-    const [x, y] = rig[piece];
-    const riding = piece === 'mount' || piece === 'live' ? 0 : bob;
-    const falling = piece === 'rider' || piece === 'lance' || piece === 'grip' ? drop : 0;
-    if (piece !== 'live') image.setVisible(true);
-    image
-      .setFlipX(false)
-      .setOrigin(...originOf(piece))
-      .setScale(...scaleOf(child, piece, zoom))
-      .setRotation(piece === 'lance' || piece === 'grip' ? (-LANCE_CARRY * Math.PI) / 180 : 0)
-      .setPosition(centreX + x * zoom, floor - y * zoom - riding - falling);
-  }
+  const who = { color: me.color, accent: accentFor(me, s), gear: ui.gear, look: ui.look };
+  showRig(hud, 0, child, who, {
+    x: view.dw / 2 + fit.offset,
+    floor,
+    zoom: fit.zoom,
+    frame,
+    drop: since < 1 ? (1 - backOut(Math.max(0, since))) * MOUNT_UP.from : 0,
+    live: { now: f.now, dt, frame, speed: 0, running: true },
+  });
 
   label(hud, 'ready', view.dw / 2, floor + 16, 'READY!', 6.5, P.yellow);
   const width = label(

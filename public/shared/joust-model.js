@@ -1016,11 +1016,11 @@ export const MAX_HOLD_EVENTS = 24;
  * `early` runs from its own values to those of `tired` as the arm tires.
  */
 export const STRIKES = {
-  perfect: { power: 1.22, wobble: 0.4 },
-  good: { power: 1.1, wobble: 0.7 },
+  perfect: { power: 1.1, wobble: 0.5 },
+  good: { power: 1.05, wobble: 0.75 },
   early: { power: 1, wobble: 1 },
-  tired: { power: 0.78, wobble: 1.8 },
-  late: { power: 0.72, wobble: 1.4 },
+  tired: { power: 0.9, wobble: 1.4 },
+  late: { power: 0.88, wobble: 1.25 },
 };
 /** A strike with no timing in it: what a duel is resolved with when nobody says otherwise. @type {Strike} */
 export const PLAIN_STRIKE = { q: 'plain', c: 1, power: 1, wobble: 1, hit: true };
@@ -1310,6 +1310,75 @@ export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = [], skill = {}
   };
 }
 
+// ------------------------------------------------------------------ after the meet: falls and marks
+/**
+ * How an unseated knight flies: gravity (track units per second squared), how long he drifts sideways
+ * (seconds), and how far above the saddle he sat when the blow came (track units; the art's SEAT_HEIGHT).
+ */
+export const FLIGHT = { gravity: 60, drift: 2.2, seat: 2 };
+
+/**
+ * Where and when a thrown knight comes down: seconds after the blow, and how far along the track from
+ * where he was hit.
+ * @param {Launch} fly
+ * @param {number} saddle  saddle height, track units
+ */
+export function landing(fly, saddle) {
+  const y0 = saddle + FLIGHT.seat;
+  const t = (fly.vy + Math.sqrt(fly.vy * fly.vy + 2 * FLIGHT.gravity * y0)) / FLIGHT.gravity;
+  return { t, dx: fly.vx * Math.min(t, FLIGHT.drift) };
+}
+
+/**
+ * How much blood a blow draws from the knight who takes it: 0 none (a miss), 1 a few drops (a glancing
+ * blow), 2 a spray (a clean hit), 3 a big fan (a perfect strike, or one that unseats).
+ * @param {DuelSide} blow  the side that struck
+ * @param {DuelSide} struck  the side that took it
+ */
+export function bloodLevel(blow, struck) {
+  if (!blow.hit && !blow.gored) return 0;
+  if (struck.falls || (blow.hit && blow.q === 'perfect')) return 3;
+  if (!blow.hit || blow.q === 'late' || blow.q === 'auto') return 1;
+  return 2;
+}
+
+/**
+ * What a duel leaves on the field, small enough to keep in the public state for the whole game: the phones
+ * work the stains out from it (games/joust.blood.js), so a phone that joins late sees the same field.
+ * [round, lane, lanes that round, lane need that round, seed, a's track x at the meet, saddle height of a,
+ * of b, blood level on a, on b, where a landed (track x, -1: stayed on), where b landed]
+ * @param {{ round: number, lane: number, lanes: number, need: number }} where
+ * @param {Genome} ga
+ * @param {Genome} gb
+ * @param {DuelResult} result
+ * @returns {number[]}
+ */
+export function duelMark(where, ga, gb, result) {
+  const ka = kitOf(ga, result.phases.a);
+  const kb = kitOf(gb, result.phases.b);
+  const xa = runX(ka, result.impactT);
+  const xb = TRACK - runX(kb, result.impactT);
+  /** @param {DuelSide} side @param {number} x @param {Kit} kit */
+  const landed = (side, x, kit) =>
+    side.fly ? Math.round(clamp(x + landing(side.fly, kit.h).dx, 1, TRACK - 1) * 10) / 10 : -1;
+  return [
+    where.round,
+    where.lane,
+    where.lanes,
+    where.need,
+    result.seed,
+    Math.round(xa * 10) / 10,
+    ka.h,
+    kb.h,
+    bloodLevel(result.b, result.a),
+    bloodLevel(result.a, result.b),
+    landed(result.a, xa, ka),
+    landed(result.b, xb, kb),
+  ];
+}
+/** A game keeps the marks of at most this many duels (the oldest go first): five rounds of a full table. */
+export const MAX_MARKS = 24;
+
 // ------------------------------------------------------------------ how much lane a table of mounts needs
 /** A knight holds his lance at most this far above the saddle, track units. */
 const HAND_RISE = 2.3;
@@ -1383,7 +1452,13 @@ export function resolvePractice(ga, seed = 1, skill = PLAIN_STRIKE) {
     falls: false,
     fly: null,
   });
-  return { ...run, a: { ...side(hit), aim: run.aims.a, q: skill.q }, b: side(false), outcome: 'practice', coins };
+  return {
+    ...run,
+    a: { ...side(hit), aim: run.aims.a, q: skill.q },
+    b: side(false),
+    outcome: 'practice',
+    coins,
+  };
 }
 
 /** @type {Record<Outcome, [number, number]>} */

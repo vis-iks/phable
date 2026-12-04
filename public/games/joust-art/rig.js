@@ -5,7 +5,7 @@
 //
 // Positions are in art pixels in the mount's own coordinates: x forward from the middle of the mount, y up from
 // the ground.
-import { geom, PX } from '../../shared/joust-model.js';
+import { geom, PX, FLIGHT } from '../../shared/joust-model.js';
 import { MW, MH, MG } from './canvas.js';
 import { RW, RH, RCX, RCY, handOf } from './knight.js';
 import { SDW, SDH, SD_OX, SD_OY, LW, LH, L_OX, L_OY } from './props.js';
@@ -27,7 +27,7 @@ const MOUNT_SIZE = { small: 32, big: 48 };
 /** The lance is as thin as the hand that holds it, but never thinner than this share of its own canvas. */
 const LANCE_LEAST_WIDTH = 0.6;
 /** The knight sits this many track units above the saddle. */
-export const SEAT_HEIGHT = 2;
+export const SEAT_HEIGHT = FLIGHT.seat;
 
 /**
  * How large the knight is drawn on this mount, in art pixels of the mount per pixel of his own: it follows the

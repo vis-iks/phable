@@ -17,13 +17,22 @@ import {
   LOOK_KEYS,
   kitOf,
   trackX,
+  runX,
   runV,
   hopY,
+  couchAt,
+  strikeOf,
   TRACK,
   LANCE,
+  BODY,
   SHOULDER,
+  PX,
+  COUCH,
+  FLIGHT,
+  QUINTAIN,
+  PRESS_WINDOWS,
+  MAX_HOLD_EVENTS,
 } from '../shared/joust-model.js';
-import { SEAT_HEIGHT } from './joust-art/rig.js';
 
 /** @typedef {import('../shared/joust-types.js').Genome} Genome */
 /** @typedef {import('../shared/joust-types.js').Duel} Duel */
@@ -40,6 +49,8 @@ import { SEAT_HEIGHT } from './joust-art/rig.js';
 /** @typedef {import('../shared/joust-types.js').View} View */
 /** @typedef {import('../shared/joust-types.js').Frame} Frame */
 /** @typedef {import('../shared/joust-types.js').JoustInput} JoustInput */
+/** @typedef {import('../shared/joust-types.js').HoldEvent} HoldEvent */
+/** @typedef {import('../shared/joust-types.js').StrikeQuality} StrikeQuality */
 
 /**
  * What this phone is doing in the fitting room.
@@ -61,6 +72,15 @@ import { SEAT_HEIGHT } from './joust-art/rig.js';
  *   drag: { x0: number, dx: number, at: number } | null,
  *   slide: { dir: number, at: number, count: number },
  *   look: import('../shared/joust-types.js').Look,
+ *   phase: string,
+ *   skew: number,
+ *   fingers: Set<number>,
+ *   duel: { t0: number, meet: number, side: Side, decided: boolean } | null,
+ *   hold: { key: number, events: HoldEvent[] },
+ *   skipped: boolean,
+ *   again: boolean,
+ *   onMute: (() => void) | null,
+ *   denied: number,
  * }}
  */
 export const ui = {
@@ -81,6 +101,15 @@ export const ui = {
   drag: null, // a finger on the carousel: where it came down, how far it has moved, when
   slide: { dir: 0, at: 0, count: 0 }, // the last turn of the carousel, for the hop-in and the blip
   look: cleanLook(),
+  phase: '', // the phase of the game, as last seen
+  skew: 0, // the server clock minus this phone's clock, ms
+  fingers: new Set(), // the fingers that are on the screen right now
+  duel: null, // my duel while it is being ridden: when it started, when the knights meet, my side
+  hold: { key: 0, events: [] }, // my touches during that duel, on the server clock
+  skipped: false, // I tapped the how-to away
+  again: false, // I asked for another game
+  onMute: null, // what a tap on the sound button does (the stage sets it)
+  denied: 0, // how often I tried to buy what I cannot afford
 };
 
 /** Where the look of my knight is kept between games. */
@@ -355,6 +384,11 @@ export function sync(f) {
   const playing = !!s.mounts?.[f.me];
   const send = f.client?.sendInput?.bind(f.client);
   ui.look = cleanLook(s.looks?.[f.me]);
+  ui.phase = s.phase;
+  ui.skew = f.now - Date.now();
+  if (s.phase !== 'howto') ui.skipped = false;
+  if (s.phase !== 'done') ui.again = false;
+  syncDuel(f, send);
   if (s.phase === 'setup' && ui.round !== s.round) {
     ui.round = s.round;
     ui.locked = false;
@@ -395,6 +429,35 @@ export function sync(f) {
   if (ui.active && send && picked !== ui.sel && ui.asked !== ui.sel) {
     ui.asked = ui.sel;
     send({ k: 'b', ph: ui.sel });
+  }
+}
+
+/**
+ * My duel, if one is being ridden: when a new one starts my touches start over, and a finger that is
+ * already on the screen counts as coming down now.
+ * @param {Frame} f
+ * @param {((message: JoustInput) => void) | undefined} send
+ */
+function syncDuel(f, send) {
+  const s = f.state;
+  const lane = s.phase === 'charge' ? s.lanes.find((l) => l.a === f.me || l.b === f.me) : null;
+  const duel = lane?.duel;
+  if (!lane || !duel) {
+    ui.duel = null;
+    return;
+  }
+  ui.duel = {
+    t0: duel.t0,
+    meet: duel.t0 + duel.impactT * 1000,
+    side: lane.a === f.me ? 'a' : 'b',
+    decided: !!duel.outcome,
+  };
+  if (ui.hold.key === duel.t0) return;
+  ui.hold = { key: duel.t0, events: [] };
+  if (ui.fingers.size && send) {
+    const t = Math.round(f.now);
+    ui.hold.events.push([t, 1]);
+    send({ k: 'h', down: true, t });
   }
 }
 
@@ -441,13 +504,29 @@ function turn(dir, now) {
  * down; a finger that comes down on the carousel and moves sideways is a swipe, and turns it when it lifts.
  * Returns the message to send to the server, or null when the touch only changed something on this phone (or
  * hit nothing).
- * @param {{ type: string, lx?: number, ly?: number, t?: number }} e  a pointer event; (lx, ly) is in this
- *   phone's screen mm, t the time in ms (now, when left out)
+ *
+ * Outside the fitting room: during the charge a finger anywhere on the phone lowers the lance for as long as
+ * it stays (see holdTouch), a tap puts the how-to away or asks for another game after the ceremony, and the
+ * sound button in the corner always answers.
+ * @param {{ type: string, id?: number, lx?: number, ly?: number, t?: number }} e  a pointer event; (lx, ly)
+ *   is in this phone's screen mm, id says which finger, t the time in ms (now, when left out)
  * @returns {JoustInput | null}
  */
 export function pointer(e) {
-  if (!ui.active || !ui.view || e.lx === undefined || e.ly === undefined) return null;
   const now = e.t ?? Date.now();
+  if (ui.view && e.lx !== undefined && e.ly !== undefined) {
+    // the sound button answers in every phase, and a touch on it is nothing else
+    if (inside(soundButton(ui.view.dw), e.lx, e.ly, 1)) {
+      if (e.type === 'down') ui.onMute?.();
+      return null;
+    }
+  }
+  const finger = e.id ?? 0;
+  if (e.type === 'down') ui.fingers.add(finger);
+  else if (e.type === 'up') ui.fingers.delete(finger);
+  if (ui.phase === 'howto' || ui.phase === 'done') return tapAway(e.type);
+  if (ui.phase === 'charge') return holdTouch(e.type, now + ui.skew);
+  if (!ui.active || !ui.view || e.lx === undefined || e.ly === undefined) return null;
   if (e.type === 'move') {
     if (ui.drag) ui.drag.dx = e.lx - ui.drag.x0;
     return null;
@@ -480,7 +559,9 @@ export function pointer(e) {
       ui.item = touched.k;
       return null;
     }
-    return canBuy(ui.coins, ui.gear, touched.k) ? { k: 'g', ph: touched.k } : null;
+    if (canBuy(ui.coins, ui.gear, touched.k)) return { k: 'g', ph: touched.k };
+    if (!ui.gear.includes(touched.k)) ui.denied++;
+    return null;
   }
   if (touched.kind === 'lock') {
     ui.locked = true;
@@ -493,23 +574,205 @@ export function pointer(e) {
   return null;
 }
 
+// ------------------------------------------------------------------ outside the fitting room
+/**
+ * Where the sound button is: in the top right corner, left of the room owner's menu button.
+ * @param {number} dw  screen width, mm
+ * @returns {Rect}
+ */
+export const soundButton = (dw) => ({ x: dw - 17.5, y: 1.2, w: 8, h: 7.6 });
+
+/**
+ * A tap during the how-to (skip it) or the ceremony (another game). Once is enough.
+ * @param {string} type
+ * @returns {JoustInput | null}
+ */
+function tapAway(type) {
+  if (type !== 'down') return null;
+  if (ui.phase === 'howto' && !ui.skipped) {
+    ui.skipped = true;
+    return { k: 's' };
+  }
+  if (ui.phase === 'done' && !ui.again) {
+    ui.again = true;
+    return { k: 'a' };
+  }
+  return null;
+}
+
+/**
+ * A finger during the charge. The first one to come down lowers the lance, the last one to lift raises it.
+ * The touch is kept here with its time on the server clock, so that my own lance answers at once, and the
+ * server is told the same time.
+ * @param {string} type
+ * @param {number} at  ms on the server clock
+ * @returns {JoustInput | null}
+ */
+function holdTouch(type, at) {
+  if (!ui.duel || ui.duel.decided || (type !== 'down' && type !== 'up')) return null;
+  const events = ui.hold.events;
+  const down = type === 'down';
+  const held = events.length > 0 && events[events.length - 1][1] === 1;
+  // a second finger changes nothing, and neither does one of two fingers lifting
+  if (down === held || (!down && ui.fingers.size > 0) || events.length >= MAX_HOLD_EVENTS) return null;
+  const t = Math.round(at);
+  events.push([t, down ? 1 : 0]);
+  return down ? { k: 'h', down: true, t } : { k: 'h', up: true, t };
+}
+
+// ------------------------------------------------------------------ the timing cue
+/** The cue closes over this many ms before the knights meet. */
+export const CUE_MS = 1800;
+
+/**
+ * What the timing cue on my phone shows at server time `now`: a ring that closes as the knights close in,
+ * and the bands it has to be in when I press. Everything is a share of the cue's size, 1 at the rim and 0 at
+ * the middle, and the same for every mount: the cue follows the time to the meet, not the speed.
+ * - ring: where the closing ring is
+ * - good, perfect: the bands [outer, inner]; pressing while the ring is inside one gives that strike
+ * - zone: where the ring is now: 'wait' (too early), 'good', 'perfect' or 'late'
+ * - left: ms until the knights meet
+ * @param {number} now  ms
+ * @param {number} meet  ms
+ */
+export function cueOf(now, meet) {
+  const left = meet - now;
+  /** @param {number} ms */
+  const share = (ms) => Math.max(0, Math.min(1, ms / CUE_MS));
+  const { good, perfect } = PRESS_WINDOWS;
+  /** @type {'wait' | 'good' | 'perfect' | 'late'} */
+  let zone = 'late';
+  if (left > good[0]) zone = 'wait';
+  else if (left > good[1]) zone = 'good';
+  else if (left >= perfect[1]) zone = 'perfect';
+  return {
+    left,
+    ring: share(left),
+    good: [share(good[0]), share(good[1])],
+    perfect: [share(perfect[0]), share(perfect[1])],
+    zone,
+  };
+}
+
+/**
+ * The strike my touches so far would give if nothing changes until the knights meet. Null when there is no
+ * duel of mine being ridden.
+ * @returns {StrikeQuality | null}
+ */
+export const expectedStrike = () => (ui.duel ? strikeOf(ui.hold.events, ui.duel.meet).q : null);
+
+// ------------------------------------------------------------------ the table: lanes and scale
+/** The track starts this many mm in from each edge of the table. */
+export const TRACK_MARGIN = 12;
+/**
+ * Where the ground line of a lane is, as a share of the lane's height: lower in a low lane, which needs
+ * all the height it has for the mounts.
+ */
+const GROUND = { high: 0.66, low: 0.84, highLane: 70, lowLane: 30 };
+
+/**
+ * The share of a lane that is above its ground line.
+ * @param {number} laneHeight  mm
+ */
+export function groundShare(laneHeight) {
+  const t = clamp((GROUND.highLane - laneHeight) / (GROUND.highLane - GROUND.lowLane), 0, 1);
+  return GROUND.high + (GROUND.low - GROUND.high) * t;
+}
+
+/**
+ * Where things are on the table for this many lanes, and how big.
+ *
+ * The art has two limits. Along the table a track unit can be at most `full` mm: the track is as long as
+ * the table. And the mounts have to fit their lane: `need` track units (the tallest mount with its knight,
+ * a hop and a lance carried upright, see laneNeed in the model) must fit between the ground line and the top
+ * of the lane. `unit`, the mm per track unit everything is drawn at, is the smaller of the two; on a long
+ * row of phones the lane height decides, and the mounts are smaller than the length of the table would
+ * allow. The run is then stretched to the length of the table (see lanePlaces).
+ * @param {{ w: number, h: number }} world  the table, mm
+ * @param {number} laneCount
+ * @param {number} [need]  track units; 0 or nothing: the length of the table alone decides
+ */
+export function trackLayout(world, laneCount, need = 0) {
+  const laneHeight = world.h / Math.max(1, laneCount);
+  const full = (world.w - 2 * TRACK_MARGIN) / TRACK;
+  const share = groundShare(laneHeight);
+  const unit = need > 0 ? Math.min(full, (laneHeight * share) / need) : full;
+  return {
+    world,
+    laneHeight,
+    /** mm per track unit along a table-long track */
+    full,
+    /** mm per track unit: the size everything is drawn at */
+    unit,
+    /** mm per art pixel: the scale of every sprite */
+    scale: unit / PX,
+    /** track units from the ground line to the top of a lane */
+    room: (laneHeight * share) / unit,
+    /** The ground line of a lane, mm. @param {number} lane */
+    groundY: (lane) => lane * laneHeight + laneHeight * share,
+    /** The bottom of a lane, mm. @param {number} lane */
+    bottomY: (lane) => (lane + 1) * laneHeight,
+  };
+}
+
+/**
+ * Where on the table a mount is when it is at track x `u`, for one lane.
+ *
+ * Without a meeting point (nobody is charging) the track simply runs the length of the table. With one,
+ * the two knights are drawn exactly as far apart as they are (in mm at the scale they are drawn at) when
+ * they meet, around the point of the table where the meet happens, so that the lance tips visibly reach;
+ * and each knight's run from his end of the table to that place is stretched to fit. At full scale both
+ * are the same thing.
+ * @param {ReturnType<typeof trackLayout>} layout
+ * @param {{ a: number, b: number } | null} meet  track x of both knights when they meet (b: the quintain)
+ */
+export function lanePlaces(layout, meet) {
+  const { full, unit } = layout;
+  /** @param {number} u */
+  const along = (u) => TRACK_MARGIN + u * full;
+  if (!meet) return { x: (/** @type {Side} */ side, /** @type {number} */ u) => along(u), meet: null };
+  const middle = along((meet.a + meet.b) / 2);
+  const half = ((meet.b - meet.a) / 2) * unit;
+  const at = { a: middle - half, b: middle + half };
+  // mm per track unit of each knight's own run
+  const rate = {
+    a: meet.a > 0 ? (at.a - along(0)) / meet.a : full,
+    b: meet.b < TRACK ? (along(TRACK) - at.b) / (TRACK - meet.b) : full,
+  };
+  return {
+    /** @param {Side} side @param {number} u */
+    x: (side, u) => at[side] + (u - meet[side]) * rate[side],
+    /** where each knight is when they meet, mm */
+    meet: at,
+  };
+}
+
+/**
+ * Track x of both knights of a duel when they meet; for a practice run, of the knight and of the quintain.
+ * @param {Duel} d
+ */
+export function meetOf(d) {
+  const a = runX(kitOf(d.ga, d.phases.a), d.impactT);
+  return { a, b: d.gb ? TRACK - runX(kitOf(d.gb, d.phases.b), d.impactT) : QUINTAIN.x };
+}
+
+/** The reach of a knight in a practice run: from his middle to the tip of his lance, track units. */
+export const REACH = BODY + LANCE;
+
 // ------------------------------------------------------------------ playback
 // Units: track x 0..100, y up from the ground, seconds.
 
-/** How fast an unseated knight falls, track units per second squared. */
-const GRAVITY = 60;
 /**
  * A knight carries his lance upright, tipped a little forward: this many degrees above level. It stays there
- * while he waits and for most of the charge, clear of his mount's head.
+ * while he waits and until his player lowers it, clear of his mount's head.
  */
 export const LANCE_CARRY = 76;
 /** In a low lane he carries it lower, but never lower than this: it still has to read as carried. */
 export const LANCE_CARRY_LEAST = 10;
 /** From the grip to the very tip of the lance, track units: the steel point reaches a little past LANCE. */
 const LANCE_REACH = LANCE + 0.5;
-/** He swings it down to his aim in this many seconds, and has it there this long before the lances meet. */
-const LANCE_SWING = 0.5;
-const LANCE_SET = 0.08;
+/** A tired arm: the tip wobbles this many degrees at most, this many ms per radian, growing over this long. */
+const TIRED = { degrees: 4, ms: 38, growMs: 900 };
 
 /**
  * The angle a knight carries his lance at so that its tip stays inside his own lane: upright where there is
@@ -524,24 +787,23 @@ export function carryAngle(hand, room) {
 }
 
 /**
- * The angle of the lance before the impact, degrees above level: carried upright, then swung down to the aim
- * over the last stretch of the charge (slow, fast, slow). Looks only: the duel was decided with the aim.
- * @param {number} aim  where the duel has the lance at the impact, degrees
- * @param {number} t  seconds since the start of the charge
- * @param {number} impactT  when the lances meet
+ * The angle of the lance, degrees above level: carried upright, lowered to the aim as far as the player's
+ * touches have it (slow, fast, slow), and wobbling once the arm has tired.
+ * @param {number} aim  where the knight points it when it is down, degrees
+ * @param {import('../shared/joust-types.js').Couch} couch  where the touches have the lance (couchAt)
+ * @param {number} now  ms, for the wobble
  * @param {number} [carry]  the angle it is carried at (see carryAngle)
  */
-export function lanceAngle(aim, t, impactT, carry = LANCE_CARRY) {
-  const swung = Math.max(0, Math.min(1, (t - (impactT - LANCE_SET - LANCE_SWING)) / LANCE_SWING));
-  const eased = swung * swung * (3 - 2 * swung);
-  return carry + (aim - carry) * eased;
+export function lanceAngle(aim, couch, now, carry = LANCE_CARRY) {
+  const eased = couch.c * couch.c * (3 - 2 * couch.c);
+  const tired = clamp((couch.setFor - COUCH.goodMs) / TIRED.growMs, 0, 1);
+  return carry + (aim - carry) * eased + Math.sin(now / TIRED.ms) * TIRED.degrees * tired;
 }
 /** After the impact a mount coasts on, losing speed at this rate per second; */
 const COAST_DECAY = 2;
 /** a hop dies away at this rate; */
 const HOP_DECAY = 4;
-/** a thrown knight drifts sideways for this long and spins for this long. */
-const DRIFT_SECONDS = 2.2;
+/** a thrown knight spins for this long. */
 const SPIN_SECONDS = 1.4;
 /** What is left of a lance that hit, and of one dropped by a falling knight, as a share of its length. */
 const BROKEN_LENGTH = 0.35;
@@ -554,72 +816,79 @@ const RIDER_MARGIN = 1;
 
 /**
  * Everything on screen for one side of a duel at server time `now`.
+ *
+ * Until the knights meet, all of it follows from the approach and the touches. When they meet they hold
+ * still for a moment (COUCH.stopMs, a hit stop); by the end of it the server has decided the duel and the
+ * phone plays the rest: the mounts coast on, a broken lance, a knight in the air. A phone that does not
+ * have the outcome yet keeps holding still until it does.
  * @param {Duel} d
  * @param {Side} side
  * @param {number} now  ms
- * @param {number} [carry]  the angle the lance is carried at before the swing (see carryAngle)
+ * @param {number} [carry]  the angle the lance is carried at before it is lowered (see carryAngle)
+ * @param {HoldEvent[]} [events]  the touches of this side's player; the server's, when left out
  * @returns {Pose}
  */
-export function pose(d, side, now, carry = LANCE_CARRY) {
-  const g = side === 'a' ? d.ga : d.gb;
+export function pose(d, side, now, carry = LANCE_CARRY, events = d.holds[side]) {
+  const g = /** @type {Genome} */ (side === 'a' ? d.ga : d.gb);
   const k = kitOf(g, d.phases[side]);
-  const result = side === 'a' ? d.a : d.b;
+  const result = d.outcome ? (side === 'a' ? d.a : d.b) : undefined;
   const dir = side === 'a' ? 1 : -1;
   const t = (now - d.t0) / 1000;
   const impactT = d.impactT;
   const impact = t >= impactT;
+  const meet = d.t0 + impactT * 1000;
+  // seconds since the hit stop ended, once the outcome is known
+  const since = result ? Math.max(0, t - impactT - COUCH.stopMs / 1000) : 0;
 
-  // the mount: standing, charging, then coasting on past the point where they met
-  let x;
-  if (t <= 0) {
-    x = trackX(k, side, 0);
-  } else if (t < impactT) {
-    x = trackX(k, side, t);
-  } else {
-    const since = t - impactT;
-    x = trackX(k, side, impactT) + (runV(k, impactT) * dir * (1 - Math.exp(-COAST_DECAY * since))) / 2;
-  }
+  // the mount: standing, charging, holding still at the meet, then coasting on past it
+  const meetX = trackX(k, side, impactT);
+  let x = meetX;
+  if (t <= 0) x = trackX(k, side, 0);
+  else if (t < impactT) x = trackX(k, side, t);
+  else x = meetX + (runV(k, impactT) * dir * (1 - Math.exp(-COAST_DECAY * since))) / 2;
   x = Math.max(MOUNT_MARGIN, Math.min(TRACK - MOUNT_MARGIN, x));
   const running = t > 0 && t < impactT;
-  let hop = 0;
-  if (t > 0) hop = hopY(k, Math.min(t, impactT)) * (t < impactT ? 1 : Math.exp(-HOP_DECAY * (t - impactT)));
+  const hop = t > 0 ? hopY(k, Math.min(t, impactT)) * Math.exp(-HOP_DECAY * since) : 0;
 
-  const saddleY = k.h + SEAT_HEIGHT;
+  const saddleY = k.h + FLIGHT.seat;
+  const couch = couchAt(events, Math.min(now, meet), meet);
   /** @type {Pose} */
   const out = {
     x,
+    meetX,
     g,
     k,
     dir,
     impact,
+    stopped: impact && since === 0,
     t,
-    hit: result.hit,
+    hit: !!result?.hit,
     hop,
     running,
+    couch: couch.c,
     rider: { x, y: saddleY, rot: 0, down: false },
     lance: {
       x,
       y: k.h + SHOULDER,
-      ang: lanceAngle(result.aim, t, impactT, carry),
+      ang: lanceAngle(d.aims[side], couch, impact ? meet : now, carry),
       len: LANCE,
       broken: false,
     },
   };
-  if (impact) {
-    out.lance.broken = result.hit;
-    if (result.hit) out.lance.len = LANCE * BROKEN_LENGTH;
+  if (!result) return out;
+  if (result.hit) {
+    out.lance.broken = true;
+    out.lance.len = LANCE * BROKEN_LENGTH;
   }
-  if (result.falls && result.fly && impact) {
+  if (result.falls && result.fly) {
     // the knight flies off in an arc and stays where he lands
-    const since = t - impactT;
     const fly = result.fly;
-    const impactX = trackX(k, side, impactT);
-    const y = saddleY + fly.vy * since - 0.5 * GRAVITY * since * since;
+    const y = saddleY + fly.vy * since - 0.5 * FLIGHT.gravity * since * since;
     const landed = y <= 0;
     out.rider = {
       x: Math.max(
         RIDER_MARGIN,
-        Math.min(TRACK - RIDER_MARGIN, impactX + fly.vx * Math.min(since, DRIFT_SECONDS)),
+        Math.min(TRACK - RIDER_MARGIN, meetX + fly.vx * Math.min(since, FLIGHT.drift)),
       ),
       y: landed ? 0.5 : y,
       rot: fly.spin * Math.min(since, SPIN_SECONDS),
@@ -638,10 +907,12 @@ export function pose(d, side, now, carry = LANCE_CARRY) {
 }
 
 /**
- * Short word for how a duel ended.
+ * Short word for how a duel ended ('' while it has not).
  * @param {Duel} d
  */
 export function verdict(d) {
+  if (!d.a || !d.b || !d.outcome) return '';
+  if (d.outcome === 'practice') return d.a.hit ? 'BULLSEYE!' : 'MISSED!';
   const gored = (d.a.gored && d.b.falls) || (d.b.gored && d.a.falls);
   const unseated = gored ? 'GORED!' : 'UNSEATED!';
   const words = {
@@ -651,6 +922,17 @@ export function verdict(d) {
     clashA: 'CLASH!',
     clashB: 'CLASH!',
     pass: 'MISSED!',
+    practice: '',
   };
   return words[d.outcome];
 }
+
+/** The word for each strike quality, as the phone shows it at the hit. @type {Record<StrikeQuality, string>} */
+export const STRIKE_WORDS = {
+  perfect: 'PERFECT!',
+  good: 'GOOD',
+  early: 'EARLY',
+  late: 'LATE',
+  auto: 'NO HOLD',
+  plain: '',
+};

@@ -51,6 +51,9 @@ export {
   TILT_H,
   tiltTexture,
   pennantTexture,
+  QW,
+  QH,
+  quintainTexture,
 } from './joust-art/props.js';
 export {
   SEAT_HEIGHT,

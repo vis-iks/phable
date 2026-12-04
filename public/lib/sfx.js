@@ -11,22 +11,27 @@ export function unlock() {
     if (ac.state === 'suspended') ac.resume();
   } catch { /* audio unavailable */ }
 }
-export const setMuted = (m) => { muted = m; try { localStorage.setItem('mute', m ? '1' : '0'); } catch { /* private mode */ } };
+export const setMuted = (m) => { muted = m; if (m && ac?.state === 'running') ac.suspend(); else if (!m && ac?.state === 'suspended') ac.resume(); try { localStorage.setItem('mute', m ? '1' : '0'); } catch { /* private mode */ } };
 export const isMuted = () => muted;
 
-function tone({ f = 440, f2 = f, dur = 0.12, type = 'sine', vol = 0.5, delay = 0 }) {
+/** The audio context and the gain every sound goes through, or null before the first touch (or when muted). For modules that bring their own sounds (games/joust.sound.js). */
+export const audio = () => (muted || !ac || !master ? null : { ac, master });
+
+/** One oscillator note. `out`: where it goes instead of the master gain (a quieter bus, say). */
+export function tone({ f = 440, f2 = f, dur = 0.12, type = 'sine', vol = 0.5, delay = 0, out = master }) {
   if (muted || !ac || !master) return;
   const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
 }
-function noise({ dur = 0.1, vol = 0.4, lp = 1800 }) {
+/** A burst of filtered noise that dies away. `hp`: a high-pass instead of a low-pass at `lp` (hiss, not thud). */
+export function noise({ dur = 0.1, vol = 0.4, lp = 1800, hp = 0, delay = 0, out = master }) {
   if (muted || !ac || !master) return;
   const n = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = lp; g.gain.value = vol; s.connect(f); f.connect(g); g.connect(master); s.start();
+  s.buffer = buf; f.type = hp ? 'highpass' : 'lowpass'; f.frequency.value = hp || lp; g.gain.value = vol; s.connect(f); f.connect(g); g.connect(out); s.start(ac.currentTime + delay);
 }
 const jitter = (f) => f * (0.93 + Math.random() * 0.14);       // never the exact same boop twice
 

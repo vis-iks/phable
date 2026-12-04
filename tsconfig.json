@@ -29,6 +29,9 @@
     "public/lib/dangle.js",
     "src/games/joust.js",
     "public/games/joust-live/*.js",
-    "public/lib/spring.js"
+    "public/lib/spring.js",
+    "public/games/joust.hud.js",
+    "public/games/joust.sound.js",
+    "public/games/joust.blood.js"
   ]
 }

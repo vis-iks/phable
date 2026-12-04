@@ -556,6 +556,65 @@ export const ICON_ART = {
   ],
 };
 
+// ---- outside the fitting room: the sound button, the how-to, the result
+Object.assign(ICON_ART, {
+  sound: [
+    '....w....',
+    '...ww..w.',
+    'wwwww...w',
+    'wwwww.w.w',
+    'wwwww.w.w',
+    'wwwww.w.w',
+    'wwwww...w',
+    '...ww..w.',
+    '....w....',
+  ],
+  mute: [
+    '....w....',
+    '...ww....',
+    'wwwww.r.r',
+    'wwwww.r.r',
+    'wwwww..r.',
+    'wwwww.r.r',
+    'wwwww.r.r',
+    '...ww....',
+    '....w....',
+  ],
+  hold: [
+    '...ww....',
+    '...ww....',
+    '...ww....',
+    '...wwww..',
+    '.w.wwwwww',
+    '.wwwwwwww',
+    '..wwwwwww',
+    '..wwwwww.',
+    '...wwww..',
+  ],
+  cross: [
+    '.........',
+    '.rr...rr.',
+    '..rr.rr..',
+    '...rrr...',
+    '...rrr...',
+    '..rr.rr..',
+    '.rr...rr.',
+    '.........',
+    '.........',
+  ],
+  lance: [
+    '.......ll',
+    '......ll.',
+    '.....ww..',
+    '....ww...',
+    '...ww....',
+    '.nww.....',
+    '.nn......',
+    'n........',
+    '.........',
+  ],
+});
+
 /** A bitmap mirrored left to right. @param {string[]} rows */
 const mirrored = (rows) => rows.map((row) => [...row].reverse().join(''));
 /** A bitmap turned upside down, in another colour. @param {string[]} rows @param {string} from @param {string} to */

@@ -212,6 +212,8 @@
  * @property {string} color
  * @property {number} score
  * @property {number} [gain]
+ * @property {number} [coin]  the coins the round just played brought in
+ * @property {boolean} [bot]  a knight without a phone (see src/games/joust.js)
  */
 /**
  * One lane of the table. la and lb say whether each side has locked in; duel is set once they charge.
@@ -226,7 +228,7 @@
 /**
  * The public state of a game of Tiny Joust, the same on the server and on every phone.
  * @typedef {Object} JoustState
- * @property {string} phase  'intro' | 'setup' | 'charge' | 'result' | 'done'
+ * @property {string} phase  'howto' | 'intro' | 'setup' | 'vs' | 'charge' | 'result' | 'done'
  * @property {number} endsAt  server time the phase ends, ms (0 for none)
  * @property {JoustPlayer[]} players
  * @property {number} round
@@ -239,7 +241,12 @@
  * @property {Record<string, number>} coins
  * @property {Record<string, GearKey[]>} gear
  * @property {Record<string, Look>} looks
+ * @property {number} need  how high a lane has to be for this round's mounts, track units (laneNeed)
+ * @property {number[][]} marks  what every duel so far has left on the field (duelMark in the model)
+ * @property {string[]} skipped  who has tapped the how-to away
+ * @property {string[]} again  who has asked for another game after the ceremony
  * @property {string[]} [winners]  player ids, once the game is done
+ * @property {string[]} [podium]  the top three, best first, once the game is done
  */
 /**
  * The part of the state that options() and chosen() read. Tests and previews pass just this.
@@ -272,10 +279,13 @@
  * Everything on screen for one side of a duel at one moment. See pose() in joust.ui.js.
  * @typedef {Object} Pose
  * @property {number} x  where the mount is on the track
+ * @property {number} meetX  where it is when the knights meet
  * @property {Genome} g  the mount
  * @property {Kit} [k]  its stats (absent while standing at the start)
  * @property {number} dir  1 riding right, -1 riding left
  * @property {boolean} impact  the knights have met
+ * @property {boolean} stopped  they have met and are holding still (the hit stop, or no outcome yet)
+ * @property {number} couch  how far the lance is lowered, 0..1
  * @property {number} t  seconds since the charge started
  * @property {boolean} hit  this side's lance landed
  * @property {number} hop  how high the hop lifts the saddle right now
@@ -318,8 +328,10 @@
  * @typedef {{ icon?: string, colour?: string, label: string }} CarriedChip
  */
 /**
- * What the phone sends: k is the kind ('b' breed pick, 'g' gear, 'r' knight look, 'l' lock in), ph the payload.
- * @typedef {{ k: string, ph?: string }} JoustInput
+ * What the phone sends: k is the kind ('b' breed pick, 'g' gear, 'r' knight look, 'l' lock in, 's' skip the
+ * how-to, 'h' a finger down or up during the charge, 'a' another game), ph the payload. A hold carries
+ * down or up and t, the phone's synced clock in ms.
+ * @typedef {{ k: string, ph?: string, down?: boolean, up?: boolean, t?: number }} JoustInput
  */
 /**
  * The phone's view of its own slice of the table, in mm.

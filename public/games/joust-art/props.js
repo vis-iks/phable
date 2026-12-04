@@ -200,3 +200,37 @@ export function pennantTexture(scene, color) {
     fillPath(g, color, [3.8, 4, 13, 7, 3.8, 11]);
   });
 }
+
+// ---------------------------------------------------------------- quintain
+/** Width and height of the quintain canvas. Its post stands on the bottom edge, in the middle. */
+export const QW = 16;
+export const QH = 30;
+
+/**
+ * The quintain a knight rides at when he has nobody to joust against: a post with a round shield on it. Two
+ * frames: the shield facing the rider, and knocked round after a hit. Returns the texture key.
+ * @param {TextureHost} scene
+ */
+export function quintainTexture(scene) {
+  return inkedSheet(scene, 'j_quintain', QW, QH, 2, (g, frame) => {
+    const post = tone(WOOD, -0.25);
+    rect(g, post, 7, 8, 2.4, 22);
+    rect(g, WOOD, 4, 27, 8.4, 3);
+    if (frame === 1) {
+      // edge on: the shield has been knocked round
+      rect(g, P.rose, 7.2, 2, 2, 12);
+      rect(g, P.cream, 7.2, 6, 2, 4);
+      return;
+    }
+    for (const [radius, colour] of /** @type {[number, string][]} */ ([
+      [6, P.rose],
+      [4, P.cream],
+      [2, P.rose],
+    ])) {
+      g.fillStyle = colour;
+      g.beginPath();
+      g.arc(8.2, 8, radius, 0, FULL_CIRCLE);
+      g.fill();
+    }
+  });
+}
