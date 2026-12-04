@@ -5,7 +5,8 @@
 //   places    initKit(), tickKit(), setWorld()    loud flat backgrounds that scroll with server time (same on every phone)
 //   chrome    pill(), card()                      the coloured name pill and the slide-in title card
 import { newEvents } from './juice.js';
-import { faceTexture, hatTexture, HAT_KEYS, patternTexture, squareTexture, INK } from './pixel.js';
+import { hatTexture, HAT_KEYS, patternTexture, squareTexture, INK } from './pixel.js';
+import { design, creatureTexture, shadowTexture, CH, GROUND } from './creature.js';
 
 export const CREAM = '#fff7d6';
 export const T = 0.8;                                   // mm per texel of a 16-texel blob (12.8 mm wide)
@@ -21,31 +22,39 @@ export const SHOUT = {
 // ---------------------------------------------------------------- text
 const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?.,:;+-*/%#&()\'"=★…▶◀ ';
 const BASE = 10;                                         // font size the atlas is drawn at, in world units (mm)
-function glyphs(scene) {
-  const res = Math.min(12, Math.max(2, Math.ceil(scene.pxZoom || 4))), key = 'glyphs' + res;
-  if (scene.textures.exists(key)) return { key, res };
-  const px = BASE * res, pad = Math.ceil(px / 4), cw = Math.ceil(px * 0.62) + pad * 2, ch = Math.ceil(px * 1.3) + pad * 2, cols = 16;
+const DRAW = 0.86;                                       // the display font is wide: drawn a little smaller, a letter averages 0.6 of the size
+export const FONT = '700 %px "DynaPuff", "Fredoka", ui-rounded, system-ui, sans-serif';
+const fontReady = () => { try { return document.fonts.check(FONT.replace('%', '20')); } catch { return false; } };
+/** One texture with every character, drawn in the display font with a fat ink outline. Proportional: each glyph keeps its own advance. */
+function glyphs(scene, dark = false) {
+  const res = Math.min(12, Math.max(2, Math.ceil(scene.pxZoom || 4))), key = 'glyphs' + res + (fontReady() ? 'f' : 's') + (dark ? 'd' : '');
+  const have = scene.glyphSets?.[key]; if (have) return have;
+  const px = BASE * res, pad = Math.ceil(px / 3), cw = Math.ceil(px * 1.05) + pad * 2, ch = Math.ceil(px * 1.3) + pad * 2, cols = 16;
   const cv = document.createElement('canvas'); cv.width = cols * cw; cv.height = Math.ceil([...CHARS].length / cols) * ch;
-  const g = cv.getContext('2d'); g.font = `bold ${px}px monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineJoin = 'round'; g.lineWidth = Math.max(2, px / 4.5); g.strokeStyle = INK; g.fillStyle = '#ffffff';
-  [...CHARS].forEach((c, i) => { const x = (i % cols) * cw + cw / 2, y = Math.floor(i / cols) * ch + ch / 2; g.strokeText(c, x, y); g.fillText(c, x, y); });
+  const g = cv.getContext('2d'); g.font = FONT.replace('%', Math.round(px * DRAW)); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineWidth = Math.max(2, px / 3.6); g.strokeStyle = dark ? CREAM : INK; g.fillStyle = dark ? INK : '#ffffff';       // dark words: ink letters on a cream edge (a tint cannot do that)
+  const adv = {};
+  [...CHARS].forEach((c, i) => { const x = (i % cols) * cw + cw / 2, y = Math.floor(i / cols) * ch + ch / 2; g.strokeText(c, x, y); g.fillText(c, x, y); adv[c] = Math.max(0.28, g.measureText(c).width / px + 0.04); });
   const tex = scene.textures.addCanvas(key, cv);
   [...CHARS].forEach((c, i) => tex.add(c, 0, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch));
   tex.setFilter(window.Phaser.Textures.FilterMode.LINEAR);          // smooth, so rotated/wobbling letters do not shred
-  return { key, res };
+  return ((scene.glyphSets ||= {})[key] = { key, res, adv });
 }
 /** A word: a container of letter sprites. setText, setColor, setOrigin(0|0.5|1), textWidth. Unknown characters show as "?". */
 export function word(scene, layer, x, y, str, size, color = CREAM) {
-  const c = scene.add.container(x, y), adv = size * 0.62;
-  Object.assign(c, { str: null, tint: hex(color), ox: 0.5 });
+  const c = scene.add.container(x, y);
+  const isDark = (col) => { const n = hex(col); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) < 70; };
+  Object.assign(c, { str: null, tint: isDark(color) ? 0xffffff : hex(color), dark: isDark(color), ox: 0.5 });
   const lay = () => {
-    const { key, res } = glyphs(scene), n = [...c.str].length, x0 = -n * adv * c.ox + adv / 2;
+    const { key, res, adv } = glyphs(scene, c.dark), chars = [...c.str].map((ch) => (CHARS.includes(ch) ? ch : '?'));
+    const total = chars.reduce((n, ch) => n + adv[ch], 0) * size;
+    let x0 = -total * c.ox;
     c.removeAll(true);
-    [...c.str].forEach((ch, i) => { if (ch === ' ') return; c.add(scene.add.image(x0 + i * adv, 0, key, CHARS.includes(ch) ? ch : '?').setScale(size / BASE / res).setTint(c.tint)); });
-    c.textWidth = n * adv;
+    for (const ch of chars) { const w = adv[ch] * size; if (ch !== ' ') c.add(scene.add.image(x0 + w / 2, 0, key, ch).setScale(size / BASE / res).setTint(c.tint)); x0 += w; }
+    c.textWidth = total;
   };
   c.setText = (t) => { t = String(t); if (t !== c.str) { c.str = t; lay(); } return c; };
-  c.setColor = (col) => { c.tint = hex(col); c.list.forEach((i) => i.setTint(c.tint)); return c; };
+  c.setColor = (col) => { const dk = isDark(col), tint = dk ? 0xffffff : hex(col); if (dk !== c.dark) { c.dark = dk; c.tint = tint; if (c.str !== null) lay(); } else if (tint !== c.tint) { c.tint = tint; c.list.forEach((i) => i.setTint(tint)); } return c; };
   c.setOrigin = (ox) => { c.ox = ox; if (c.str !== null) lay(); return c; };
   c.setText(str); layer?.add(c); return c;
 }
@@ -82,33 +91,51 @@ export function tickKit(scene, f, onFx) {
 }
 
 // ---------------------------------------------------------------- people
-/** A blob with a face, a hat and jelly. opts: layer, big (size factor), hat (name or null), bob (0 = still). */
-export function blob(scene, p, x, y, { layer = scene.stuff, big = 1, hat, key = p.id } = {}) {
-  const c = scene.add.container(x, y);
-  const body = scene.add.image(0, 0, faceTexture(scene, p.color, 'normal'));
-  const hatName = hat === undefined ? HAT_KEYS[hash(p.name) % HAT_KEYS.length] : hat;
-  c.add(body);
-  let hatImg = null;
-  if (hatName) { hatImg = scene.add.image(0, -5.5, hatTexture(scene, hatName)).setOrigin(0.5, 1); c.add(hatImg); }
-  Object.assign(c, { body, hat: hatImg, hatName, pid: key, color: p.color, face: 'normal', baseY: y, sv: 0, sd: 0, big, mark: p.mark || 0, nextBlink: 1500 + (hash(String(key)) % 2500), blinkUntil: 0, lean: 0, bob: 1 });
+const K = 0.62;                                         // creature art pixels -> blob texels (a body is about 13 texels wide, like the old blob)
+/**
+ * A character: a creature (lib/creature.js) seeded from the player's name, with moods, a walk cycle, a ground shadow, an optional
+ * hat and jelly. opts: layer, big (size factor), hat (name, null for none, undefined for the player's own), look (seed, default the
+ * name), shape and plain (see design()), bob (0 = still). Kept under the name `blob` because every game already calls it that.
+ */
+export function blob(scene, p, x, y, { layer = scene.stuff, big = 1, hat, key = p.id, look = p.name, shape, plain } = {}) {
+  const c = scene.add.container(x, y), d = design(look, p.color, { shape, plain });
+  const shadow = scene.add.image(0, (GROUND - d.cy) * K, shadowTexture(scene)).setScale(K).setAlpha(0.28);
+  const body = scene.add.image(0, 0, creatureTexture(scene, d), 'normal0').setOrigin(0.5, d.cy / CH).setScale(K);
+  c.add([shadow, body]);
+  Object.assign(c, { body, shadow, design: d, hat: null, hatName: null, hatY: (d.top - d.cy) * K + 1.2 - (d.horns ? 2.5 : 0), pid: key, color: p.color, face: 'normal', fr: 0, walk: 0, dir: 1, lx: x, ly: y, sp: 0,
+    baseY: y, sv: 0, sd: 0, big, mark: p.mark || 0, nextBlink: 1500 + (hash(String(key)) % 2500), blinkUntil: 0, lean: 0, bob: 1 });
+  const hatName = hat === undefined ? (d.horns || d.antenna ? null : HAT_KEYS[hash(p.name) % HAT_KEYS.length]) : hat;
+  if (hatName) setHat(scene, c, hatName);
   c.setScale(T * big);
   layer.add(c); scene.blobs.set(key, c); return c;
 }
-export const setFace = (scene, b, face) => { if (b.face !== face) { b.face = face; b.body.setTexture(faceTexture(scene, b.color, face)); } };
+/** Put a hat on (or swap it): a name from HATS in pixel.js, e.g. 'crown' for a winner. */
+export function setHat(scene, b, name) {
+  if (!b.hat) { b.hat = scene.add.image(0, b.hatY, hatTexture(scene, name)).setOrigin(0.5, 1).setScale(K * 1.15); b.add(b.hat); } else b.hat.setTexture(hatTexture(scene, name));
+  b.hatName = name; return b;
+}
+const showFrame = (b) => { const f = b.face + b.fr; if (f !== b.shown) { b.shown = f; b.body.setFrame(f); } };
+export const setFace = (scene, b, face) => { if (b.face !== face) { b.face = face; showFrame(b); } };
 export const poke = (b, amount) => { b.sd = clamp(b.sd + amount, -6, 6); };       // jelly: kick the spring (capped, or repeated kicks flatten the blob)
-/** Spring squash, idle bob, blinking: for every blob in scene.blobs. */
+/** Spring squash, idle bob, blinking, walking when it moves, facing where it goes: for every blob in scene.blobs. */
 function animate(scene, f, dt) {
   let i = 0;
   for (const b of scene.blobs.values()) {
     b.sd += (-110 * b.sv - 9 * b.sd) * dt; b.sv = clamp(b.sv + b.sd * dt, -0.45, 0.45);
     const t = f.now / 1000 + i * 1.3;
     b.setScale(T * b.big * (1 + b.sv * 0.5 + Math.sin(t * 3) * 0.015), T * b.big * (1 - b.sv * 0.5 + Math.cos(t * 3) * 0.02));
-    if (b.bob) { b.y = b.baseY + Math.sin(t * 2.4) * 0.6; b.angle = Math.sin(t * 1.7) * 2 + b.lean; } else b.angle = b.lean;
-    if (b.hat) b.hat.y = -5.5 + Math.sin(t * 5) * 0.25;
+    if (b.bob) { b.y = b.baseY + Math.sin(t * 2.4) * 0.3; b.angle = Math.sin(t * 1.7) * 2 + b.lean; } else b.angle = b.lean;
+    // walking: from how far it really moved since the last frame (mm/s), so every game gets it for free
+    const dx = b.x - b.lx, dy = (b.bob ? b.baseY : b.y) - b.ly; b.lx = b.x; b.ly = b.bob ? b.baseY : b.y;
+    if (dt > 0) b.sp += (Math.min(200, Math.hypot(dx, dy) / dt) - b.sp) * Math.min(1, dt * 10);
+    if (Math.abs(dx) > 0.03 && Math.abs(dx) / Math.max(dt, 0.001) > 3) { const dir = dx > 0 ? 1 : -1; if (dir !== b.dir) { b.dir = dir; b.body.setFlipX(dir < 0); } }
+    if (b.sp > 4) { b.walk += dt * clamp(b.sp / (9 * b.big), 1.4, 5); b.fr = 2 + (Math.floor(b.walk * 4) % 4); } else b.fr = Math.floor(t * 1.7) % 2;
+    if (b.hat) b.hat.y = b.hatY + (b.fr === 1 ? 0.5 : 0) + Math.sin(t * 5) * 0.15;
     if (b.face === 'normal' || b.face === 'blink') {
       if (f.now > b.nextBlink) { b.blinkUntil = f.now + 120; b.nextBlink = f.now + 1800 + Math.random() * 2600; }
-      setFace(scene, b, f.now < b.blinkUntil ? 'blink' : 'normal');
+      b.face = f.now < b.blinkUntil ? 'blink' : 'normal';
     }
+    showFrame(b);
     i++;
   }
 }

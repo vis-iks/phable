@@ -2,8 +2,8 @@
 import { sampleBodies } from '../lib/snapshots.js';
 import { PIECES, CHAR, sawPos, rectOf } from '../shared/course-model.js';
 import { newEvents } from '../lib/juice.js';
-import { initKit, tickKit, word, blob, setFace, poke, shout, burst, hex, pick, SHOUT, CREAM } from '../lib/kit.js';
-import { INK, hatTexture } from '../lib/pixel.js';
+import { initKit, tickKit, word, blob, setFace, poke, shout, burst, hex, pick, SHOUT, CREAM , setHat } from '../lib/kit.js';
+import { INK } from '../lib/pixel.js';
 import { syncCourse, heldKeys, selected, stripH as STRIP } from './course.js';
 
 const WORLD = { kind: 'dots', a: '#f3ead7', b: '#eadfc6', speed: 0.002 };
@@ -112,7 +112,7 @@ function update(scene, f) {
   hud(scene, f, s, v); banner(scene, f, s, v);
   if (s.phase !== scene.phaseKey) {
     scene.phaseKey = s.phase;
-    if (s.phase === 'done') { const wb = scene.blobs.get(s.winner); wb?.hat?.setTexture(hatTexture(scene, 'crown')); }
+    if (s.phase === 'done') { const wb = scene.blobs.get(s.winner); if (wb) setHat(scene, wb, 'crown'); }
   }
   void CREAM;
 }

@@ -15,6 +15,7 @@ const HATS = {
   wizard: { rows: ['....p....', '...ppp...', '...pyp...', '..ppppp..', '.ppppppp.', 'ppppppppp'], pal: { p: '#7b5cff', y: '#ffe66d' } },
   bomber: { rows: ['....y.', '...oy.', '..oo..', '.oooo.', 'oooooo', 'oooooo', '.oooo.'], pal: { o: INK, y: '#ffa31a' } },
 };
+const SHAPE = { knight: 'bean', archer: 'egg', jelly: 'ball', bomber: 'pear', wizard: 'egg' };
 const SHORT = { knight: 'Knight', archer: 'Archer', jelly: 'Jelly', bomber: 'Bomb', wizard: 'Wizard', spikes: 'Spikes', mine: 'Mine' };
 
 function create(scene, f) {
@@ -71,8 +72,8 @@ function update(scene, f) {
     const U = UNITS[u.k], r = U.r * S, b = pos?.get(u.id);
     let o = scene.blobs.get(u.id);
     if (!o) {
-      o = blob(scene, { id: u.id, name: u.id, color: colorOf(s, u.o) }, u.x, u.y, { big: (2 * r) / 12.8, hat: null, key: u.id });
-      if (HATS[u.k]) { const hi = scene.add.image(0, -5.2, 'bh_' + u.k).setOrigin(0.5, 1); o.add(hi); o.hat = hi; }
+      o = blob(scene, { id: u.id, name: u.id, color: colorOf(s, u.o) }, u.x, u.y, { big: (2 * r) / 12.8, hat: null, key: u.id, look: u.o + u.k, shape: SHAPE[u.k], plain: true });
+      if (HATS[u.k]) { const hi = scene.add.image(0, o.hatY, 'bh_' + u.k).setOrigin(0.5, 1).setScale(0.8); o.add(hi); o.hat = hi; }
       o.hp = u.h;
     }
     if (u.h < o.hp) poke(o, 3 + (o.hp - u.h) * 0.4); o.hp = u.h;

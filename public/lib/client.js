@@ -216,10 +216,20 @@ export class PartyClient {
   }
 }
 
-/** CSS px per physical mm. Defaults are guesses; the calibration widget stores the real value. */
+/**
+ * CSS px per physical mm. A browser cannot ask a screen how big it is, so this is an estimate from what it does tell us; the
+ * calibration slider in the lobby stores the real value. iPhones are known exactly enough from their CSS size and pixel ratio.
+ */
+export function guessPxPerMm() {
+  if (!matchMedia('(pointer: coarse)').matches) return 3.78;                 // desktop: the CSS reference pixel
+  const ua = navigator.userAgent, s = Math.min(screen.width, screen.height), l = Math.max(screen.width, screen.height), dpr = devicePixelRatio || 1;
+  if (/iPhone/.test(ua)) return dpr < 2.5 ? 6.42 : s === 414 && l === 736 ? 5.26 : 6.04;      // 326 ppi @2x; the Plus models; everything @3x
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return s <= 744 ? 6.42 : 5.2;   // iPad mini; other iPads
+  return 6.0;                                                                 // Android phones: 5.5 to 6.4, depending on the maker
+}
 export function getPxPerMm() {
   try { const v = +localStorage.getItem('pxPerMm'); if (v > 1) return v; } catch {}
-  return matchMedia('(pointer: coarse)').matches ? 5.6 : 3.78;
+  return guessPxPerMm();
 }
 export function setPxPerMm(v) { try { localStorage.setItem('pxPerMm', v); } catch {} }
 export function screenInfo() { return { w: innerWidth, h: innerHeight, pxPerMm: getPxPerMm() }; }

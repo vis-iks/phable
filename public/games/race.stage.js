@@ -1,6 +1,6 @@
 // Horse Race on Phaser, Sokpop-style: every "horse" is a hatted blob that hops along a loud striped lane, kicking up dust.
-import { initKit, tickKit, word, blob, setFace, poke, shout, burst, pill, hex, pick, T, SHOUT, CREAM } from '../lib/kit.js';
-import { INK, hatTexture } from '../lib/pixel.js';
+import { initKit, tickKit, word, blob, setFace, poke, shout, burst, pill, hex, pick, T, SHOUT, CREAM , setHat } from '../lib/kit.js';
+import { INK } from '../lib/pixel.js';
 
 const WORLD = { kind: 'dots', a: '#ffb627', b: '#ff9f1c', speed: 0.008 };
 const LANES = [0x7b5cff, 0x6a4de0, 0x2ee6a8, 0x23d397];
@@ -69,7 +69,7 @@ function win(scene, s, f, v, L) {
   const t = word(scene, scene.over, dw / 2, 9, `${w ? w.name : '?'} WINS!`, Math.min(7, (dw * 0.9) / 11), '#ee4266'); scene.letters.push(t);
   [band, t].forEach((o, i) => { o.y -= 18; scene.tweens.add({ targets: o, y: o.y + 18, duration: 420, delay: 150 + i * 60, ease: 'Bounce.easeOut' }); });
   const wb = scene.blobs.get(s.winner);
-  if (wb) { wb.hat?.setTexture(hatTexture(scene, 'crown')); scene.tweens.add({ targets: wb, baseY: wb.baseY - 8, duration: 230, yoyo: true, repeat: -1, ease: 'Quad.easeOut' }); }
+  if (wb) { setHat(scene, wb, 'crown'); scene.tweens.add({ targets: wb, baseY: wb.baseY - 8, duration: 230, yoyo: true, repeat: -1, ease: 'Quad.easeOut' }); }
   scene.time.addEvent({ delay: 140, loop: true, callback: () => {
     const c = scene.add.image(Math.random() * L.W.w, -2, 'px').setScale(T * 1.6).setTint(pick([0xffe66d, 0xff6f91, 0x2ee6a8, 0x7b5cff, 0xffffff])); scene.stuff.add(c);
     scene.tweens.add({ targets: c, y: L.W.h + 4, angle: 360, duration: 1500 + Math.random() * 800, onComplete: () => c.destroy() });

@@ -1,9 +1,9 @@
 // Sports Day on Phaser 4, Sokpop-style: loud flat colours, blobs with feelings and silly hats, jelly squash on every tap, shouted
 // onomatopoeia, bouncing letters. Pixel sprites are generated in code (no asset files). All game state still comes from the server;
 // this file only draws and animates it. Everything animated from `f.now` is the same on every phone.
-import { initKit, tickKit, setWorld, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, T, SHOUT } from '../lib/kit.js';
+import { initKit, tickKit, setWorld, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, T, SHOUT , setHat } from '../lib/kit.js';
 import { tentacleArm } from '../lib/tentacle-view.js';
-import { bombTexture, flagTexture, ropeTexture, faceTexture, hatTexture, INK } from '../lib/pixel.js';
+import { bombTexture, flagTexture, ropeTexture, faceTexture, INK } from '../lib/pixel.js';
 
 const TITLES = { tug: 'TUG OF WAR!', reflex: 'REFLEX!!', whack: 'WHACK-A-BLOB' };
 const HOW = { tug: 'tap tap tap tap tap!!', reflex: 'wait for GREEN. no cheating!', whack: 'hit the blobs. not the bombs.' };
@@ -185,7 +185,7 @@ function podium(scene, s, f, W) {
     scene.stuff.add(block);
     scene.tweens.add({ targets: block, scaleY: 1, duration: 420, delay: 400 + (n - rank) * 260, ease: 'Bounce.easeOut' });
     const b = blob(scene, p, px, base - h - 6); b.alpha = 0; setFace(scene, b, win ? 'happy' : 'shock');
-    if (win) { b.hat.setTexture(hatTexture(scene, 'crown')); b.hatName = 'crown'; }
+    if (win) { setHat(scene, b, 'crown'); }
     const tag = word(scene, scene.stuff, px, base - h - 18, `${p.name} ${p.score}`, 3.8); tag.alpha = 0;
     scene.tweens.add({ targets: [b, tag], alpha: 1, duration: 120, delay: 700 + (n - rank) * 260 });
     if (win) {

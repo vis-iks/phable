@@ -1,8 +1,8 @@
 // Bumper Arena on Phaser: wobbly blobs shove each other off a floor floating in a lava world.
 import { sampleBodies } from '../lib/snapshots.js';
 import { newEvents } from '../lib/juice.js';
-import { initKit, tickKit, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, SHOUT } from '../lib/kit.js';
-import { INK, hatTexture } from '../lib/pixel.js';
+import { initKit, tickKit, word, blob, setFace, poke, shout, burst, pill, card, hex, pick, SHOUT , setHat } from '../lib/kit.js';
+import { INK } from '../lib/pixel.js';
 import { predictMine } from './bumper.js';
 
 const WORLD = { kind: 'stripes', a: '#ff5d3a', b: '#e8452a', speed: 0.004 };
@@ -57,7 +57,7 @@ function update(scene, f) {
     scene.phaseKey = s.phase; scene.over.removeAll(true); scene.letters = [];
     if (s.phase === 'done') {
       const w = s.players.find((p) => p.id === s.winner), wb = scene.blobs.get(s.winner);
-      if (wb) wb.hat?.setTexture(hatTexture(scene, 'crown'));
+      if (wb) setHat(scene, wb, 'crown');
       card(scene, v, { title: w ? `${w.name} WINS!` : 'DRAW!', color: '#ee4266', hold: 0 });
     }
   }
