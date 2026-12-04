@@ -219,8 +219,27 @@ export function pointer(e) {
 
 /** How fast an unseated knight falls, track units per second squared. */
 const GRAVITY = 60;
-/** The lance comes down to its aim this many seconds before the charge. */
-const AIM_LEAD = 0.6;
+/**
+ * A knight carries his lance upright, tipped a little forward: this many degrees above level. It stays there
+ * while he waits and for most of the charge, clear of his mount's head.
+ */
+export const LANCE_CARRY = 76;
+/** He swings it down to his aim in this many seconds, and has it there this long before the lances meet. */
+const LANCE_SWING = 0.5;
+const LANCE_SET = 0.08;
+
+/**
+ * The angle of the lance before the impact, degrees above level: carried upright, then swung down to the aim
+ * over the last stretch of the charge (slow, fast, slow). Looks only: the duel was decided with the aim.
+ * @param {number} aim  where the duel has the lance at the impact, degrees
+ * @param {number} t  seconds since the start of the charge
+ * @param {number} impactT  when the lances meet
+ */
+export function lanceAngle(aim, t, impactT) {
+  const swung = Math.max(0, Math.min(1, (t - (impactT - LANCE_SET - LANCE_SWING)) / LANCE_SWING));
+  const eased = swung * swung * (3 - 2 * swung);
+  return LANCE_CARRY + (aim - LANCE_CARRY) * eased;
+}
 /** After the impact a mount coasts on, losing speed at this rate per second; */
 const COAST_DECAY = 2;
 /** a hop dies away at this rate; */
@@ -281,7 +300,7 @@ export function pose(d, side, now) {
     hop,
     running,
     rider: { x, y: saddleY, rot: 0, down: false },
-    lance: { x, y: k.h + SHOULDER, ang: t > -AIM_LEAD ? result.aim : 0, len: LANCE, broken: false },
+    lance: { x, y: k.h + SHOULDER, ang: lanceAngle(result.aim, t, impactT), len: LANCE, broken: false },
   };
   if (impact) {
     out.lance.broken = result.hit;

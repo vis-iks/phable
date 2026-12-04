@@ -9,6 +9,7 @@ import {
   cellCount,
   pointer as uiPointer,
   hint as uiHint,
+  LANCE_CARRY,
 } from './joust.ui.js';
 import { stats, starter, GEAR, LOOK, LOOK_KEYS, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
 
@@ -120,7 +121,7 @@ function standing(g, side) {
     dir: side === 'a' ? 1 : -1,
     hop: 0,
     rider: { x, y: saddle + 2 },
-    lance: { x, y: saddle + SHOULDER, ang: 0, len: LANCE },
+    lance: { x, y: saddle + SHOULDER, ang: LANCE_CARRY, len: LANCE },
   };
 }
 

@@ -54,8 +54,8 @@ export const AIM_MAX = 14;
 // ------------------------------------------------------------------ the knight: gear and looks
 /**
  * What a knight can buy between rounds with coins (you earn some every round, more for winning). Armour
- * changes the duel; flair is for show, except the banner: the crowd gives a point extra for every duel you
- * win under it.
+ * changes the duel; flair is for show, except the pennant on the lance (its key is still `banner`, as saved
+ * games know it): the crowd gives a point extra for every duel you win under it.
  * @type {Record<GearKey, GearItem>}
  */
 export const GEAR = {
@@ -64,7 +64,7 @@ export const GEAR = {
   shield: { name: 'Shield', cost: 4, kind: 'armour', blurb: 'turns lances aside' },
   plume: { name: 'Plume', cost: 1, kind: 'flair', blurb: 'looks splendid' },
   cape: { name: 'Cape', cost: 2, kind: 'flair', blurb: 'looks splendid, flaps' },
-  banner: { name: 'Banner', cost: 4, kind: 'flair', blurb: '+1 point per win' },
+  banner: { name: 'Pennant', cost: 4, kind: 'flair', blurb: '+1 point per win' },
 };
 /** Every item in the shop, in shop order. */
 export const GEAR_KEYS = /** @type {GearKey[]} */ (Object.keys(GEAR));
@@ -785,19 +785,58 @@ export function cleanGenome(g = {}) {
 
 // ------------------------------------------------------------------ shape and stats
 /**
+ * The trunk of a mount, in art pixels: whether it is a slug, how long its legs are, the radius of its body,
+ * half the length of the straight part of it, and how high its middle is.
+ * @param {Genome} g
+ */
+function trunkOf(g) {
+  const slug = isSlug(g);
+  const leg = slug ? 0 : 1.5 + g.legs * 15;
+  const rb = 4.4 + g.bulk * 3.2;
+  const hl = 5 + g.len * 6;
+  const cy = slug ? rb * 0.72 : rb * 0.78 + leg;
+  return { slug, leg, rb, hl, cy };
+}
+
+/**
+ * A spiral shell is there from this much shell on, and is then never smaller than one of SPIRAL.least (the
+ * picture uses the same two numbers for every shell, see SHOW in games/joust-art/places.js).
+ */
+export const SPIRAL = { from: 0.25, least: 0.55 };
+/** The saddle sinks this many art pixels into the top of a spiral shell. */
+const SPIRAL_SADDLE_SINK = 1;
+
+/**
+ * The spiral shell of a snail: a slug or a stalk-eyed animal with enough shell carries one, and the knight
+ * sits on top of it (see geom). Its middle and its radius in art pixels, or null for every other animal (a
+ * tortoise's dome lies on the back and the saddle on the dome, which changes no height).
+ * @param {Genome} g
+ * @returns {{ x: number, y: number, radius: number } | null}
+ */
+export function spiralShell(g) {
+  if (!(g.shell >= SPIRAL.from) || !(isSlug(g) || g.head === 'stalk')) return null;
+  const { slug, rb, hl, cy } = trunkOf(g);
+  const radius = 2.5 + Math.max(g.shell, SPIRAL.least) * 5.5;
+  return {
+    x: -hl * 0.35 - 2.5,
+    // on a slug it stands on the ground behind the foot; on legs it rides on the back
+    y: slug ? radius + 0.2 : cy + rb * 0.4 + radius * 0.55,
+    radius,
+  };
+}
+
+/**
  * Shape of a mount in art pixels (x forward from the middle, y up from the ground). The art draws from this
  * and the stats read the saddle height off it.
  * @param {Genome} g
  * @returns {Geometry}
  */
 export function geom(g) {
-  const slug = isSlug(g);
-  const leg = slug ? 0 : 1.5 + g.legs * 15;
-  const rb = 4.4 + g.bulk * 3.2;
-  const hl = 5 + g.len * 6;
-  const cy = slug ? rb * 0.72 : rb * 0.78 + leg;
-  const seatX = -1 + g.shell * 5;
-  const seatY = cy + rb * (slug ? 0.62 : 0.86);
+  const { slug, leg, rb, hl, cy } = trunkOf(g);
+  // the saddle is on the back, further back the more shell there is; on a spiral shell it is on top of it
+  const spiral = spiralShell(g);
+  const seatX = spiral ? spiral.x : -1 + g.shell * 5;
+  const seatY = spiral ? spiral.y + spiral.radius - SPIRAL_SADDLE_SINK : cy + rb * (slug ? 0.62 : 0.86);
   // A long neck carries a small head high; with no neck the head is simply the front of the body (pig, frog).
   // `necked` runs from 0 (no neck) to 1 (a real neck) and blends between the two.
   const necked = clamp(g.neck / 0.3);

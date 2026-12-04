@@ -91,7 +91,7 @@ async function paintEverything(readCanvasSource) {
   }
   art.riderTexture(scene, '#58c98b', '#fff3dc');
   for (const colour of ['#ff7aa8', '#5a86f2', '#58c98b']) {
-    art.bannerTexture(scene, colour, '#ffd84d');
+    art.lanceTexture(scene, colour, '#ffd84d');
     art.saddleTexture(scene, colour, '#ffd84d');
     art.lanceTexture(scene, colour);
     art.pennantTexture(scene, colour);

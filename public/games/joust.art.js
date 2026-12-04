@@ -1,6 +1,6 @@
 // @ts-check
 // Tiny Joust art: the mount (drawn from its genome, so every child of every pairing has a picture), the knight
-// who rides it, the saddle, the lance, the banner and the tilt fence. Everything is drawn with soft canvas calls
+// who rides it, the saddle, the lance and the tilt fence. Everything is drawn with soft canvas calls
 // at one canvas pixel per art pixel and then snapped to hard pixels (the creature technique, see
 // lib/creature.js). One art pixel is 1 / PX of a track unit, so sprites agree with the duel model: the saddle
 // sits at geom(genome).seatY.
@@ -17,8 +17,8 @@
 //   finish.js   hard pixels, edge cleanup and the rim
 //   mount.js    puts a mount together: the paint context, the steps, the sprite sheet
 //   knight.js   the rider
-//   props.js    banner, saddle, lance, tilt and pennant
-//   rig.js      where saddle, knight, lance and banner sit on a mount
+//   props.js    saddle, lance, tilt and pennant
+//   rig.js      where saddle, knight and lance sit on a mount, and how large the knight is on it
 export { PX } from '../shared/joust-model.js';
 export { MW, MH, MG } from './joust-art/canvas.js';
 export { setEdge } from './joust-art/finish.js';
@@ -34,11 +34,6 @@ export {
   riderTexture,
 } from './joust-art/knight.js';
 export {
-  BW,
-  BH,
-  B_OX,
-  B_FRAMES,
-  bannerTexture,
   SDW,
   SDH,
   SD_OX,
@@ -48,10 +43,19 @@ export {
   LH,
   L_OX,
   L_OY,
+  lanceFrame,
   lanceTexture,
   TILT_W,
   TILT_H,
   tiltTexture,
   pennantTexture,
 } from './joust-art/props.js';
-export { SEAT_HEIGHT, KNIGHT_SCALE, RIG_ORDER, RIG_CANVAS, RIG_SCALE, rigOf } from './joust-art/rig.js';
+export {
+  SEAT_HEIGHT,
+  KNIGHT_SCALE,
+  knightScale,
+  RIG_ORDER,
+  RIG_CANVAS,
+  rigScale,
+  rigOf,
+} from './joust-art/rig.js';

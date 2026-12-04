@@ -24,6 +24,7 @@ import {
   shape,
   sweep,
 } from './canvas.js';
+import { spiralShell } from '../../shared/joust-model.js';
 import { leanClearOf } from './places.js';
 import { backPoint, torsoPoint } from './posture.js';
 
@@ -748,12 +749,17 @@ export function paintShell(paint) {
 /** How far a snail's spiral winds, in radians: one and a half turns. */
 const SPIRAL_ANGLE = 9.5;
 
-/** @param {MountPaint} paint @param {string} colour @param {string} dark */
+/**
+ * A snail's spiral, where the model has it: the knight sits on top of it.
+ * @param {MountPaint} paint @param {string} colour @param {string} dark
+ */
 function snailShell(paint, colour, dark) {
-  const { g, geo, cy } = paint;
-  const radius = 2.5 + paint.shown.shell * 6.3;
-  const x = canvasX(-geo.hl * 0.35 - 2.5);
-  const y = canvasY(cy + geo.rb * 0.4 + radius * 0.55);
+  const { g, genome, bob } = paint;
+  const spiral = spiralShell(genome);
+  if (!spiral) return;
+  const { radius } = spiral;
+  const x = canvasX(spiral.x);
+  const y = canvasY(spiral.y + bob);
   g.fillStyle = colour;
   g.beginPath();
   g.arc(x, y, radius, 0, FULL_CIRCLE);
@@ -770,19 +776,33 @@ function snailShell(paint, colour, dark) {
   g.stroke();
 }
 
-/** @param {MountPaint} paint @param {string} colour @param {string} dark */
+/** The saddle sinks this many art pixels into a tortoise's dome. */
+const DOME_SADDLE_SINK = 0.8;
+
+/**
+ * A tortoise's dome over the back. It is no higher than the saddle allows: under the seat its surface is
+ * where the saddle rests, so the knight sits on the shell and not in it.
+ * @param {MountPaint} paint @param {string} colour @param {string} dark
+ */
 function tortoiseShell(paint, colour, dark) {
-  const { g, geo, cy, halfLength } = paint;
+  const { g, geo, cy, bob, halfLength } = paint;
   const shell = paint.shown.shell;
   const radiusX = halfLength * (0.62 + shell * 0.4);
-  const radiusY = geo.rb * (0.7 + shell * 0.95);
   const baseY = cy - geo.rb * 0.25;
+  const middleX = -0.5;
+  // how much lower than its top the dome is where the saddle sits
+  const fromMiddle = Math.min(0.9, Math.abs(geo.seatX - middleX) / radiusX);
+  const underSeat = Math.sqrt(1 - fromMiddle * fromMiddle);
+  const radiusY = Math.min(
+    geo.rb * (0.7 + shell * 0.95),
+    (geo.seatY + bob + DOME_SADDLE_SINK - baseY) / underSeat,
+  );
   const dome = layer(MW, MH);
   dome.fillStyle = colour;
   dome.beginPath();
-  dome.ellipse(canvasX(-0.5), canvasY(baseY), radiusX, radiusY, 0, Math.PI, TAU);
+  dome.ellipse(canvasX(middleX), canvasY(baseY), radiusX, radiusY, 0, Math.PI, TAU);
   dome.fill();
-  dome.fillRect(canvasX(-0.5 - radiusX), canvasY(baseY), radiusX * 2, 1.5);
+  dome.fillRect(canvasX(middleX - radiusX), canvasY(baseY), radiusX * 2, 1.5);
   // scutes and a highlight, only where the dome already is
   dome.globalCompositeOperation = 'source-atop';
   dome.fillStyle = dark;

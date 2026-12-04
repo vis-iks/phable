@@ -1,49 +1,12 @@
 // @ts-check
-// The things around mount and knight: banner, saddle, lance, the tilt fence and the pennants at its ends.
+// The things around mount and knight: saddle, lance (with or without a pennant), the tilt fence and the
+// pennants at its ends.
 import { tone } from '../../lib/creature.js';
 import { P } from '../../shared/palette.js';
 import { PX, LANCE } from '../../shared/joust-model.js';
 import { FULL_CIRCLE, STEEL, WOOD, fillPath, inkedSheet, rect } from './canvas.js';
 
 /** @typedef {import('../../shared/joust-types.js').TextureHost} TextureHost */
-
-// ---------------------------------------------------------------- banner
-/** Width and height of the banner canvas. */
-export const BW = 20;
-export const BH = 42;
-/** The pole stands at x = B_OX, its foot at the bottom edge. */
-export const B_OX = 17;
-/** Frames of waving. */
-export const B_FRAMES = 4;
-
-/** The flag is this many columns long, and the swallow tail is cut into the columns past TAIL_FROM. */
-const FLAG_LENGTH = 15;
-const TAIL_FROM = 10;
-
-/**
- * The banner: a tall pole with a swallow-tailed flag in the player's colours, four frames of waving. The flag
- * trails behind the knight, above his plume. Returns the texture key.
- * @param {TextureHost} scene
- * @param {string} color
- * @param {string} accent
- */
-export function bannerTexture(scene, color, accent) {
-  return inkedSheet(scene, `jb2_${color}${accent}`, BW, BH, B_FRAMES, (g, frame) => {
-    // the flag, one column at a time; x counts away from the pole
-    for (let x = 0; x < FLAG_LENGTH; x++) {
-      const wave = Math.round(Math.sin(x * 0.55 - (frame / B_FRAMES) * 2 * Math.PI) * (0.4 + x * 0.12));
-      const cut = x > TAIL_FROM ? x - TAIL_FROM : 0;
-      const column = B_OX - 2 - x;
-      g.fillStyle = color;
-      g.fillRect(column, 3 + wave, 1, 5 - cut);
-      g.fillRect(column, 8 + wave + cut, 1, 5 - cut);
-      g.fillStyle = accent;
-      g.fillRect(column, 7 + wave, 1, 2 - Math.min(2, cut));
-    }
-    rect(g, P.cream, B_OX - 1, 2, 2, BH - 2);
-    rect(g, P.yellow, B_OX - 2, 0, 4, 3);
-  });
-}
 
 // ---------------------------------------------------------------- saddle
 /** Width and height of the saddle canvas. */
@@ -93,12 +56,12 @@ export function saddleTexture(scene, color, accent) {
 }
 
 // ---------------------------------------------------------------- lance
-/** Width and height of the lance canvas. */
+/** Width and height of the lance canvas. Above the shaft there is room for a pennant. */
 export const LW = 48;
-export const LH = 11;
+export const LH = 17;
 /** (L_OX, L_OY) is the grip. The tip is LANCE track units from it. */
 export const L_OX = 6;
-export const L_OY = 5.5;
+export const L_OY = 11.5;
 
 /** Where the shaft starts, where the guard ends and the shaft begins to taper, and where a broken lance ends. */
 const SHAFT_START = 3;
@@ -111,17 +74,39 @@ const SPLINTERS = [
   [2, 0.5],
   [0.5, 1.6],
 ];
+/**
+ * The pennant of a lance: it is tied on this far behind the steel tip, over this length of the shaft, stands
+ * this high and trails this far toward the grip; in its second frame the point is blown this much further.
+ */
+const LANCE_PENNANT = { behindTip: 1, hoist: 8, height: 9.5, trail: 3, flutter: 2.5 };
 
 /**
- * The lance, frame 0 whole and frame 1 broken: a barber-pole shaft in the player's colour, a steel guard and
- * tip. Returns the texture key.
+ * The frame of the lance sheet: whole, broken, or whole with the pennant in its other shape.
+ * @param {boolean} broken
+ * @param {boolean} [flutter]
+ */
+export const lanceFrame = (broken, flutter = false) => (broken ? 1 : Number(flutter) * 2);
+
+/**
+ * The lance: a barber-pole shaft in the player's colour, a steel guard and tip. Frame 0 is whole, frame 1
+ * broken, frame 2 whole again. With `pennant` (a colour) a small flag is tied on behind the tip: it stands
+ * off the shaft on the upper side, so on a lance carried upright it flies behind the pole; frames 0 and 2 are
+ * its two shapes in the wind, and a broken lance has lost it. Returns the texture key.
  * @param {TextureHost} scene
  * @param {string} color
+ * @param {string | null} [pennant]
  */
-export function lanceTexture(scene, color) {
-  return inkedSheet(scene, 'jl_' + color, LW, LH, 2, (g, frame) => {
+export function lanceTexture(scene, color, pennant = null) {
+  return inkedSheet(scene, `jl2_${color}${pennant || ''}`, LW, LH, 3, (g, frame) => {
     const broken = frame === 1;
     const end = broken ? BROKEN_END : L_OX + LANCE * PX - 3;
+    if (pennant && !broken) {
+      const { behindTip, hoist, height, trail, flutter } = LANCE_PENNANT;
+      const front = end - behindTip;
+      const pointX = front - hoist - trail - (frame === 2 ? flutter : 0);
+      fillPath(g, pennant, [front, L_OY, front - hoist, L_OY, pointX, L_OY - height]);
+      fillPath(g, color, [front, L_OY, front - 2.5, L_OY, front - 3.5, L_OY - 2.5]);
+    }
     for (let x = SHAFT_START; x < end; x += 1) {
       g.fillStyle = Math.floor((x + 1) / 3.5) % 2 ? color : P.cream;
       const width = x < TAPER_FROM ? SHAFT_WIDTH : SHAFT_WIDTH - ((x - TAPER_FROM) / 34) * 1.1;

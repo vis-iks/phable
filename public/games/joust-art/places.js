@@ -2,7 +2,8 @@
 // What of a mount is drawn, and where. Three rules keep the picture readable at forty pixels:
 //
 //   1. A feature is clearly there or it is not drawn. Every feature has a gene value from which it shows
-//      (SHOW[feature].from) and a least size it is then drawn at (SHOW[feature].least): no stubs.
+//      (SHOW[feature].from) and a least size it is then drawn at (SHOW[feature].least): no stubs. An animal
+//      that would show fewer than three features this way keeps its strongest ones all the same (KEEP).
 //   2. One feature per place. A mount has a few places (PLACES); when several features want the same one, the
 //      one with the most gene gets it, and the others move to their second position (see shownFeatures) or
 //      are not drawn.
@@ -11,8 +12,8 @@
 // Looks only. The duel reads the genes themselves (stats() in the model), and the bars of the fitting room
 // show what a hidden gene still does. Pure functions, no canvas: the painter (extras.js, bionic.js, mount.js)
 // and through it the live parts (parts.js) draw from what this file says.
-import { PX, bionic, geom, isSlug, isWheeled } from '../../shared/joust-model.js';
-import { KNIGHT_SCALE, SEAT_HEIGHT } from './rig.js';
+import { PX, SPIRAL, bionic, geom, isSlug, isWheeled, spiralShell } from '../../shared/joust-model.js';
+import { SEAT_HEIGHT, knightScale } from './rig.js';
 
 /** @typedef {import('../../shared/joust-types.js').Genome} Genome */
 /** @typedef {import('../../shared/joust-types.js').GeneKey} GeneKey */
@@ -36,7 +37,7 @@ export const SHOW = {
   trunk: { from: 0.2, least: 0.25 },
   tusk: { from: 0.22, least: 0.6 },
   nose: { from: 0.22, least: 0.55 },
-  shell: { from: 0.25, least: 0.55 },
+  shell: SPIRAL,
   wing: { from: 0.3, least: 0.6 },
   spike: { from: 0.25, least: 0.45 },
   jet: { from: 0.2, least: 0.6 },
@@ -126,29 +127,72 @@ export function underOf(genome) {
   return genome.spring > MIN_SPRING ? 'springs' : 'legs';
 }
 
+/** The place each feature wants. Ears have their own, beside whatever is on top of the head. */
+const PLACE_OF = /** @type {Record<Feature, keyof typeof PLACES | null>} */ ({ ears: null });
+for (const [place, wanting] of Object.entries(PLACES)) {
+  for (const feature of wanting) PLACE_OF[feature] = /** @type {keyof typeof PLACES} */ (place);
+}
+
+/**
+ * An animal keeps its strongest features: when fewer than KEEP.count show by their thresholds, the strongest
+ * of the others are drawn too, at their least size, as long as the gene is at least KEEP.from and the place
+ * is free. So the grandchild of a goat still has horns to show for it.
+ */
+export const KEEP = { count: 3, from: 0.1 };
+
 /**
  * Everything that is drawn of this mount, after thresholds and places. The second positions:
  *   ears     next to horns or antlers they are tucked: drawn short, as part of the head
  *   tusk     next to an elephant's trunk it stays, at the corner of the mouth (that is an elephant)
+ *   tusk and nose horn  share a face: the horn stands on the nose, the tusk at the corner of the mouth
  *   tail     under a booster a hanging or lying tail (long, thick) stays; one that sits on top of the rump goes
  *   antenna  only on a head with nothing else on top: no horns, no antlers, no ears longer than tucked ones
- * Every other feature that does not get its place is not drawn.
+ * Every other feature that does not get its place is not drawn: horns and antlers have one spot between them,
+ * and so have shell, wings and quills. A spiral shell that carries the saddle (see
+ * spiralShell() in the model) always has the back, and one too small to sit on is never drawn.
  * @param {Genome} genome
  * @returns {Shown}
  */
 export function shownFeatures(genome) {
+  const features = /** @type {Feature[]} */ (Object.keys(SHOW));
   /** @type {Record<string, number>} */
   const sizes = {};
-  for (const feature of /** @type {Feature[]} */ (Object.keys(SHOW))) sizes[feature] = 0;
-  for (const wanting of Object.values(PLACES)) {
-    const winner = winnerOf(genome, wanting);
-    if (winner) sizes[winner] = shownSize(winner, genome[winner]);
+  for (const feature of features) sizes[feature] = 0;
+  const spiralKind = isSlug(genome) || genome.head === 'stalk';
+  /** @type {Set<string>} */
+  const taken = new Set();
+  for (const [place, wanting] of Object.entries(PLACES)) {
+    const winner = place === 'back' && spiralShell(genome) ? 'shell' : winnerOf(genome, wanting);
+    if (!winner) continue;
+    sizes[winner] = shownSize(winner, genome[winner]);
+    taken.add(place);
   }
+  sizes.ears = shownSize('ears', genome.ears);
   const elephant = sizes.trunk > ELEPHANT_TRUNK;
   if (elephant) sizes.tusk = shownSize('tusk', genome.tusk);
+  if (!sizes.trunk && (sizes.nose || sizes.tusk)) {
+    sizes.nose = shownSize('nose', genome.nose);
+    sizes.tusk = shownSize('tusk', genome.tusk);
+  }
+
+  // the strongest of what is left, while the animal shows fewer than it may keep
+  let count = features.filter((feature) => sizes[feature] > 0).length;
+  const weak = features
+    .filter(
+      (feature) => !sizes[feature] && genome[feature] >= KEEP.from && genome[feature] < SHOW[feature].from,
+    )
+    .sort((a, b) => genome[b] - genome[a]);
+  for (const feature of weak) {
+    if (count >= KEEP.count) break;
+    const place = PLACE_OF[feature];
+    if ((place && taken.has(place)) || (feature === 'shell' && spiralKind)) continue;
+    sizes[feature] = SHOW[feature].least;
+    if (place) taken.add(place);
+    count++;
+  }
+
   const headTopTaken = sizes.horns > 0 || sizes.antler > 0;
-  const ears = shownSize('ears', genome.ears);
-  sizes.ears = headTopTaken ? Math.min(ears, TUCKED_EARS) : ears;
+  if (headTopTaken) sizes.ears = Math.min(sizes.ears, TUCKED_EARS);
   const boosted = sizes.jet > 0;
   return {
     .../** @type {Record<Feature, number>} */ (sizes),
@@ -175,11 +219,12 @@ export const KNIGHT_CLEARANCE = 1.5;
  */
 export function riderSpace(genome) {
   const { seatX, seatY } = geom(genome);
+  const scale = knightScale(genome);
   return {
-    front: seatX + KNIGHT_REACH.front * KNIGHT_SCALE + KNIGHT_CLEARANCE,
-    back: seatX - KNIGHT_REACH.back * KNIGHT_SCALE - KNIGHT_CLEARANCE,
+    front: seatX + KNIGHT_REACH.front * scale + KNIGHT_CLEARANCE,
+    back: seatX - KNIGHT_REACH.back * scale - KNIGHT_CLEARANCE,
     bottom: seatY,
-    top: seatY + (SEAT_HEIGHT * PX + KNIGHT_REACH.up) * KNIGHT_SCALE,
+    top: seatY + (SEAT_HEIGHT * PX + KNIGHT_REACH.up) * scale,
   };
 }
 

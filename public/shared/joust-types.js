@@ -46,7 +46,7 @@
  * @property {number} rb  body radius (half its height)
  * @property {number} hl  half the length of the straight part of the body
  * @property {number} cy  height of the middle of the body
- * @property {number} seatX  where the saddle sits
+ * @property {number} seatX  where the saddle sits: on the back, or on top of a spiral shell
  * @property {number} seatY
  * @property {number} nl  neck length
  * @property {number} nx  where the neck leaves the body

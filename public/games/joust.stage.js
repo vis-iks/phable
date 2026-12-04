@@ -23,7 +23,7 @@ import {
   LANCE,
   SHOULDER,
 } from '../shared/joust-model.js';
-import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.js';
+import { ui, panel, pose, sync, preview, verdict, cellCount, LANCE_CARRY } from './joust.ui.js';
 
 /** @typedef {import('../shared/joust-types.js').Frame} Frame */
 /** @typedef {import('../shared/joust-types.js').JoustState} JoustState */
@@ -56,7 +56,6 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @property {string} id  the player
  * @property {Side} side
  * @property {number} lane
- * @property {Image} banner
  * @property {Image} mount
  * @property {Image} live  the live parts of the mount, exactly over it
  * @property {LiveLayer} liveLayer
@@ -75,10 +74,11 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @property {string} [sheetKey]  texture key of its sheet without the live parts
  * @property {string} [riderLook]  gear and look the rider texture was made for
  * @property {string} [riderKey]  texture key of the rider on show
+ * @property {string} [lanceKey]  texture key of the lance on show: with a pennant or without
  */
 /**
- * The sprites of the fitting room: the mount I am about to ride, large.
- * @typedef {{ banner: Image, mount: Image, live: Image, saddle: Image, rider: Image, lance: Image }} Fitting
+ * The sprites of the fitting room: the mount I am about to ride, large, and on the other tab my knight.
+ * @typedef {{ mount: Image, live: Image, rider: Image }} Fitting
  */
 /**
  * One line of the scoreboard, and where it was last put.
@@ -103,7 +103,6 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @property {LiveLayer} fittingLive  the live parts of the mount in the fitting room
  * @property {number} fittingSeenAt  when the fitting room was last drawn, ms
  * @property {string} fittingAccent  my second colour, as the fitting room shows it
- * @property {string} fittingColours  the colours the sprites of the fitting room were last dressed in
  */
 /**
  * The Phaser scene as lib/stage.js and the kit set it up, plus this game's own state.
@@ -137,9 +136,9 @@ const SCORE_STEP = 5;
 /** A mount on the table breathes: this many ms per radian, this many track units up and down. */
 const BREATH_MS = 420;
 const BREATH_HEIGHT = 0.12;
-/** The banner waves faster at a run: ms per frame. */
-const BANNER_MS_RUNNING = 70;
-const BANNER_MS_STANDING = 150;
+/** The pennant on a lance flutters faster at a run: ms per shape. */
+const PENNANT_MS_RUNNING = 90;
+const PENNANT_MS_STANDING = 260;
 /** A knight this many track units higher than he sits in the saddle is flying. */
 const AIRBORNE_HEIGHT = 3;
 /** How much a charging knight leans, radians. */
@@ -152,6 +151,13 @@ const PUNCH_TILT = 0.12;
 const CLASH_WINDOW = 1.2;
 /** The run cycle of the mount in the fitting room takes this long, ms. */
 const FITTING_CYCLE_MS = 620;
+/** The mount in the fitting room is drawn no larger than this, mm per art pixel. */
+const FITTING_MAX_ZOOM = 1.1;
+/**
+ * What the fitting room allows for around the shape of a mount, in art pixels: a tail behind the rump, a
+ * trunk or a horn in front of the head, and wings, a shell or a booster above the back.
+ */
+const FITTING_ROOM_FOR = { tail: 11, face: 10, back: 12 };
 /** The fitting room starts this far down this phone's screen, below the name pill. */
 const FITTING_TOP = 17;
 /** Texture key of the live layer of the mount in the fitting room. */
@@ -255,7 +261,6 @@ function create(scene, f) {
     fittingLive: makeLive(scene, FITTING_LIVE_KEY),
     fittingSeenAt: 0,
     fittingAccent: '',
-    fittingColours: '',
   };
 }
 
@@ -284,12 +289,16 @@ function drawLanes(scene, world, laneCount) {
 const SIDES = ['a', 'b'];
 
 /**
- * The scale of the sprite of a piece of the rig, when an art pixel of the mount is `scale` wide.
+ * The scale of the sprite of a piece of the rig on this mount, when an art pixel of the mount is `scale` wide.
+ * @param {Genome} genome
  * @param {import('./joust-art/rig.js').RigPiece} piece
  * @param {number} scale
  * @returns {[number, number]}
  */
-const scaleOf = (piece, scale) => [scale * A.RIG_SCALE[piece][0], scale * A.RIG_SCALE[piece][1]];
+function scaleOf(genome, piece, scale) {
+  const [along, up] = A.rigScale(genome)[piece];
+  return [scale * along, scale * up];
+}
 
 /**
  * The origin of the sprite of a piece of the rig (see joust-art/rig.js), as Phaser wants it: shares of its
@@ -305,8 +314,8 @@ function originOf(piece, flip = false) {
 }
 
 /**
- * Make the sprites for this round's pairings: a tilt per lane, and for every knight a pennant, banner, lance,
- * mount, saddle, rider and name. Whatever was there before goes.
+ * Make the sprites for this round's pairings: a tilt per lane, and for every knight a pennant at his end of
+ * the lane, lance, mount, saddle, rider and name. Whatever was there before goes.
  * @param {JoustScene} scene
  * @param {JoustState} s
  * @param {{ w: number, h: number }} world
@@ -315,7 +324,6 @@ function originOf(piece, flip = false) {
 function build(scene, s, world, laneCount) {
   const stageState = scene.joust;
   for (const jouster of stageState.jousters) {
-    jouster.banner.destroy();
     jouster.mount.destroy();
     jouster.live.destroy();
     jouster.saddle.destroy();
@@ -365,11 +373,9 @@ function build(scene, s, world, laneCount) {
         .setFlipX(side === 'b')
         .setPosition(side === 'a' ? 5 : world.w - 5, groundY);
       stageState.decor.push(pennant);
-      const banner = sprite(A.bannerTexture(scene, color, accent), 0)
-        .setScale(...scaleOf('banner', scale))
-        .setVisible(false);
-      // the lance is made before the mount, so it passes the far side of the neck and the animal stays in view
-      const lance = sprite(A.lanceTexture(scene, color), 0).setScale(...scaleOf('lance', scale));
+      // the lance is made before the mount, so it passes the far side of the neck and the animal stays in view;
+      // saddle, knight and lance are given their size every frame, from the mount they are on
+      const lance = sprite(A.lanceTexture(scene, color), 0);
       const mount = sprite(stageState.blank, 0)
         .setOrigin(...originOf('mount'))
         .setScale(scale);
@@ -378,19 +384,14 @@ function build(scene, s, world, laneCount) {
       const live = sprite(liveLayer.key, 0)
         .setOrigin(...originOf('live'))
         .setScale(scale);
-      const saddle = sprite(A.saddleTexture(scene, color, accent), 0)
-        .setOrigin(...originOf('saddle'))
-        .setScale(...scaleOf('saddle', scale));
-      const rider = sprite(A.riderTexture(scene, color, accent), 0)
-        .setOrigin(...originOf('rider'))
-        .setScale(...scaleOf('rider', scale));
+      const saddle = sprite(A.saddleTexture(scene, color, accent), 0).setOrigin(...originOf('saddle'));
+      const rider = sprite(A.riderTexture(scene, color, accent), 0).setOrigin(...originOf('rider'));
       /** @type {Word} */
       const label = word(scene, scene.stuff, 0, 0, player.name, 3, TEXT_LIGHT);
       stageState.jousters.push({
         id,
         side,
         lane: i,
-        banner,
         mount,
         live,
         liveLayer,
@@ -464,7 +465,7 @@ function standing(g, side) {
     hop: 0,
     running: false,
     rider: { x, y: saddle + A.SEAT_HEIGHT, rot: 0, down: false },
-    lance: { x, y: saddle + SHOULDER, ang: 0, len: LANCE, broken: false },
+    lance: { x, y: saddle + SHOULDER, ang: LANCE_CARRY, len: LANCE, broken: false },
   };
 }
 
@@ -559,7 +560,10 @@ function updateJouster(scene, f, jouster, laneCount) {
   /** Table y of a height above the ground for a knight who has left the saddle. @param {number} y  track units */
   const flying = (y) => groundY - (y + hop) * mmPerUnit;
   // the saddle sits behind the middle of a shelled mount; the rider and the lance go with it
-  jouster.saddle.setFlipX(flip).setPosition(rigX(p.x, rig.saddle), riding(rig.saddle));
+  jouster.saddle
+    .setFlipX(flip)
+    .setScale(...scaleOf(genome, 'saddle', scale))
+    .setPosition(rigX(p.x, rig.saddle), riding(rig.saddle));
 
   // the knight
   const thrown = !!(result && p.impact && result.falls);
@@ -574,18 +578,13 @@ function updateJouster(scene, f, jouster, laneCount) {
     jouster.riderLook = riderLook;
     jouster.riderKey = A.riderTexture(scene, jouster.color, jouster.accent, gear, look);
   }
-  jouster.banner
-    .setVisible(gear.includes('banner') && !p.rider.down && !thrown)
-    .setFrame(Math.floor(f.now / (p.running ? BANNER_MS_RUNNING : BANNER_MS_STANDING)) % A.B_FRAMES)
-    .setFlipX(flip)
-    .setOrigin(...originOf('banner', flip))
-    .setPosition(rigX(p.rider.x, rig.banner), riding(rig.banner));
   jouster.rider
     .setTexture(
       /** @type {string} */ (jouster.riderKey),
       A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood),
     )
     .setFlipX(flip)
+    .setScale(...scaleOf(genome, 'rider', scale))
     .setPosition(
       (thrown ? layout.x(p.rider.x) : rigX(p.rider.x, rig.rider)) - p.dir * jouster.punch * mmPerUnit,
       thrown ? flying(p.rider.y) : riding(rig.rider, breath),
@@ -594,12 +593,20 @@ function updateJouster(scene, f, jouster, laneCount) {
       -p.rider.rot * p.dir + (p.running ? CHARGE_LEAN * p.dir : 0) - jouster.punch * PUNCH_TILT * p.dir,
     );
 
-  // the lance: gone once the knight is down, unless what is left of it is lying there
+  // the lance: gone once the knight is down, unless what is left of it is lying there. A knight who bought
+  // the pennant flies it behind the tip
+  const lanceKey = A.lanceTexture(scene, jouster.color, gear.includes('banner') ? jouster.accent : null);
+  if (lanceKey !== jouster.lanceKey) {
+    jouster.lanceKey = lanceKey;
+    jouster.lance.setTexture(lanceKey, 0);
+  }
   const lanceAngle = (p.lance.ang * Math.PI) / 180;
+  const flutter = Math.floor(f.now / (p.running ? PENNANT_MS_RUNNING : PENNANT_MS_STANDING)) % 2 === 1;
   jouster.lance
     .setVisible(!p.rider.down || p.lance.broken)
-    .setFrame(p.lance.broken ? 1 : 0)
+    .setFrame(A.lanceFrame(p.lance.broken, flutter))
     .setFlipX(flip)
+    .setScale(...scaleOf(genome, 'lance', scale))
     .setOrigin(...originOf('lance', flip))
     .setPosition(
       thrown ? layout.x(p.lance.x) : rigX(p.lance.x, rig.lance),
@@ -793,11 +800,11 @@ function drawFittingRoom(hud, controls, me) {
   const floor = controls.top - 2; // the bottom of the preview
   // a backdrop over the table, and a strip of sand for the mount to stand on
   g.fillStyle(hex(WORLD.a), 1).fillRect(0, FITTING_TOP, view.dw, view.dh - FITTING_TOP);
-  g.fillStyle(SAND, 0.8).fillRoundedRect(3, floor - 4.5, view.dw * 0.6, 5, 2.5);
+  g.fillStyle(SAND, 0.8).fillRoundedRect(3, floor - 4.5, view.dw * 0.62 - 3, 5, 2.5);
 
   const fitting = me ? dressFitting(scene, me, accentFor(me, s)) : stageState.fitting;
   if (fitting && me && ui.tab === 'knight') showKnight(hud, fitting, me, floor);
-  else if (fitting && me && child) showMount(hud, fitting, me, child, floor);
+  else if (fitting && child) showMount(hud, fitting, child, floor);
 
   g.fillStyle(DARK, 0.35).fillRoundedRect(1, controls.top - 3, view.dw - 2, view.dh - controls.top + 2, 2);
   for (const tab of controls.tabs) {
@@ -826,8 +833,8 @@ function drawFittingRoom(hud, controls, me) {
 }
 
 /**
- * The sprites of the fitting room, in my colours: made the first time, and given new textures whenever my
- * colour or my second colour is no longer the one they were dressed in.
+ * The sprites of the fitting room, made the first time it opens: the mount with its live layer, and my knight
+ * for the other tab.
  * @param {JoustScene} scene
  * @param {JoustPlayer} me
  * @param {string} accent  my second colour
@@ -843,25 +850,14 @@ function dressFitting(scene, me, accent) {
       return image;
     };
     stageState.fitting = {
-      banner: sprite(A.bannerTexture(scene, me.color, accent)).setOrigin(...originOf('banner')),
       mount: sprite(stageState.blank).setOrigin(...originOf('mount')),
       live: sprite(FITTING_LIVE_KEY).setOrigin(...originOf('live')),
-      saddle: sprite(A.saddleTexture(scene, me.color, accent)).setOrigin(...originOf('saddle')),
       rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(...originOf('rider')),
-      lance: sprite(A.lanceTexture(scene, me.color)).setOrigin(...originOf('lance')),
     };
   }
-  const fitting = stageState.fitting;
-  const colours = `${me.color}|${accent}`;
-  if (colours !== stageState.fittingColours) {
-    stageState.fittingColours = colours;
-    // the rider is given its texture every frame, from this accent (see showKnight and showMount)
-    stageState.fittingAccent = accent;
-    fitting.banner.setTexture(A.bannerTexture(scene, me.color, accent), 0);
-    fitting.saddle.setTexture(A.saddleTexture(scene, me.color, accent), 0);
-    fitting.lance.setTexture(A.lanceTexture(scene, me.color), 0);
-  }
-  return fitting;
+  // the rider is given its texture every frame, from this accent (see showKnight)
+  stageState.fittingAccent = accent;
+  return stageState.fitting;
 }
 
 /**
@@ -877,9 +873,6 @@ function showKnight(hud, fitting, me, floor) {
   const centreX = view.dw / 2;
   fitting.mount.setVisible(false);
   fitting.live.setVisible(false);
-  fitting.saddle.setVisible(false);
-  fitting.lance.setVisible(false);
-  fitting.banner.setVisible(false);
   fitting.rider
     .setTexture(
       A.riderTexture(scene, me.color, scene.joust.fittingAccent, ui.gear, ui.look),
@@ -891,62 +884,37 @@ function showKnight(hud, fitting, me, floor) {
 }
 
 /**
- * The mount I am about to ride, trotting on the spot under my knight, and its six bars.
+ * The mount I am about to ride, alone, trotting on the spot: no knight, no saddle, no gear, so that all of
+ * what I bred shows. Beside it its six bars.
  * @param {Hud} hud
  * @param {Fitting} fitting
- * @param {JoustPlayer} me
  * @param {Genome} child
  * @param {number} floor
  */
-function showMount(hud, fitting, me, child, floor) {
+function showMount(hud, fitting, child, floor) {
   const { scene, f, view, g } = hud;
   const s = f.state;
   const mine = s.mounts[f.me];
   const shape = geom(child);
-  const centreX = 3 + view.dw * 0.27;
-  // as large as fits: under the heading, and left of the bars
-  const zoom = Math.min(
-    0.7,
-    (floor - 27) / (Math.max(shape.top, shape.seatY + 26 * A.KNIGHT_SCALE) + 2),
-    (view.dw * 0.64 - centreX) / (shape.hx + shape.hr + 9),
-  );
-  const mmPerUnit = zoom * A.PX;
+  // as large as fits under the heading and left of the bars, with room for what stands out from the shape
+  const room = FITTING_ROOM_FOR;
+  const behind = shape.hl + shape.rb + room.tail;
+  const ahead = shape.hx + shape.hr + room.face;
+  const height = Math.max(shape.top, shape.seatY + room.back) + 2;
+  const left = 2;
+  const right = view.dw * 0.63;
+  const zoom = Math.min(FITTING_MAX_ZOOM, (floor - 27) / height, (right - left) / (behind + ahead));
+  // in the middle of that space
+  const centreX = (left + right) / 2 + ((behind - ahead) / 2) * zoom;
   const groundY = floor - 3;
   const frame = 1 + Math.floor(((f.now / FITTING_CYCLE_MS) % 1) * (A.MOUNT_FRAMES - 1));
-  const bob = A.mountBob(child, frame) / A.PX;
-  // the rig at rest, in art pixels (the same one the track and the contact sheet draw)
-  const rig = A.rigOf(child);
-  /**
-   * Put a piece on its place in the rig, riding the mount's bob.
-   * @param {import('./joust-art/rig.js').RigPiece} piece
-   * @param {Image} image
-   */
-  const place = (piece, image) =>
-    image
-      .setScale(...scaleOf(piece, zoom))
-      .setPosition(centreX + rig[piece][0] * zoom, groundY - rig[piece][1] * zoom - bob * mmPerUnit);
   // trotting on the spot: the live parts hang, sway with the trot and have their moods
   const stageState = scene.joust;
   const dt = secondsSince(f.now, stageState.fittingSeenAt);
   stageState.fittingSeenAt = f.now;
   showLiveMount(scene, fitting, stageState.fittingLive, child, { now: f.now, dt, frame, speed: 0 });
   for (const image of [fitting.mount, fitting.live]) image.setScale(zoom).setPosition(centreX, groundY);
-  place('saddle', fitting.saddle);
-  place(
-    'rider',
-    fitting.rider.setTexture(
-      A.riderTexture(scene, me.color, scene.joust.fittingAccent, ui.gear, ui.look),
-      A.riderFrame('up', 'normal'),
-    ),
-  );
-  place(
-    'banner',
-    fitting.banner
-      .setVisible(ui.gear.includes('banner'))
-      .setFrame(Math.floor(f.now / BANNER_MS_STANDING) % A.B_FRAMES),
-  );
-  // no lance: the fitting room is for looking at the animal
-  fitting.lance.setVisible(false);
+  fitting.rider.setVisible(false);
 
   hud.label('kid', 3 + view.dw * 0.3, 20, child.name.toUpperCase(), 3.6, TEXT_CREAM);
   if (s.round <= 1) hud.label('gen', 3 + view.dw * 0.3, 24.2, 'pick your animal', 2.2, TEXT_DARK);

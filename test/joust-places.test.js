@@ -8,10 +8,13 @@ import {
   SPECIES_KEYS,
   breed,
   geom,
+  spiralShell,
   starter,
+  stats,
 } from '../public/shared/joust-model.js';
 import {
   ELEPHANT_TRUNK,
+  KEEP,
   PLACES,
   SHOW,
   TUCKED_EARS,
@@ -25,10 +28,12 @@ import {
   KNIGHT_SCALE,
   RIG_CANVAS,
   RIG_ORDER,
-  RIG_SCALE,
   SEAT_HEIGHT,
+  knightScale,
   rigOf,
+  rigScale,
 } from '../public/games/joust-art/rig.js';
+import { LANCE_CARRY, lanceAngle } from '../public/games/joust.ui.js';
 
 /** A starting animal with some genes changed. */
 const mutant = (key, genes) => ({ ...starter(key), ...genes });
@@ -93,8 +98,9 @@ test('places: the starting animals keep what they are known for', () => {
   assert.equal(shownFeatures(starter('goat')).horns, 0.85);
   assert.ok(shownFeatures(starter('eleph')).elephant);
   assert.ok(!shownFeatures(starter('tapir')).elephant, "a tapir's snout does not hang");
-  // a giraffe's knobs are below the threshold
-  assert.equal(shownFeatures(starter('giraffe')).horns, 0);
+  // a giraffe's knobs are below the threshold, but they are the most it has: it keeps them (see KEEP)
+  assert.equal(shownSize('horns', starter('giraffe').horns), 0);
+  assert.equal(shownFeatures(starter('giraffe')).horns, SHOW.horns.least);
   // legs, wheels and springs
   assert.equal(shownFeatures(starter('rgoat')).under, 'wheels');
   assert.equal(shownFeatures(starter('pogobun')).under, 'springs');
@@ -114,6 +120,8 @@ test('places: one feature per place, the strongest gene first', () => {
     mutant('moose', { horns: 0.6, antler: 0.9, shell: 0.8, wing: 0.5, spike: 0.7, claw: 0.4, arm: 0.9 }),
   );
   assert.ok(crowded.antler > 0 && crowded.horns === 0, 'head top: antlers, no horns');
+  const horned = shownFeatures(mutant('goat', { horns: 0.8, antler: 0.7 }));
+  assert.ok(horned.horns === 0.8 && horned.antler === 0, 'no second place on top of the head');
   assert.ok(crowded.shell > 0 && crowded.wing === 0 && crowded.spike === 0, 'back: the shell alone');
   assert.ok(crowded.arm > 0 && crowded.claw === 0, 'shoulder: the arm alone');
 
@@ -122,11 +130,14 @@ test('places: one feature per place, the strongest gene first', () => {
     const shown = shownFeatures(genome);
     for (const [place, wanting] of Object.entries(PLACES)) {
       const drawn = wanting.filter((feature) => shown[feature] > 0);
-      const elephantTusk = place === 'face' && shown.elephant && drawn.length === 2 && drawn.includes('tusk');
-      assert.ok(drawn.length <= 1 || elephantTusk, `${genome.name}: ${place} holds ${drawn.join(' and ')}`);
+      // the second positions: a tusk beside an elephant's trunk, and tusk and nose horn beside each other
+      const pair = drawn.slice().sort().join('+');
+      const second = (pair === 'trunk+tusk' && shown.elephant) || pair === 'nose+tusk';
+      assert.ok(drawn.length <= 1 || second, `${genome.name}: ${place} holds ${drawn.join(' and ')}`);
     }
     for (const feature of FEATURES) {
-      assert.ok(shown[feature] === 0 || shown[feature] >= Math.min(SHOW[feature].least, TUCKED_EARS));
+      const least = feature === 'ears' ? Math.min(SHOW.ears.least, TUCKED_EARS) : SHOW[feature].least;
+      assert.ok(shown[feature] === 0 || shown[feature] >= least, `${genome.name}: a stub of ${feature}`);
     }
   }
 });
@@ -135,11 +146,16 @@ test('places: the second positions', () => {
   // ears next to horns are tucked; alone they are as long as the gene says
   assert.equal(shownFeatures(starter('rabbit')).ears, 1);
   assert.equal(shownFeatures(mutant('rabbit', { horns: 0.5 })).ears, TUCKED_EARS);
-  // a tusk stays beside an elephant's trunk, and goes when a nose horn has the face
+  // a tusk stays beside an elephant's trunk and beside a nose horn; a trunk that loses the face goes
   assert.ok(shownFeatures(starter('eleph')).tusk > 0);
   const horned = shownFeatures(mutant('rhino', { tusk: 0.6, trunk: 0.5 }));
-  assert.ok(horned.nose > 0 && horned.tusk === 0 && horned.trunk === 0);
+  assert.ok(horned.nose > 0 && horned.tusk > 0 && horned.trunk === 0);
   assert.ok(!horned.elephant, 'no elephant head without the trunk');
+  const tusked = shownFeatures(mutant('pig', { tusk: 0.8, nose: 0.4 }));
+  assert.ok(tusked.tusk === 0.8 && tusked.nose > 0, 'and a nose horn beside a tusk');
+  const snouted = shownFeatures(mutant('tapir', { trunk: 0.38, tusk: 0.3, nose: 0.3 }));
+  assert.ok(snouted.trunk > 0 && snouted.tusk === 0 && snouted.nose === 0, 'a snout has the face alone');
+  assert.equal(shownFeatures(mutant('eleph', { nose: 0.5 })).nose, 0, 'no horn on a trunk');
   // under a booster a tail on top of the rump goes, a hanging one stays
   assert.equal(shownFeatures(starter('jetpig')).tail, 'none');
   assert.equal(shownFeatures(mutant('eleph', { jet: 1 })).tail, 'long');
@@ -149,6 +165,60 @@ test('places: the second positions', () => {
   assert.ok(!shownFeatures(starter('rgoat')).antenna, 'horns are in the way');
   assert.ok(!shownFeatures(starter('pogobun')).antenna, 'long ears are in the way');
   assert.ok(!shownFeatures(starter('tort')).antenna, 'not a machine');
+});
+
+test('places: an animal keeps its strongest features, up to three', () => {
+  // the grandchild of a goat: its horns are below the threshold, and still there, at the least size
+  const faint = mutant('zebra', { horns: 0.15, ears: 0.4 });
+  assert.equal(shownSize('horns', 0.15), 0);
+  assert.equal(shownFeatures(faint).horns, SHOW.horns.least);
+  // not when the gene is next to nothing
+  assert.equal(shownFeatures(mutant('zebra', { horns: KEEP.from - 0.01 })).horns, 0);
+  // the strongest first, and no more than three features in all
+  const many = shownFeatures(mutant('zebra', { ears: 0.4, horns: 0.12, nose: 0.2, wing: 0.18, jet: 0.15 }));
+  assert.ok(many.ears > 0 && many.nose === SHOW.nose.least && many.wing === SHOW.wing.least);
+  assert.ok(many.jet === 0 && many.horns === 0, 'the fourth and the fifth are not drawn');
+  // an animal that shows three already gets nothing more
+  const full = shownFeatures(mutant('eleph', { horns: 0.2 }));
+  assert.equal(full.horns, 0);
+  // a weak feature does not take a place that is taken, and the next one gets its turn
+  const taken = shownFeatures(mutant('goat', { ears: 0, antler: 0.2, spike: 0.15 }));
+  assert.ok(taken.horns > 0 && taken.antler === 0 && taken.spike === SHOW.spike.least);
+  // every bred animal with something to show shows it
+  for (const genome of bredHerd()) {
+    const shown = shownFeatures(genome);
+    const drawn = FEATURES.filter((feature) => shown[feature] > 0);
+    const could = FEATURES.filter((feature) => genome[feature] >= KEEP.from);
+    assert.ok(drawn.length >= Math.min(1, could.length), `${genome.name} shows nothing of ${could.join(', ')}`);
+    for (const feature of drawn) assert.ok(genome[feature] >= KEEP.from, `${genome.name}: ${feature} from nothing`);
+  }
+});
+
+test('places: the knight sits on top of a spiral shell, and that shell is always drawn', () => {
+  const snail = starter('snail');
+  const spiral = spiralShell(snail);
+  const { seatX, seatY } = geom(snail);
+  assert.ok(spiral);
+  assert.equal(seatX, spiral.x, 'over the middle of the shell');
+  assert.ok(seatY > spiral.y + spiral.radius - 2 && seatY <= spiral.y + spiral.radius, 'on its top');
+  assert.ok(spiral.y - spiral.radius >= 0, 'the shell stands on the ground');
+  assert.ok(stats(snail).h < stats(starter('goose')).h, 'still a low seat');
+  // the shell under the saddle has the back, whatever else wants it
+  const winged = mutant('snail', { shell: 0.3, wing: 0.9 });
+  assert.ok(shownFeatures(winged).shell >= SHOW.shell.least && shownFeatures(winged).wing === 0);
+  // a spiral too small to sit on is not there: not in the model, and not kept in the picture
+  const bare = mutant('snail', { shell: 0.2 });
+  assert.equal(spiralShell(bare), null);
+  assert.equal(shownFeatures(bare).shell, 0);
+  assert.ok(geom(bare).seatY < 8, 'the knight is back on the slug');
+  // a crab with a shell carries a spiral too; a tortoise has a dome and its seat is where it was
+  assert.ok(spiralShell(mutant('crab', { shell: 0.6 })));
+  assert.equal(spiralShell(starter('tort')), null);
+  for (const key of [...SPECIES_KEYS, ...LAB_KEYS]) {
+    const genome = starter(key);
+    const bred = spiralShell(genome);
+    if (!bred) assert.ok(geom(genome).seatX === -1 + genome.shell * 5, key);
+  }
 });
 
 test('places: what shows depends on the genes alone, and no body gene is forgotten', () => {
@@ -166,7 +236,7 @@ test('places: the knight has his own space, and what stands on the head leans cl
     const space = riderSpace(genome);
     assert.ok(space.back < seatX && seatX < space.front, key);
     assert.equal(space.bottom, seatY);
-    assert.ok(space.top > seatY + 15 * KNIGHT_SCALE, `${key}: room for the knight`);
+    assert.ok(space.top > seatY + 15 * knightScale(genome), `${key}: room for the knight`);
   }
   const space = { front: 10 };
   assert.equal(leanClearOf(20, 4, space), 4, 'far in front of the knight: as it likes');
@@ -175,29 +245,69 @@ test('places: the knight has his own space, and what stands on the head leans cl
   assert.equal(leanClearOf(20, 0, space), 0);
 });
 
-test('rig: saddle, knight, lance and banner sit where the duel has them, the knight drawn smaller', () => {
+test('rig: the knight is as big as his mount can carry', () => {
+  const scale = (key) => knightScale(starter(key));
+  for (const key of [...SPECIES_KEYS, ...LAB_KEYS]) {
+    assert.ok(scale(key) >= KNIGHT_SCALE.least && scale(key) <= KNIGHT_SCALE.most, key);
+  }
+  for (const genome of bredHerd()) {
+    const size = knightScale(genome);
+    assert.ok(size >= KNIGHT_SCALE.least && size <= KNIGHT_SCALE.most, genome.name);
+    assert.equal(size, knightScale({ ...genome, name: 'Other', gen: 9 }), 'the shape alone decides');
+  }
+  assert.equal(scale('eleph'), KNIGHT_SCALE.most);
+  assert.equal(scale('giraffe'), KNIGHT_SCALE.most);
+  for (const small of ['frog', 'hedge', 'rabbit', 'bat']) {
+    assert.ok(scale(small) < KNIGHT_SCALE.least + 0.1, `${small} carries a tiny knight`);
+  }
+  assert.ok(scale('pig') > scale('rabbit') && scale('pig') < scale('eleph'));
+  // more leg or more body never means a smaller knight
+  assert.ok(knightScale(mutant('pig', { legs: 0.9 })) >= scale('pig'));
+  assert.ok(knightScale(mutant('rabbit', { bulk: 1, len: 1 })) > scale('rabbit'));
+});
+
+test('rig: saddle, knight and lance sit where the duel has them, at the size of the knight', () => {
   assert.deepEqual(RIG_ORDER.slice().sort(), Object.keys(RIG_CANVAS).sort());
   assert.ok(RIG_ORDER.indexOf('lance') < RIG_ORDER.indexOf('mount'), 'the lance passes behind the mount');
   assert.ok(RIG_ORDER.indexOf('live') === RIG_ORDER.indexOf('mount') + 1, 'live parts lie on the mount');
-  assert.ok(RIG_ORDER.indexOf('banner') < RIG_ORDER.indexOf('rider'), 'the banner stands behind the knight');
-  assert.deepEqual(RIG_SCALE.mount, [1, 1]);
-  assert.equal(RIG_SCALE.lance[0], 1, 'the lance keeps the length the duel gives it');
-  assert.ok(KNIGHT_SCALE < 1 && RIG_SCALE.rider[0] === KNIGHT_SCALE);
+  assert.ok(!RIG_ORDER.includes('banner'), 'no banner pole: the pennant is part of the lance');
 
   for (const key of SPECIES_KEYS) {
     const genome = starter(key);
     const { seatX, seatY } = geom(genome);
     const rig = rigOf(genome);
+    const scales = rigScale(genome);
+    const knight = knightScale(genome);
+    assert.deepEqual(scales.mount, [1, 1]);
+    assert.deepEqual(scales.live, [1, 1]);
+    assert.deepEqual(scales.rider, [knight, knight]);
+    assert.deepEqual(scales.saddle, scales.rider, 'the saddle fits the knight');
+    assert.equal(scales.lance[0], 1, 'the lance keeps the length the duel gives it');
+    assert.ok(scales.lance[1] >= knight && scales.lance[1] <= KNIGHT_SCALE.most, 'thin, but to be seen');
     assert.deepEqual(rig.mount, [0, 0]);
     assert.deepEqual(rig.live, rig.mount);
     assert.deepEqual(rig.saddle, [seatX, seatY]);
     assert.equal(rig.rider[0], seatX);
-    assert.ok(Math.abs(rig.rider[1] - (seatY + SEAT_HEIGHT * PX * KNIGHT_SCALE)) < 1e-9, key);
-    assert.ok(Math.abs(rig.lance[1] - (seatY + SHOULDER * PX * KNIGHT_SCALE)) < 1e-9, key);
-    assert.ok(rig.banner[0] < rig.rider[0] && rig.banner[1] < rig.rider[1], 'behind and below his middle');
+    assert.ok(Math.abs(rig.rider[1] - (seatY + SEAT_HEIGHT * PX * knight)) < 1e-9, key);
+    assert.ok(Math.abs(rig.lance[1] - (seatY + SHOULDER * PX * knight)) < 1e-9, key);
     // the duel may hold the knight higher (a hop is added by the stage, a fall is drawn without the rig)
     const lifted = rigOf(genome, seatY / PX + SEAT_HEIGHT + 1);
-    assert.ok(Math.abs(lifted.rider[1] - rig.rider[1] - PX * KNIGHT_SCALE) < 1e-9);
+    assert.ok(Math.abs(lifted.rider[1] - rig.rider[1] - PX * knight) < 1e-9);
     assert.deepEqual(lifted.saddle, rig.saddle);
+  }
+});
+
+test('lance: carried upright, swung down to the aim just before the lances meet', () => {
+  const impact = 3;
+  assert.ok(LANCE_CARRY > 60 && LANCE_CARRY < 90, 'upright, tipped forward');
+  for (const aim of [-14, 0, 14]) {
+    assert.equal(lanceAngle(aim, -1, impact), LANCE_CARRY, 'waiting');
+    assert.equal(lanceAngle(aim, 0, impact), LANCE_CARRY, 'at the start');
+    assert.equal(lanceAngle(aim, impact - 1, impact), LANCE_CARRY, 'for most of the charge');
+    assert.equal(lanceAngle(aim, impact, impact), aim, 'down when they meet');
+    // it only ever comes down
+    for (let t = impact - 1; t < impact; t += 0.02) {
+      assert.ok(lanceAngle(aim, t + 0.02, impact) <= lanceAngle(aim, t, impact) + 1e-9);
+    }
   }
 });

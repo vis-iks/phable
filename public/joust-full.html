@@ -27,13 +27,16 @@
 </style>
 <script type="module">
   // The whole picture, exactly as the stage puts it together (same rig, see games/joust-art/rig.js): mount with
-  // its live parts at rest, saddle, knight and lance, without gear and with all of it, in colour and in black.
+  // its live parts at rest, saddle, knight and lance (carried upright), without gear and with all of it, in
+  // colour and in black. The group "size" puts small animals next to big ones, to compare their knights; the
+  // group "swing" shows the lance coming down over the last stretch of a charge.
   // The test: filled in black, with all gear on, can you still name what the animal has?
   //
-  //   ?set=start,lab,gen3,gen4,gen5,over,grey   which groups of animals (all of them when left out)
+  //   ?set=start,lab,gen3,gen4,gen5,over,grey,size,swing   which groups (all of them when left out)
   //   ?only=goose,goat                     only these starting animals in the group "start"
   //   ?gear=none or ?gear=all              only the knights without gear, or only those with all of it
   import { LAB_KEYS, SPECIES_KEYS, starter } from './shared/joust-model.js';
+  import { lanceAngle } from './games/joust.ui.js';
   import {
     ALL_GEAR,
     canvasHost,
@@ -56,6 +59,12 @@
   /** The grey and the pale animals, for the group "grey": each carries a knight in grey steel and grey cloth. */
   const GREY_ANIMALS = ['rhino', 'eleph', 'goat', 'tapir', 'zebra', 'bat'];
   const GREY_KNIGHT = COLOURS[2];
+  /** Small animals and big ones, for the group "size": the knight is drawn to the size of his mount. */
+  const SIZE_ANIMALS = ['frog', 'snail', 'hedge', 'rabbit', 'pig', 'eleph', 'giraffe'];
+  /** The group "swing": these animals, at these moments of a charge that meets after SWING_IMPACT seconds. */
+  const SWING_ANIMALS = ['goat', 'frog', 'eleph'];
+  const SWING_IMPACT = 3;
+  const SWING_MOMENTS = [0, 2.5, 2.6, 2.7, 2.8, 2.92, 3];
 
   const params = new URLSearchParams(location.search);
   const only = params.get('only');
@@ -72,6 +81,7 @@
     gen5: herds[4],
     over: overloaded(),
     grey: GREY_ANIMALS.map(starter),
+    size: SIZE_ANIMALS.map(starter),
   };
   const dresses = [
     { name: 'none', label: 'no gear', gear: [] },
@@ -98,6 +108,24 @@
       });
       document.body.append(section);
     }
+  }
+  if (!wanted || wanted.includes('swing')) {
+    const section = document.createElement('section');
+    section.id = 'swing';
+    section.append('swing: the lance over the last half second of a charge', document.createElement('br'));
+    for (const key of SWING_ANIMALS) {
+      for (const moment of SWING_MOMENTS) {
+        const lance = lanceAngle(0, moment, SWING_IMPACT);
+        const figure = document.createElement('figure');
+        figure.append(fullPicture(host, starter(key), { gear: ALL_GEAR, lance }));
+        const caption = document.createElement('figcaption');
+        caption.textContent = `${(SWING_IMPACT - moment).toFixed(2)} s before`;
+        figure.append(caption);
+        section.append(figure);
+      }
+      section.append(document.createElement('br'));
+    }
+    document.body.append(section);
   }
   document.body.dataset.ready = '1';
 </script>

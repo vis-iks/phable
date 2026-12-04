@@ -5,8 +5,9 @@ import { GEAR_KEYS, LAB_KEYS, SPECIES_KEYS, breed, cleanGenome, starter } from '
 import { makeLive, setParts, stepLive, drawLive } from '../joust.live.js';
 import { liveMount } from './mount.js';
 import { riderFrame, riderTexture } from './knight.js';
-import { bannerTexture, lanceTexture, saddleTexture } from './props.js';
-import { RIG_CANVAS, RIG_ORDER, RIG_SCALE, rigOf } from './rig.js';
+import { LANCE_CARRY } from '../joust.ui.js';
+import { lanceFrame, lanceTexture, saddleTexture } from './props.js';
+import { RIG_CANVAS, RIG_ORDER, rigOf, rigScale } from './rig.js';
 
 /** @typedef {import('../../shared/joust-types.js').Genome} Genome */
 /** @typedef {import('../../shared/joust-types.js').GearKey} GearKey */
@@ -162,17 +163,18 @@ export function canvasHost() {
  * A full picture: its size in art pixels, where the mount's middle stands on the ground, and how many canvas
  * pixels an art pixel is (the knight is drawn smaller than the mount, so one to one would not show him right).
  */
-export const FULL = { width: 100, height: 82, originX: 46, groundY: 76, zoom: 4 };
+export const FULL = { width: 100, height: 92, originX: 46, groundY: 86, zoom: 4 };
 /** The live parts are stepped this often, this many ms apart, to come to rest before the picture is taken. */
 const REST_STEPS = 90;
 const REST_STEP_MS = 4;
 
 /**
- * The whole picture of a knight on a mount at rest, as the stage draws it: banner, lance, mount, its live
- * parts, saddle and knight, placed by the rig. Returns a new canvas of FULL size.
+ * The whole picture of a knight on a mount at rest, as the stage draws it: lance, mount, its live parts,
+ * saddle and knight, placed by the rig. The lance is carried upright unless `lance` says otherwise (degrees
+ * above level); with the gear called banner it flies a pennant. Returns a new canvas of FULL size.
  * @param {ReturnType<typeof canvasHost>} host
  * @param {Genome} genome
- * @param {{ gear?: GearKey[], color?: string, accent?: string, look?: Partial<import('../../shared/joust-types.js').Look> | null, black?: boolean }} [dress]
+ * @param {{ gear?: GearKey[], color?: string, accent?: string, look?: Partial<import('../../shared/joust-types.js').Look> | null, black?: boolean, lance?: number }} [dress]
  */
 export function fullPicture(host, genome, dress = {}) {
   const { gear = [], color = '#5a86f2', accent = '#ffd84d', look = null, black = false } = dress;
@@ -187,19 +189,21 @@ export function fullPicture(host, genome, dress = {}) {
   drawLive(live);
   /** The texture key and the frame of each piece; a piece that is not there has none. @type {Record<RigPiece, [string, number] | null>} */
   const pieces = {
-    banner: gear.includes('banner') ? [bannerTexture(host, color, accent), 0] : null,
-    lance: [lanceTexture(host, color), 0],
+    lance: [lanceTexture(host, color, gear.includes('banner') ? accent : null), lanceFrame(false)],
     mount: [mount.key, 0],
     live: mount.parts.length ? [liveKey, 0] : null,
     saddle: [saddleTexture(host, color, accent), 0],
     rider: [riderTexture(host, color, accent, gear, look), riderFrame('up', 'normal')],
   };
+  /** How far each piece is turned, radians anticlockwise: only the lance is. @type {Partial<Record<RigPiece, number>>} */
+  const turned = { lance: ((dress.lance ?? LANCE_CARRY) * Math.PI) / 180 };
   const canvas = document.createElement('canvas');
   canvas.width = FULL.width * FULL.zoom;
   canvas.height = FULL.height * FULL.zoom;
   const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   context.imageSmoothingEnabled = false;
   const rig = rigOf(genome);
+  const scales = rigScale(genome);
   for (const piece of RIG_ORDER) {
     const shown = pieces[piece];
     if (!shown) continue;
@@ -207,11 +211,24 @@ export function fullPicture(host, genome, dress = {}) {
     const { width, height, anchorX, anchorY } = RIG_CANVAS[piece];
     const [x, y] = rig[piece];
     const source = /** @type {HTMLCanvasElement} */ (host.canvases.get(key));
-    const scaleX = RIG_SCALE[piece][0] * FULL.zoom;
-    const scaleY = RIG_SCALE[piece][1] * FULL.zoom;
-    const left = Math.round((FULL.originX + x) * FULL.zoom - anchorX * scaleX);
-    const top = Math.round((FULL.groundY - y) * FULL.zoom - anchorY * scaleY);
-    context.drawImage(source, frame * width, 0, width, height, left, top, width * scaleX, height * scaleY);
+    const scaleX = scales[piece][0] * FULL.zoom;
+    const scaleY = scales[piece][1] * FULL.zoom;
+    // the anchor of the piece goes on its place in the rig, and the piece turns about it
+    context.save();
+    context.translate(Math.round((FULL.originX + x) * FULL.zoom), Math.round((FULL.groundY - y) * FULL.zoom));
+    context.rotate(-(turned[piece] ?? 0));
+    context.drawImage(
+      source,
+      frame * width,
+      0,
+      width,
+      height,
+      -anchorX * scaleX,
+      -anchorY * scaleY,
+      width * scaleX,
+      height * scaleY,
+    );
+    context.restore();
   }
   if (black) {
     context.globalCompositeOperation = 'source-in';
