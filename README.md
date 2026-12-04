@@ -14,7 +14,7 @@ npm start          # prints the address + a QR code for phones on your network
 npm run check      # lint + tests
 ```
 
-Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Tower-Defense: build the maze with gun/blast/frost towers, 5 enemy types, 8 waves; has a 3D diorama view), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob), `joust` (start on one of twenty real animals, breed your mount with a neighbour's or a wild one before every round, and joust on the child: legs, neck, horns, hop and shell are inherited; the knight is an armoured rider you shape in an editor and dress from a coin shop: helm, plate and shield change the duel, plume, cape and a waving banner are flair), `battle` (Tiny Battle Simulator: spend a budget on knights, archers, jellies, bombers, wizards and traps, alone or in formations; lock in and the armies fight by themselves on the server physics, the table edge is a cliff; versus or co-op against an AI army, 2 rounds, sides swap).
+Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Tower-Defense: build the maze with gun/blast/frost towers, 5 enemy types, 8 waves; has a 3D diorama view), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob), `joust` (start on one of twenty real animals, breed your mount with a neighbour's or a wild one before every round, and joust on the child: legs, neck, horns, hop and shell are inherited; trunks, tails, ears, antlers and wings hang, swing and flap by themselves; from round 3 a lab escapee turns up among the wild partners and brings jets, wheels, pogo legs or a claw arm into the family; the knight is an armoured rider you shape in an editor and dress from a coin shop: helm, plate and shield change the duel, plume, cape and a waving banner are flair), `battle` (Tiny Battle Simulator: spend a budget on knights, archers, jellies, bombers, wizards and traps, alone or in formations; lock in and the armies fight by themselves on the server physics, the table edge is a cliff; versus or co-op against an AI army, 2 rounds, sides swap).
 
 ## Docs
 
@@ -34,7 +34,7 @@ Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Towe
 
 ## Status
 
-Tested: 96 automated tests (layout, physics, game rules, wire format, prediction accuracy, hostile-client robustness, simulated-LTE
+Tested: 136 automated tests (layout, physics, game rules, wire format, prediction accuracy, hostile-client robustness, simulated-LTE
 integration), configured to run in CI on Node 22. Browser behaviour has been checked in headless Chromium (cloud, LAN/WebRTC, relay).
 
 **Not yet verified:** real phones (iOS Safari especially), real venue Wi-Fi, real LTE. All latency numbers are from a simulator or from one

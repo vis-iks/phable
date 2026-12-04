@@ -1,0 +1,327 @@
+// @ts-check
+// Machine parts on a flesh animal: a booster on the rump, wheels or pogo springs for legs, a claw arm on the
+// shoulder, and on a very bionic animal an antenna and a lamp for an eye. All of it is drawn in steel with a
+// bolt or a panel line, so it reads as something fitted on, not grown.
+//
+// Like extras.js: a "shape" function says where a part is, a paint function draws it. The arm, the antenna and
+// the flame of the booster are alive on the track (see parts.js); painted `live`, a frame leaves them out.
+import { bionic, isWheeled } from '../../shared/joust-model.js';
+import {
+  TAU,
+  STEEL,
+  STEEL_DARK,
+  BOLT,
+  TYRE,
+  LAMP,
+  FLAME,
+  FLAME_CORE,
+  canvasX,
+  canvasY,
+  disc,
+  line,
+  poly,
+  px,
+} from './canvas.js';
+import { eyePoint } from './heads.js';
+import { farLegOffset } from './legs.js';
+import { backPoint, torsoPoint } from './posture.js';
+
+/** @typedef {import('../../shared/joust-types.js').MountPaint} MountPaint */
+/** @typedef {import('../../shared/joust-types.js').MountPlan} MountPlan */
+/** @typedef {import('../../shared/joust-types.js').Layer} Layer */
+
+/** Below these gene values the part is not fitted at all. */
+const MIN_JET = 0.15;
+const MIN_ARM = 0.15;
+const MIN_SPRING = 0.3;
+/** How bionic an animal has to be (see bionic() in the model) for an antenna, and for a lamp eye. */
+const ANTENNA_LEVEL = 0.45;
+const LAMP_LEVEL = 0.75;
+
+/** Draw the same thing on the frame and on the thin layer. @param {MountPaint} paint @param {(g: Layer) => void} draw */
+function onBoth(paint, draw) {
+  draw(paint.g);
+  draw(paint.thin);
+}
+
+// ---------------------------------------------------------------- wheels and pogo legs
+
+/**
+ * Where the legs of one side stand: [x, height of the hip] for the hind leg and, on four legs, the foreleg.
+ * @param {MountPlan} plan
+ * @param {boolean} far
+ */
+function legStands(plan, far) {
+  const { genome, legs } = plan;
+  const offset = far ? farLegOffset(plan) : 0;
+  const stands = [[legs.hipX + offset, legs.hipY]];
+  if (genome.quad) stands.push([legs.shoulderX - offset, legs.shoulderY]);
+  return stands;
+}
+
+/** The smallest and the largest wheel, and how much of the height of the hip a wheel takes. */
+const WHEEL_RADIUS = { min: 3, max: 5.5, perHipHeight: 0.3 };
+/** The steel rim starts this far inside the tyre. */
+const TYRE_WIDTH = 1.4;
+/** A wheel has two spokes across; from one frame of the run to the next they turn a quarter of a quarter turn. */
+const SPOKE_TURN = TAU / 4;
+const SPOKE_START = 0.4;
+
+/**
+ * One wheel on a steel fork under a hip.
+ * @param {MountPaint} paint
+ * @param {number} x
+ * @param {number} hipY
+ * @param {boolean} far
+ */
+function paintWheel(paint, x, hipY, far) {
+  const { g, running, phase } = paint;
+  const radius = Math.max(WHEEL_RADIUS.min, Math.min(WHEEL_RADIUS.max, 2 + hipY * WHEEL_RADIUS.perHipHeight));
+  const steel = far ? STEEL_DARK : STEEL;
+  const fork = [
+    [x, hipY],
+    [x, radius],
+  ];
+  onBoth(paint, (layer) => line(layer, steel, 1.6, fork));
+  disc(g, far ? BOLT : TYRE, x, radius, radius);
+  const inner = radius - TYRE_WIDTH;
+  disc(g, steel, x, radius, inner);
+  // rolling forward, the spokes turn clockwise
+  const turned = SPOKE_START - (running ? phase : 0) * SPOKE_TURN;
+  for (const angle of [turned, turned + TAU / 4]) {
+    const dx = Math.cos(angle) * inner;
+    const dy = Math.sin(angle) * inner;
+    line(g, far ? BOLT : STEEL_DARK, 1, [
+      [x - dx, radius - dy],
+      [x + dx, radius + dy],
+    ]);
+  }
+  px(g, x - 1, radius + 1, 2, 2, BOLT);
+}
+
+/**
+ * Wheels in place of the legs of one side.
+ * @param {MountPaint} paint
+ * @param {boolean} far
+ */
+export function paintWheels(paint, far) {
+  for (const [x, hipY] of legStands(paint, far)) paintWheel(paint, x, hipY, far);
+}
+
+/**
+ * Whether this animal stands on pogo springs: enough spring, legs to replace, and no wheels.
+ * @param {MountPlan} plan
+ */
+export const hasPogoLegs = (plan) =>
+  plan.genome.spring > MIN_SPRING && !plan.geo.slug && !isWheeled(plan.genome);
+
+/** A coil has a turn for about every this many pixels, is this wide, and lifts its foot this far at a run. */
+const COIL = { pixelsPerTurn: 2.2, halfWidth: 1.7, lift: 0.3, maxLift: 3 };
+
+/**
+ * One pogo leg: a cap under the hip, a coil spring and a foot plate. At a run the coil draws its foot up.
+ * @param {MountPaint} paint
+ * @param {number} x
+ * @param {number} hipY
+ * @param {number} lift  how far the foot is off the ground
+ * @param {boolean} far
+ */
+function paintPogoLeg(paint, x, hipY, lift, far) {
+  const { g } = paint;
+  const top = hipY - 1;
+  const bottom = lift + 1.5;
+  const turns = Math.max(2, Math.round((top - bottom) / COIL.pixelsPerTurn));
+  /** @type {number[][]} */
+  const coil = [];
+  for (let i = 0; i <= turns; i++) {
+    const side = i === 0 || i === turns ? 0 : i % 2 ? 1 : -1;
+    coil.push([x + side * COIL.halfWidth, top - (i / turns) * (top - bottom)]);
+  }
+  // alternate turns in light and dark steel, so the coil reads as a spiral
+  for (let i = 0; i < turns; i++) {
+    const colour = (i % 2 === 0) === far ? BOLT : STEEL;
+    onBoth(paint, (layer) => line(layer, colour, 1.1, [coil[i], coil[i + 1]]));
+  }
+  px(g, x - 1.5, hipY + 0.5, 3, 2, far ? BOLT : STEEL_DARK);
+  px(g, x - 2, lift + 2, 4, 2, far ? TYRE : BOLT);
+}
+
+/**
+ * Pogo springs in place of the legs of one side. The hind and the fore springs take turns.
+ * @param {MountPaint} paint
+ * @param {boolean} far
+ */
+export function paintPogoLegs(paint, far) {
+  legStands(paint, far).forEach(([x, hipY], i) => {
+    const bounce = paint.running ? Math.max(0, Math.sin(paint.phase * TAU + i * Math.PI)) : 0;
+    paintPogoLeg(paint, x, hipY, bounce * Math.min(COIL.maxLift, hipY * COIL.lift), far);
+  });
+}
+
+// ---------------------------------------------------------------- the booster
+
+/**
+ * A booster strapped on the rump: the middle of its back end (where the flame comes out), its length and
+ * half its height, or null for an animal without one. It rides on top of a shell.
+ * @param {MountPlan} plan
+ */
+export function jetShape(plan) {
+  const { genome, geo } = plan;
+  if (!(genome.jet > MIN_JET)) return null;
+  const [x, y] = backPoint(plan, -0.6);
+  const radius = 1.8 + genome.jet * 1.2;
+  const length = 6 + genome.jet * 4;
+  return {
+    length,
+    radius,
+    backX: x - length * 0.55,
+    midY: y + radius * 0.5 + genome.shell * geo.rb * 0.75,
+    flame: 6 + genome.jet * 5,
+  };
+}
+
+/**
+ * The booster: a steel tube with a round nose, a dark nozzle, a strap and a bolt.
+ * @param {MountPaint} paint
+ */
+export function paintJet(paint) {
+  const { g } = paint;
+  const jet = jetShape(paint);
+  if (!jet) return;
+  const { length, radius, backX, midY } = jet;
+  const frontX = backX + length;
+  poly(g, STEEL, [
+    [backX, midY + radius],
+    [frontX - radius, midY + radius],
+    [frontX, midY],
+    [frontX - radius, midY - radius],
+    [backX, midY - radius],
+  ]);
+  // the nozzle flares out at the back
+  poly(g, BOLT, [
+    [backX + 1, midY + radius * 0.7],
+    [backX - 2, midY + radius + 0.6],
+    [backX - 2, midY - radius - 0.6],
+    [backX + 1, midY - radius * 0.7],
+  ]);
+  const strapX = backX + length * 0.55;
+  line(g, STEEL_DARK, 1.2, [
+    [strapX, midY + radius],
+    [strapX, midY - radius - 1.5],
+  ]);
+  px(g, strapX + 2, midY + 0.5, 1, 1, BOLT);
+}
+
+/**
+ * The flame of the booster in the baked picture: none standing, a short one at a run.
+ * @param {MountPaint} paint
+ */
+export function paintJetFlame(paint) {
+  const { g } = paint;
+  const jet = jetShape(paint);
+  if (!jet || paint.live || !paint.running) return;
+  const x = jet.backX - 2;
+  const reach = jet.flame * (0.75 + 0.25 * paint.sway);
+  /** @param {string} colour @param {number} size */
+  const tongue = (colour, size) => {
+    poly(g, colour, [
+      [x, jet.midY + jet.radius * size],
+      [x - reach * size, jet.midY],
+      [x, jet.midY - jet.radius * size],
+    ]);
+  };
+  tongue(FLAME, 1);
+  tongue(FLAME_CORE, 0.5);
+}
+
+// ---------------------------------------------------------------- the claw arm
+
+/**
+ * A claw arm: the shoulder it is bolted to, the length of each of its two bones and of its claw, or null for
+ * an animal without one.
+ * @param {MountPlan} plan
+ */
+export function armShape(plan) {
+  const { genome } = plan;
+  if (!(genome.arm > MIN_ARM)) return null;
+  const [x, y] = torsoPoint(plan, 0.5, 0.55);
+  return { x, y, bone: 4.5 + genome.arm * 3, claw: 2.5 + genome.arm };
+}
+
+/**
+ * The plate the arm is bolted to. It is part of the baked picture also when the arm itself is alive.
+ * @param {MountPaint} paint
+ */
+function paintArmMount(paint) {
+  const arm = armShape(paint);
+  if (!arm) return;
+  disc(paint.g, STEEL_DARK, arm.x, arm.y, 2.2);
+  px(paint.g, arm.x - 1, arm.y + 1, 2, 2, BOLT);
+}
+
+/**
+ * The claw arm at rest: elbow up, hand forward, claw open.
+ * @param {MountPaint} paint
+ */
+export function paintArm(paint) {
+  const arm = armShape(paint);
+  if (!arm) return;
+  if (!paint.live) {
+    const elbow = [arm.x + arm.bone * 0.45, arm.y + arm.bone * 0.9];
+    const hand = [elbow[0] + arm.bone * 0.95, elbow[1] - arm.bone * 0.3];
+    onBoth(paint, (g) => {
+      line(g, STEEL, 2, [[arm.x, arm.y], elbow, hand]);
+      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw, hand[1] + arm.claw * 0.6]]);
+      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw, hand[1] - arm.claw * 0.6]]);
+    });
+    px(paint.g, elbow[0] - 0.5, elbow[1] + 0.5, 1, 1, BOLT);
+  }
+  paintArmMount(paint);
+}
+
+// ---------------------------------------------------------------- antenna and lamp eye
+
+/**
+ * An antenna on the back of the head: its foot and its tip, or null for an animal that is not bionic enough.
+ * @param {MountPlan} plan
+ */
+export function antennaShape(plan) {
+  const { genome, head } = plan;
+  const level = bionic(genome);
+  if (!(level > ANTENNA_LEVEL)) return null;
+  const foot = [head.x - head.size * 0.35, head.y + head.size * 0.8];
+  return { foot, tip: [foot[0] - 1.5, foot[1] + 4.5 + level * 2] };
+}
+
+/**
+ * The antenna in the baked picture: a wire with a red bead.
+ * @param {MountPaint} paint
+ */
+export function paintAntenna(paint) {
+  const antenna = antennaShape(paint);
+  if (!antenna || paint.live) return;
+  const { foot, tip } = antenna;
+  onBoth(paint, (g) => line(g, STEEL_DARK, 1, [foot, tip]));
+  px(paint.g, tip[0] - 1, tip[1] + 1, 2, 2, LAMP);
+}
+
+/**
+ * A lamp where the eye was, on a very bionic animal: a steel socket with a red light.
+ * @param {MountPaint} paint
+ */
+export function paintLampEye(paint) {
+  const { g, genome, head } = paint;
+  const at = eyePoint(paint);
+  if (!at || !(bionic(genome) > LAMP_LEVEL)) return;
+  const x = Math.round(canvasX(at[0]));
+  const y = Math.round(canvasY(at[1]));
+  const size = head.big ? 2 : 1;
+  g.fillStyle = STEEL_DARK;
+  g.fillRect(x - 1, y - 1, size + 2, size + 2);
+  g.fillStyle = LAMP;
+  g.fillRect(x, y, size, size);
+  if (head.big) {
+    g.fillStyle = FLAME_CORE;
+    g.fillRect(x, y, 1, 1);
+  }
+}

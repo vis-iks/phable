@@ -26,6 +26,13 @@ export const WHITE = '#ffffff';
 export const BONE = '#f6e3c0';
 export const BONE_DARK = '#c9a688';
 export const STEEL = '#cfd6e4';
+/** Machine parts: steel in shade, the dark of bolts and panel lines, tyres, and a lamp. */
+export const STEEL_DARK = '#8a93a8';
+export const BOLT = '#4d5468';
+export const TYRE = '#3e3454';
+export const LAMP = '#ff5c5c';
+export const FLAME = '#ffa53c';
+export const FLAME_CORE = '#ffe9a0';
 export const WOOD = P.brown;
 export const GOLD = '#ffd84d';
 

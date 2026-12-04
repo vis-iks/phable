@@ -7,6 +7,7 @@ import { bodyPoint } from './posture.js';
 
 /** @typedef {import('../../shared/joust-types.js').MountBody} MountBody */
 /** @typedef {import('../../shared/joust-types.js').MountPaint} MountPaint */
+/** @typedef {import('../../shared/joust-types.js').MountPlan} MountPlan */
 /** @typedef {import('../../shared/joust-types.js').HeadPlan} HeadPlan */
 /** @typedef {import('../../shared/joust-types.js').HeadKind} HeadKind */
 /** @typedef {import('../../shared/joust-types.js').Genome} Genome */
@@ -165,6 +166,37 @@ export function paintHead(paint, skin) {
 
 // ---------------------------------------------------------------- faces
 
+/**
+ * Where the eye sits, for each kind of head. A head on stalks has two eyes of its own and is not listed.
+ * @type {Partial<Record<HeadKind, (head: HeadPlan) => number[]>>}
+ */
+const EYE = {
+  beak: (head) => [head.x + head.size * 0.2, head.y + head.size * 0.45],
+  snout: (head) => [head.x + head.size * 0.2, head.y + head.size * 0.45 + 0.4],
+  muzzle: (head) => headPoint(head, 0.15, 0.45),
+  point: (head) => [head.x + head.size * 0.2, head.y + head.size * 0.45],
+  round: (head) => [head.x + head.size * 0.2, head.y + head.size * 0.45],
+  wide: (head) => [head.x + 0.2, head.y + head.size * 1.0],
+  jaw: (head) => [head.x + 0.6, head.y + head.size + 0.6],
+  plain: (head) => [head.x + head.size * 0.35, head.y + head.size * 0.45],
+};
+
+/**
+ * Where the eye of this animal is: [x, y], or null for eyes on stalks.
+ * @param {MountPlan} plan
+ */
+export const eyePoint = (plan) => EYE[plan.genome.head]?.(plan.head) ?? null;
+
+/**
+ * The eye of a head that has one in its face.
+ * @param {MountPaint} paint
+ * @param {boolean} [bug]  the frog's white ball with a pupil
+ */
+function paintEye(paint, bug = false) {
+  const [x, y] = /** @type {number[]} */ (eyePoint(paint));
+  eye(paint.g, x, y, bug ? false : paint.head.big, bug);
+}
+
 /** @param {MountPaint} paint */
 function beakFace(paint) {
   const { g, genome, head } = paint;
@@ -174,7 +206,7 @@ function beakFace(paint) {
     [front + 4.6, head.y - 0.7],
     [front - 1, head.y - 2],
   ]);
-  eye(g, head.x + head.size * 0.2, head.y + head.size * 0.45, head.big);
+  paintEye(paint);
   // a short-necked bird with nothing else on its head is a chicken: comb and wattle
   if (genome.neck < 0.45 && genome.horns < 0.1 && genome.antler < 0.1) {
     px(g, head.x - 1.5, head.y + head.size + 1.6, 3, 2, genome.c2);
@@ -187,28 +219,27 @@ function beakFace(paint) {
 function snoutFace(paint) {
   const { g, head, colours } = paint;
   px(g, head.tipX + 1, head.tipY + 1, 1, 2, tone(colours.head, -0.45));
-  eye(g, head.x + head.size * 0.2, head.y + head.size * 0.45 + 0.4, head.big);
+  paintEye(paint);
 }
 
 /** @param {MountPaint} paint */
 function muzzleFace(paint) {
   const { g, head, colours } = paint;
   px(g, head.tipX - 0.6, head.tipY + 1.2, 1, 1, colours.dark);
-  const [eyeX, eyeY] = headPoint(head, 0.15, 0.45);
-  eye(g, eyeX, eyeY, head.big);
+  paintEye(paint);
 }
 
 /** A dark nose on the tip: pointed and round heads. @param {MountPaint} paint */
 function nosedFace(paint) {
   const { g, head } = paint;
   px(g, head.tipX - 1, head.tipY + 1, 2, 2, INK);
-  eye(g, head.x + head.size * 0.2, head.y + head.size * 0.45, head.big);
+  paintEye(paint);
 }
 
 /** A frog's: a bug eye on top and a long mouth. @param {MountPaint} paint */
 function wideFace(paint) {
   const { g, head, colours } = paint;
-  eye(g, head.x + 0.2, head.y + head.size * 1.0, false, true);
+  paintEye(paint, true);
   line(g, colours.dark, 1, [
     [head.x - 1, head.y - head.size * 0.3],
     [head.x + head.size * 1.1, head.y - head.size * 0.15],
@@ -225,14 +256,14 @@ function jawFace(paint) {
   for (let i = 1; i < jaw - 1; i += 2) {
     g.fillRect(Math.round(canvasX(front + i)), Math.round(canvasY(head.y - 0.6)), 1, 1);
   }
-  eye(g, head.x + 0.6, head.y + head.size + 0.6, false);
+  const [eyeX, eyeY] = /** @type {number[]} */ (eyePoint(paint));
+  eye(g, eyeX, eyeY, false);
   px(g, head.tipX - 1.5, head.y + 1.2, 1, 1, colours.dark);
 }
 
 /** @param {MountPaint} paint */
 function plainFace(paint) {
-  const { g, head } = paint;
-  eye(g, head.x + head.size * 0.35, head.y + head.size * 0.45, head.big);
+  paintEye(paint);
 }
 
 /** Where the two eye stalks stand: [how far along the head, how tall]. */

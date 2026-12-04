@@ -6,8 +6,9 @@
 
 /**
  * The numeric genes of a mount, each 0..1.
+ * The last four are the bionic ones: machine parts that only the lab escapees bring into the game.
  * @typedef {'legs' | 'neck' | 'bulk' | 'len' | 'horns' | 'hop' | 'shell' | 'wing' | 'ears' | 'nose' | 'tusk'
- *   | 'trunk' | 'antler' | 'spike' | 'claw'} GeneKey
+ *   | 'trunk' | 'antler' | 'spike' | 'claw' | 'jet' | 'wheel' | 'spring' | 'arm'} GeneKey
  */
 /** @typedef {'beak' | 'snout' | 'muzzle' | 'wide' | 'stalk' | 'point' | 'jaw' | 'plain' | 'round'} HeadKind */
 /** @typedef {'web' | 'hoof' | 'pad' | 'crab'} FeetKind */
@@ -351,10 +352,74 @@
  * @property {MountColours} colours
  */
 /**
+ * One frame of one mount, planned but not painted: the body, where the head is and how the legs stand. The
+ * shapes of the parts are worked out from this, for the painter and for the live layer alike.
+ * @typedef {MountBody & { head: HeadPlan, legs: LegPlan }} MountPlan
+ */
+/**
  * The whole context that every paint step of a mount receives.
  * g is the frame itself. Thin parts (legs, tails, horns) are drawn a second time on `thin`, so that the
- * finishing pass can leave them without a rim and the daylight between them stays open.
- * @typedef {MountBody & { g: Layer, thin: Layer, head: HeadPlan, legs: LegPlan }} MountPaint
+ * finishing pass can leave them without a rim and the daylight between them stays open. With `live` the parts
+ * that are alive on the track (see LivePart) are left out: the live layer draws them every frame.
+ * @typedef {MountPlan & { g: Layer, thin: Layer, live: boolean }} MountPaint
+ */
+
+// ---------------------------------------------------------------- the live parts
+
+/**
+ * A point in mount canvas pixels (x to the right, y down), the animal facing right. In a shape it is an
+ * offset from the part's anchor.
+ * @typedef {[number, number]} Pixel
+ */
+/**
+ * What every live part says about itself. A part behind the body only shows where the body is not; a thin
+ * part (a horn, a tail) has no rim, like in the baked picture.
+ * @typedef {Object} PartBase
+ * @property {Pixel[]} anchors  where it is attached, in each frame of the sprite sheet
+ * @property {boolean} behind
+ * @property {boolean} rim
+ */
+/** @typedef {'trunk' | 'tail' | 'catTail' | 'thickTail' | 'arm'} ChainKind */
+/**
+ * A part that hangs and reaches: a chain with physics (lib/dangle.js), drawn as a tapering line.
+ * @typedef {PartBase & {
+ *   model: 'chain',
+ *   kind: ChainKind,
+ *   len: number,
+ *   w0: number,
+ *   w1: number,
+ *   colour: string,
+ *   tuft?: string,
+ *   tuftSize?: number,
+ *   stub?: Pixel,
+ *   claw?: number,
+ * }} ChainSpec
+ * w0 and w1 are the widths at the root and at the tip; tuft is the colour of a tuft of tuftSize on the tip;
+ * stub is where a stiff first piece starts, as an offset from the anchor (a tail leaves the rump before it
+ * hangs); claw is the length of the claw on the end of an arm.
+ */
+/**
+ * One shape of a springy part: a filled polygon, or with `width` a line (one point: a dot).
+ * @typedef {{ points: Pixel[], colour: string, width?: number }} FlexShape
+ */
+/** @typedef {'horn' | 'antler' | 'ear' | 'flapEar' | 'wing' | 'batWing' | 'puff' | 'antenna'} FlexKind */
+/**
+ * A part that keeps its shape and turns or bends about its anchor: horns, antlers, ears, wings. `len` is how
+ * far its tip is from the anchor.
+ * @typedef {PartBase & { model: 'flex', kind: FlexKind, len: number, shapes: FlexShape[] }} FlexSpec
+ */
+/**
+ * The flame of a booster: it points backward from its anchor and is up to `size` pixels long.
+ * @typedef {PartBase & { model: 'flame', kind: 'flame', size: number }} FlameSpec
+ */
+/** @typedef {ChainSpec | FlexSpec | FlameSpec} PartSpec */
+/**
+ * A mount ready for the live layer: the sprite sheet without the live parts, the parts, and for each frame of
+ * the sheet which pixels the body covers (1) so that parts behind it can be cut to fit.
+ * @typedef {Object} LiveMount
+ * @property {string} key  texture key of the sheet
+ * @property {PartSpec[]} parts  back to front
+ * @property {Uint8Array[]} masks
  */
 
 export {};

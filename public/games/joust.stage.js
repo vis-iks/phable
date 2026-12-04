@@ -1,13 +1,15 @@
 // @ts-check
 // Tiny Joust on Phaser: the table is a stack of grassy lanes; every pair charges at once. Mount, saddle,
 // knight and lance are separate sprites from joust.art.js composed at one pixel scale, and the duel is played
-// back from the server clock (joust.ui.js pose()).
+// back from the server clock (joust.ui.js pose()). Over every mount lies its live layer (joust.live.js): trunk,
+// tail, ears, horns, wings and the like, moved by this phone alone and told here what the mount is doing.
 //
 // All lengths here are mm on the table (world) or mm on this phone's screen (the fitting room and the HUD).
 import { initKit, tickKit, word, burst, shout, pill, card, hex } from '../lib/kit.js';
 import { WORLDS, ACCENTS } from '../shared/palette.js';
 import { INK } from '../lib/pixel.js';
 import * as A from './joust.art.js';
+import { makeLive, setParts, stepLive, drawLive } from './joust.live.js';
 import {
   stats,
   bars,
@@ -32,6 +34,9 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
 /** @typedef {import('../shared/joust-types.js').Rect} Rect */
 /** @typedef {import('../shared/joust-types.js').Panel} Panel */
 /** @typedef {import('../shared/joust-types.js').View} View */
+/** @typedef {import('../shared/joust-types.js').Duel} Duel */
+/** @typedef {import('./joust.live.js').LiveLayer} LiveLayer */
+/** @typedef {import('./joust.live.js').LiveStep} LiveStep */
 /** @typedef {import('phaser').GameObjects.Image} Image */
 /** @typedef {import('phaser').GameObjects.Graphics} Graphics */
 /** @typedef {import('phaser').GameObjects.Container} Container */
@@ -53,6 +58,8 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @property {number} lane
  * @property {Image} banner
  * @property {Image} mount
+ * @property {Image} live  the live parts of the mount, exactly over it
+ * @property {LiveLayer} liveLayer
  * @property {Image} saddle
  * @property {Image} rider
  * @property {Image} lance
@@ -62,13 +69,16 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @property {boolean} fired  the clash effects of this duel have been shown
  * @property {string} labelText
  * @property {number} punch  how far the knight is knocked back by a blow he survived, fading
- * @property {string} [mountKey]  texture key of the mount on show
+ * @property {number} seenAt  when this knight was last drawn, ms
+ * @property {number} seenX  where his mount was then, track units
+ * @property {string} [mountKey]  texture key of the whole mount on show
+ * @property {string} [sheetKey]  texture key of its sheet without the live parts
  * @property {string} [riderLook]  gear and look the rider texture was made for
  * @property {string} [riderKey]  texture key of the rider on show
  */
 /**
  * The sprites of the fitting room: the mount I am about to ride, large.
- * @typedef {{ banner: Image, mount: Image, saddle: Image, rider: Image, lance: Image }} Fitting
+ * @typedef {{ banner: Image, mount: Image, live: Image, saddle: Image, rider: Image, lance: Image }} Fitting
  */
 /**
  * Everything this stage keeps between frames.
@@ -86,6 +96,8 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @property {Image[]} icons  the small mounts in the grid of partners
  * @property {{ set(label: string, color: string): void, hide(): void }} pill  my name and score
  * @property {Fitting | null} fitting
+ * @property {LiveLayer} fittingLive  the live parts of the mount in the fitting room
+ * @property {number} fittingSeenAt  when the fitting room was last drawn, ms
  * @property {string} fittingAccent
  */
 /**
@@ -136,6 +148,17 @@ const CLASH_WINDOW = 1.2;
 const FITTING_CYCLE_MS = 620;
 /** The fitting room starts this far down this phone's screen, below the name pill. */
 const FITTING_TOP = 17;
+/** Texture key of the live layer of the mount in the fitting room. */
+const FITTING_LIVE_KEY = 'jlive_fit';
+/** How a duel ended for each side, as far as the mounts show it: both lose a tie, nobody wins a pass. */
+const FORTUNES = /** @type {Record<string, Record<Side, 'win' | 'loss' | null>>} */ ({
+  a: { a: 'win', b: 'loss' },
+  clashA: { a: 'win', b: 'loss' },
+  b: { a: 'loss', b: 'win' },
+  clashB: { a: 'loss', b: 'win' },
+  tie: { a: 'loss', b: 'loss' },
+  pass: { a: null, b: null },
+});
 
 const SAND = 0xf6e3c0;
 const GRASS_TUFT = 0x58c98b;
@@ -223,6 +246,8 @@ function create(scene, f) {
     icons,
     pill: pill(scene),
     fitting: null,
+    fittingLive: makeLive(scene, FITTING_LIVE_KEY),
+    fittingSeenAt: 0,
     fittingAccent: '',
   };
 }
@@ -264,6 +289,7 @@ function build(scene, s, world, laneCount) {
   for (const jouster of stageState.jousters) {
     jouster.banner.destroy();
     jouster.mount.destroy();
+    jouster.live.destroy();
     jouster.saddle.destroy();
     jouster.rider.destroy();
     jouster.lance.destroy();
@@ -319,6 +345,11 @@ function build(scene, s, world, laneCount) {
       const mount = sprite(stageState.blank, 0)
         .setOrigin(0.5, A.MG / A.MH)
         .setScale(scale);
+      // the live parts lie exactly over the mount, under saddle and knight
+      const liveLayer = makeLive(scene, `jlive_${i}${side}`);
+      const live = sprite(liveLayer.key, 0)
+        .setOrigin(0.5, A.MG / A.MH)
+        .setScale(scale);
       const saddle = sprite(A.saddleTexture(scene, color, accent), 0)
         .setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH)
         .setScale(scale);
@@ -333,6 +364,8 @@ function build(scene, s, world, laneCount) {
         lane: i,
         banner,
         mount,
+        live,
+        liveLayer,
         saddle,
         rider,
         lance,
@@ -342,6 +375,8 @@ function build(scene, s, world, laneCount) {
         fired: false,
         labelText: '',
         punch: 0,
+        seenAt: 0,
+        seenX: 0,
       });
     }
   });
@@ -404,6 +439,34 @@ function standing(g, side) {
 }
 
 /**
+ * How long ago something was last drawn, in seconds; 0 the first time and whenever the clock jumped.
+ * @param {number} now  ms
+ * @param {number} seenAt  ms
+ */
+function secondsSince(now, seenAt) {
+  const seconds = (now - seenAt) / 1000;
+  return seenAt && seconds > 0 && seconds < 0.25 ? seconds : 0;
+}
+
+/**
+ * Show a mount with its live parts: the sheet without them on `mount`, and over it, on `live`, the parts as
+ * they are after one more step. Where and how big the mount is drawn is up to the caller.
+ * @param {JoustScene} scene
+ * @param {{ mount: Image, live: Image }} sprites
+ * @param {LiveLayer} layer
+ * @param {Genome} genome
+ * @param {LiveStep} step  what the mount is doing
+ */
+function showLiveMount(scene, sprites, layer, genome, step) {
+  const sheet = A.liveMount(scene, genome);
+  setParts(layer, sheet);
+  stepLive(layer, step);
+  drawLive(layer);
+  sprites.mount.setTexture(sheet.key, step.frame);
+  sprites.live.setVisible(layer.parts.length > 0);
+}
+
+/**
  * Put the sprites of one knight where the duel has them right now.
  * @param {JoustScene} scene
  * @param {Frame} f
@@ -436,15 +499,27 @@ function updateJouster(scene, f, jouster, laneCount) {
   }
   const bob = A.mountBob(genome, frame) / A.PX;
   const breath = p.running ? 0 : Math.sin(f.now / BREATH_MS + jouster.lane) * BREATH_HEIGHT;
-  const mountKey = A.mountKey(genome);
-  if (mountKey !== jouster.mountKey) {
-    jouster.mountKey = mountKey;
-    A.mountTexture(scene, genome);
+  const result = duel ? (side === 'a' ? duel.a : duel.b) : null;
+  // the moment the lances meet, once, and only for phones that see it happen
+  const clash = !!duel && !jouster.fired && p.impact && p.t - duel.impactT < CLASH_WINDOW;
+
+  // the live parts feel how fast the mount is going, its hop, the hit, and how the duel ended
+  const dt = secondsSince(f.now, jouster.seenAt);
+  showLiveMount(scene, jouster, jouster.liveLayer, genome, {
+    now: f.now,
+    dt,
+    frame,
+    speed: dt ? ((p.x - jouster.seenX) * p.dir * A.PX) / dt : 0,
+    running: p.running,
+    lift: hop * A.PX,
+    shock: clash,
+    outcome: duel && p.impact ? FORTUNES[duel.outcome][side] : null,
+  });
+  jouster.seenAt = f.now;
+  jouster.seenX = p.x;
+  for (const image of [jouster.mount, jouster.live]) {
+    image.setFlipX(flip).setPosition(layout.x(p.x), groundY - hop * mmPerUnit);
   }
-  jouster.mount
-    .setTexture(mountKey, frame)
-    .setFlipX(flip)
-    .setPosition(layout.x(p.x), groundY - hop * mmPerUnit);
 
   /** Table y of a height above the ground, riding the mount's hop and bob. @param {number} y  track units */
   const riding = (y) => groundY - (y + hop + bob) * mmPerUnit;
@@ -455,7 +530,6 @@ function updateJouster(scene, f, jouster, laneCount) {
   jouster.saddle.setFlipX(flip).setPosition(layout.x(p.x) + seatShift, riding(saddleHeight));
 
   // the knight
-  const result = duel ? (side === 'a' ? duel.a : duel.b) : null;
   const thrown = !!(result && p.impact && result.falls);
   let mood = 'normal';
   if (p.rider.down) mood = 'dead';
@@ -507,7 +581,7 @@ function updateJouster(scene, f, jouster, laneCount) {
   // the clash, once: sparks, a knock for whoever took a blow and stayed on, and one word for the lane
   if (duel && result && !jouster.fired && p.impact) {
     jouster.fired = true;
-    if (p.t - duel.impactT < CLASH_WINDOW) {
+    if (clash) {
       const other = side === 'a' ? duel.b : duel.a;
       if (result.hit || other.hit) {
         burst(scene, layout.x(p.rider.x), groundY - (saddleHeight + 3) * mmPerUnit, 0xffffff, 12, 22, 6);
@@ -691,6 +765,7 @@ function drawFittingRoom(hud, controls, me) {
     stageState.fitting = {
       banner: sprite(A.bannerTexture(scene, me.color, accent)).setOrigin(A.B_OX / A.BW, 1),
       mount: sprite(stageState.blank).setOrigin(0.5, A.MG / A.MH),
+      live: sprite(FITTING_LIVE_KEY).setOrigin(0.5, A.MG / A.MH),
       saddle: sprite(A.saddleTexture(scene, me.color, accent)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
       rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(A.RCX / A.RW, A.RCY / A.RH),
       lance: sprite(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH),
@@ -738,6 +813,7 @@ function showKnight(hud, fitting, me, floor) {
   const zoom = Math.min(1.5, (floor - 28) / 34);
   const centreX = view.dw / 2;
   fitting.mount.setVisible(false);
+  fitting.live.setVisible(false);
   fitting.saddle.setVisible(false);
   fitting.lance.setVisible(false);
   fitting.banner.setVisible(false);
@@ -779,7 +855,12 @@ function showMount(hud, fitting, me, child, floor) {
   const saddleHeight = shape.seatY / A.PX;
   /** Screen y of a height above the ground. @param {number} y  track units */
   const riding = (y) => groundY - (y + bob) * mmPerUnit;
-  fitting.mount.setTexture(A.mountTexture(scene, child), frame).setScale(zoom).setPosition(centreX, groundY);
+  // trotting on the spot: the live parts hang, sway with the trot and have their moods
+  const stageState = scene.joust;
+  const dt = secondsSince(f.now, stageState.fittingSeenAt);
+  stageState.fittingSeenAt = f.now;
+  showLiveMount(scene, fitting, stageState.fittingLive, child, { now: f.now, dt, frame, speed: 0 });
+  for (const image of [fitting.mount, fitting.live]) image.setScale(zoom).setPosition(centreX, groundY);
   fitting.saddle.setScale(zoom).setPosition(seatX, riding(saddleHeight));
   fitting.rider
     .setTexture(

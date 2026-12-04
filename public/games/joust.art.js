@@ -11,6 +11,8 @@
 //   legs.js     walking legs, a hopper's jumping legs, a crab's eight
 //   heads.js    where the head sits, head outlines, faces
 //   extras.js   ears, horns, antlers, trunk, tusk, tails, wings, shell, quills, pincer
+//   bionic.js   machine parts: booster, wheels, pogo legs, claw arm, antenna, lamp eye
+//   parts.js    the parts that are alive on the track, as specs for the live layer (joust.live.js)
 //   coats.js    the skin: neck, torso, coat patterns, the shade of the underside
 //   finish.js   hard pixels, edge cleanup and the rim
 //   mount.js    puts a mount together: the paint context, the steps, the sprite sheet
@@ -19,7 +21,7 @@
 export { PX } from '../shared/joust-model.js';
 export { MW, MH, MG } from './joust-art/canvas.js';
 export { setEdge } from './joust-art/finish.js';
-export { MOUNT_FRAMES, stride, mountBob, mountKey, mountTexture } from './joust-art/mount.js';
+export { MOUNT_FRAMES, stride, mountBob, mountKey, mountTexture, liveMount } from './joust-art/mount.js';
 export {
   RW,
   RH,

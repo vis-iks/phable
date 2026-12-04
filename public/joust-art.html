@@ -17,11 +17,12 @@
   }
 </style>
 <script type="module">
-  // Contact sheet: the starting animals, then three generations of random pairings, then the knight and the props.
+  // Contact sheet: the starting animals, then three generations of random pairings, then the knight and the props,
+  // and last the lab escapees with a child each (last, so that the canvases before them keep their place).
   // Add ?only=goose,goat to the address to see just those animals.
   // tools/joust-art-hash.mjs hashes every canvas on this page, in page order, so the order here matters.
   import * as art from './games/joust.art.js';
-  import { SPECIES_KEYS, starter, breed } from './shared/joust-model.js';
+  import { LAB_KEYS, SPECIES_KEYS, starter, breed } from './shared/joust-model.js';
 
   /** Colour of the silhouettes in the "in black" row. */
   const SILHOUETTE = '#2e1f3e';
@@ -29,6 +30,9 @@
   const SECOND_FRAME = 2;
   /** The last generation of pairings shown. */
   const LAST_GENERATION = 4;
+  /** Each lab escapee is paired with a starting animal this many places further along, with this seed. */
+  const LAB_CHILD_STEP = 5;
+  const LAB_CHILD_SEED = 900;
   /** Body colours for the row of knight looks. */
   const KNIGHT_COLOURS = ['#ff7aa8', '#5a86f2', '#58c98b', '#ffa53c', '#9b7bf0', '#2fbfae'];
 
@@ -122,4 +126,13 @@
   art.lanceTexture(page, '#5a86f2');
   art.tiltTexture(page);
   art.pennantTexture(page, '#9b7bf0');
+
+  // the lab escapees whole, as the partner icons show them, and what each gives a plain animal
+  const escapees = LAB_KEYS.map(starter);
+  startRow('lab');
+  escapees.forEach(showMount);
+  startRow('lab children');
+  escapees.forEach((escapee, i) =>
+    showMount(breed(starter(SPECIES_KEYS[i * LAB_CHILD_STEP]), escapee, LAB_CHILD_SEED + i)),
+  );
 </script>

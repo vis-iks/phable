@@ -20,15 +20,23 @@ import {
   canBuy,
   cleanLook,
   parseLook,
+  bars,
+  wildPartners,
+  bionic,
   GENES,
+  BIONIC_GENES,
   PARTS,
   SPECIES_KEYS,
+  LAB,
+  LAB_KEYS,
+  LAB_ROUND,
   PX,
   GEAR,
   COINS,
   LOOK,
   LOOK_KEYS,
 } from '../public/shared/joust-model.js';
+import { rng } from '../src/engine/rng.js';
 
 /** Server time advances by this much per tick in these tests, ms. */
 const TICK_MS = 50;
@@ -204,6 +212,137 @@ test("joust model: options. Round 1 offers the animals; later rounds offer keepi
   for (const option of offered) assert.ok(option.key.length < 8, 'fits the input filter');
 });
 
+test('joust lab escapees: nobody starts on one; from round 3 on exactly one of the wild partners is one', () => {
+  for (const key of LAB_KEYS) {
+    assert.ok(key.length < 8, `${key} fits the input filter`);
+    assert.ok(LAB[key].name.length <= 9, LAB[key].name);
+    assert.ok(!SPECIES_KEYS.includes(key));
+    assert.ok(bionic(starter(key)) > 0.5, `${key} is a machine`);
+  }
+  for (const key of SPECIES_KEYS) assert.equal(bionic(starter(key)), 0, `${key} is flesh and bone`);
+
+  const players = Array.from({ length: 8 }, (_, i) => ({ id: 'p' + i, name: 'P' + i }));
+  for (let seed = 1; seed <= 200; seed++) {
+    for (const player of players) {
+      for (const option of options({ round: 1, seed, players, mounts: {} }, player.id)) {
+        assert.ok(SPECIES_KEYS.includes(option.key), `${option.key} in a round-1 hand`);
+        assert.equal(bionic(option.child), 0);
+      }
+    }
+  }
+
+  const labNames = LAB_KEYS.map((key) => LAB[key].name);
+  for (let seed = 1; seed <= 100; seed++) {
+    assert.deepEqual(wildPartners(rng(seed), 1, 3), []);
+    for (let round = 2; round <= 5; round++) {
+      const wild = wildPartners(rng(seed), round, 3);
+      assert.equal(wild.length, 3);
+      const escapees = wild.filter((g) => bionic(g) > 0);
+      if (round < LAB_ROUND) {
+        assert.equal(escapees.length, 0, `no machine parts on offer in round ${round}`);
+      } else {
+        assert.deepEqual(escapees, [wild[2]]);
+        assert.ok(labNames.includes(wild[2].name));
+      }
+      for (const g of wild.slice(0, 2)) assert.equal(g.gen, round - 1);
+    }
+  }
+  const state = { round: 3, seed: 1, players, mounts: { p0: starter('goose') }, wild: [starter('jetpig')] };
+  assert.equal(options(state, 'p0').at(-1).label, 'Lab Jetpig');
+});
+
+test('joust bionic genes: they only come from a bionic parent, and then they breed like any other gene', () => {
+  // flesh and bone: two thousand children over four generations, and not a bolt among them
+  let herd = SPECIES_KEYS.map(starter);
+  for (let generation = 2; generation <= 5; generation++) {
+    herd = herd.flatMap((genome, i) =>
+      [1, 2, 3, 4].map((k) =>
+        breed(genome, herd[(i + k * generation) % herd.length], generation * 1000 + i * 7 + k),
+      ),
+    );
+    herd = herd.slice(0, 500);
+    for (const child of herd) {
+      for (const gene of BIONIC_GENES) assert.equal(child[gene], 0, `${child.name} sprouted a ${gene}`);
+    }
+  }
+
+  // a genome from before the bionic genes existed breeds as if it had none
+  const old = { ...starter('pig') };
+  for (const gene of BIONIC_GENES) delete old[gene];
+  assert.deepEqual(breed(old, starter('goat'), 5), breed(starter('pig'), starter('goat'), 5));
+
+  // one bionic parent: the child has its part, between the parents or (once per child) a jump above
+  const jetpig = starter('jetpig');
+  const goose = starter('goose');
+  assert.deepEqual(breed(jetpig, goose, 9), breed(jetpig, goose, 9));
+  let kept = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const child = breed(jetpig, goose, seed);
+    assert.ok(child.jet > 0 && child.jet <= 1, `jet ${child.jet}`);
+    assert.equal(child.wheel + child.spring + child.arm, 0, 'only the part the parent has');
+    if (child.jet > 0.5) kept++;
+    // the other genes are what they would be without the booster
+    const plain = breed(starter('pig'), goose, seed);
+    assert.deepEqual({ ...child, jet: 0, name: '' }, { ...plain, name: '' });
+  }
+  assert.ok(kept > 100, `${kept}/200 children of a jet pig have a real booster`);
+});
+
+test('joust bionic genes: without them stats and duels are what they were; each one moves the stats it should', () => {
+  // pinned from before the bionic genes existed
+  assert.deepEqual(stats(starter('pig')), {
+    h: 4.61,
+    head: 3.06,
+    vmax: 20.21,
+    acc: 28.29,
+    mass: 2.17,
+    stab: 1.36,
+    hop: 0,
+    guard: 0,
+    gore: 0,
+    trip: 0,
+    armour: 0,
+  });
+  assert.deepEqual(stats(starter('rabbit')).hop, 2.1);
+  const duel = resolveDuel(starter('llama'), starter('pig'), 42);
+  assert.deepEqual([duel.impactT, duel.outcome, duel.a.power, duel.b.power], [2.04, 'clashA', 73.77, 53.84]);
+
+  const pig = starter('pig');
+  const base = stats(pig);
+  const barsOf = (genome) => Object.fromEntries(bars(genome));
+
+  const jet = stats({ ...pig, jet: 1 });
+  assert.ok(
+    jet.vmax > base.vmax + 5 && jet.acc / jet.vmax > base.acc / base.vmax,
+    'a jet is speed and a harder start',
+  );
+  assert.ok(jet.stab < base.stab, 'and a seat that is hard to keep');
+  assert.ok(barsOf({ ...pig, jet: 1 }).SPEED > barsOf(pig).SPEED);
+  assert.ok(barsOf({ ...pig, jet: 1 }).GRIP < barsOf(pig).GRIP);
+
+  const frog = starter('frog');
+  const wheels = stats({ ...frog, wheel: 1 });
+  assert.ok(wheels.vmax > stats(frog).vmax + 4 && wheels.stab < stats(frog).stab, 'wheels are fast and slip');
+  assert.equal(wheels.hop, 0, 'wheels do not hop');
+  assert.equal(barsOf({ ...frog, wheel: 1 }).HOP, 0);
+  assert.deepEqual(stats({ ...frog, wheel: 0.3 }), stats(frog), 'a little wheel is no wheel');
+
+  const spring = stats({ ...pig, spring: 1 });
+  assert.ok(spring.hop > 2 && spring.hop > base.hop, 'pogo legs hop high');
+  assert.ok(stats({ ...frog, spring: 1 }).hop > stats(frog).hop);
+  assert.ok(barsOf({ ...pig, spring: 1 }).HOP > 0.7);
+
+  const arm = stats({ ...pig, arm: 1 });
+  assert.ok(arm.trip > 0.5 && base.trip === 0, 'a claw arm trips like a pincer');
+  assert.ok(arm.vmax < base.vmax && arm.mass > base.mass, 'and it is heavy');
+  assert.ok(barsOf({ ...pig, arm: 1 }).WEAPONS > barsOf(pig).WEAPONS);
+  let tripped = 0;
+  for (let seed = 1; seed <= 100; seed++) {
+    if (resolveDuel({ ...pig, arm: 1 }, starter('goose'), seed).a.gored) tripped++;
+  }
+  assert.equal(tripped, 100, 'the arm always reaches');
+});
+
 test('joust balance: every starting animal wins a fair share, no gene decides everything, and plenty of duels end with someone on the ground', () => {
   const report = survey(6000);
   for (const [species, share] of Object.entries(report.starter)) {
@@ -211,6 +350,11 @@ test('joust balance: every starting animal wins a fair share, no gene decides ev
   }
   for (const [gene, share] of Object.entries(report.gene)) {
     assert.ok(share > 30 && share < 62, `mounts with a lot of ${gene} score ${share}%`);
+  }
+  for (const gene of BIONIC_GENES) assert.ok(gene in report.gene, `${gene} is in the survey`);
+  assert.deepEqual(Object.keys(report.lab).sort(), [...LAB_KEYS].sort());
+  for (const [lab, share] of Object.entries(report.lab)) {
+    assert.ok(share > 20 && share < 66, `descendants of ${lab} score ${share}% of the points`);
   }
   const falls = report.outcome.a + report.outcome.b + report.outcome.tie;
   assert.ok(falls > 35 && falls < 80, `${falls}% of duels unseat someone`);
@@ -264,9 +408,11 @@ test('joust: a full game, 4 players: pick an animal, joust, breed with a neighbo
   for (let round = 3; round <= JOUST.rounds; round++) {
     assert.ok(until(room, 'setup'));
     assert.equal(room.state.round, round);
+    const escapees = room.state.wild.filter((wild) => bionic(wild) > 0);
+    assert.equal(escapees.length, 1, 'one lab escapee among the wild partners from round 3 on');
     assert.ok(
-      room.state.wild.every((wild) => wild.gen === round - 1),
-      'wild partners get one generation deeper every round',
+      room.state.wild.every((wild) => wild === escapees[0] || wild.gen === round - 1),
+      'the other wild partners get one generation deeper every round',
     );
     until(room, 'result');
   }

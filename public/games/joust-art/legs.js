@@ -6,6 +6,7 @@ import { bellyPoint, torsoPoint } from './posture.js';
 
 /** @typedef {import('../../shared/joust-types.js').MountBody} MountBody */
 /** @typedef {import('../../shared/joust-types.js').MountPaint} MountPaint */
+/** @typedef {import('../../shared/joust-types.js').MountPlan} MountPlan */
 /** @typedef {import('../../shared/joust-types.js').LegPlan} LegPlan */
 /** @typedef {import('../../shared/joust-types.js').Joint} Joint */
 /** @typedef {import('../../shared/joust-types.js').Layer} Layer */
@@ -337,6 +338,17 @@ function crabLegs(paint, far) {
 }
 
 /**
+ * How far the far legs stand in from the near ones, so both pairs show.
+ * @param {MountPlan} plan
+ */
+export function farLegOffset(plan) {
+  const { is, legs } = plan;
+  if (is.bird) return 3.4 + legs.bottom * 0.5;
+  if (is.column) return legs.top * 0.6;
+  return Math.max(3.6, legs.bottom + 2.2);
+}
+
+/**
  * The legs of one side: the far side goes behind the body, the near side in front of it.
  * @param {MountPaint} paint
  * @param {boolean} far
@@ -350,13 +362,7 @@ export function paintLegs(paint, far) {
   }
   const colour = far ? colours.limbFar : colours.limb;
   const lag = far ? FAR_SIDE_LAG : 0;
-  // the far legs stand a little further in, so both pairs show
-  let offset = 0;
-  if (far) {
-    if (is.bird) offset = 3.4 + legs.bottom * 0.5;
-    else if (is.column) offset = legs.top * 0.6;
-    else offset = Math.max(3.6, legs.bottom + 2.2);
-  }
+  const offset = far ? farLegOffset(paint) : 0;
   /** @type {Foot} */
   const foot = {
     kind: genome.feet,

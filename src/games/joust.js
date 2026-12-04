@@ -1,10 +1,10 @@
 // @ts-check
 // Tiny Joust: tiny knights on mounts that get stranger every round. Round 1 everyone picks a real animal.
 // Before each later round you pick a partner for your mount (another player's mount or a wild animal; the wild
-// ones are plain at first and more cross-bred every round) and ride the child: legs, neck, horns, hop and the
-// rest are inherited, with one surprise per child. The knight and the lance never change. Every pair charges
-// at once in its own lane and the mounts decide who falls off. Five rounds, points for staying on, a champion
-// at the end.
+// ones are plain at first and more cross-bred every round, and from round 3 on one of them is a lab escapee
+// with machine parts) and ride the child: legs, neck, horns, hop and the rest are inherited, with one surprise
+// per child. The knight and the lance never change. Every pair charges at once in its own lane and the mounts
+// decide who falls off. Five rounds, points for staying on, a champion at the end.
 //
 // The whole duel is resolved at the charge (public/shared/joust-model.js) and sent as a closed-form
 // description; phones play it back from the server clock. Nothing is sent per frame. Mounts are public: the
@@ -13,7 +13,7 @@ import { defineGame } from '../engine/index.js';
 import {
   SPECIES_KEYS,
   starter,
-  breed,
+  wildPartners,
   options,
   chosen,
   resolveDuel,
@@ -61,20 +61,6 @@ const CHARGE_BACKSTOP_MS = 30000;
 const SEED_RANGE = 2 ** 30;
 /** From this many points on, a duel counts as won and a banner earns its extra point. */
 const WIN_POINTS = 2;
-
-/**
- * A wild partner for this round. They keep pace with the players: plain animals in round 2, then crosses of
- * crosses, one generation deeper every round.
- * @param {JoustGame} g
- * @param {number} round
- */
-function wildPartner(g, round) {
-  let wild = starter(g.rand.pick(SPECIES_KEYS));
-  for (let crosses = round - 2; crosses > 0; crosses--) {
-    wild = breed(wild, starter(g.rand.pick(SPECIES_KEYS)), g.rand.int(SEED_RANGE));
-  }
-  return wild;
-}
 
 /**
  * Give a player the points of a duel (or of a bye, which earns no banner bonus).
@@ -132,7 +118,7 @@ export default defineGame({
         s.round = d.round;
         s.picks = {};
         s.seed = g.rand.int(SEED_RANGE);
-        s.wild = d.round > 1 ? Array.from({ length: JOUST.wild }, () => wildPartner(g, d.round)) : [];
+        s.wild = wildPartners(g.rand, d.round, JOUST.wild);
         g.roster(() => ({ gain: 0 }));
         const ids = g.players.map((p) => p.id);
         // a bye has nobody to wait for, so its b side counts as locked

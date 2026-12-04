@@ -4,8 +4,19 @@
 // PARTS.coat.
 import { tone } from '../../lib/creature.js';
 import { P } from '../../shared/palette.js';
-import { geom, hashStr, isSlug, GENES, PARTS } from '../../shared/joust-model.js';
+import { geom, hashStr, isSlug, isWheeled, GENES, PARTS } from '../../shared/joust-model.js';
 import { MW, MH, TAU, BONE, BONE_DARK, layer, sheet } from './canvas.js';
+import {
+  hasPogoLegs,
+  paintAntenna,
+  paintArm,
+  paintJet,
+  paintJetFlame,
+  paintLampEye,
+  paintPogoLegs,
+  paintWheels,
+} from './bionic.js';
+import { liveParts } from './parts.js';
 import { POSTURE, HOPPER_HOP, posture } from './posture.js';
 import { planLegs, paintLegs } from './legs.js';
 import { ELEPHANT_TRUNK, planHead, paintFace } from './heads.js';
@@ -13,6 +24,9 @@ import { paintSkin } from './coats.js';
 import { finish } from './finish.js';
 import {
   BAT_WING,
+  FAR_EAR_OFFSET,
+  FAR_HORN_OFFSET,
+  NEAR_HORN_OFFSET,
   paintBatWing,
   paintBeard,
   paintClaw,
@@ -33,6 +47,8 @@ import {
 /** @typedef {import('../../shared/joust-types.js').TextureHost} TextureHost */
 /** @typedef {import('../../shared/joust-types.js').MountBody} MountBody */
 /** @typedef {import('../../shared/joust-types.js').MountPaint} MountPaint */
+/** @typedef {import('../../shared/joust-types.js').MountPlan} MountPlan */
+/** @typedef {import('../../shared/joust-types.js').LiveMount} LiveMount */
 /** @typedef {import('../../shared/joust-types.js').MountColours} MountColours */
 
 /** Frames in a mount's sprite sheet: frame 0 standing, then one run cycle. */
@@ -47,10 +63,10 @@ const LEG_STRIDE = 8;
 const BOB_HEIGHT = 1.1;
 /** How far a hopper sits up, in radians per unit of geom().sit: on two legs, on four, and everything else. */
 const SIT_TILT = { hopperOnTwo: 0.25, hopperOnFour: 0.22, walker: 0.13 };
-/** The far ear and horn stand this far from the near ones (ears forward, horns back). */
-const FAR_EAR_OFFSET = 1.8;
-const FAR_HORN_OFFSET = -1.6;
-const NEAR_HORN_OFFSET = 0.8;
+/** A pixel of a finished frame is part of the animal when its alpha is above this (of 255). */
+const SOLID_ALPHA = 128;
+/** The live mounts made so far are remembered by key, up to this many. */
+const MAX_LIVE_MOUNTS = 64;
 
 /**
  * How far one run cycle carries a mount, in track units.
@@ -59,13 +75,13 @@ const NEAR_HORN_OFFSET = 0.8;
 export const stride = (genome) => (isSlug(genome) ? SLUG_STRIDE : SHORT_STRIDE + genome.legs * LEG_STRIDE);
 
 /**
- * How much the saddle bobs with the mount in a frame, in art pixels (up is positive). Slugs glide and hoppers
- * get their bounce from the stage.
+ * How much the saddle bobs with the mount in a frame, in art pixels (up is positive). Slugs glide, wheels roll
+ * and hoppers get their bounce from the stage.
  * @param {Genome} genome
  * @param {number} frame
  */
 export const mountBob = (genome, frame) =>
-  frame === 0 || isSlug(genome) || genome.hop > HOPPER_HOP
+  frame === 0 || isSlug(genome) || isWheeled(genome) || genome.hop > HOPPER_HOP
     ? 0
     : Math.abs(Math.sin(((frame - 1) / RUN_FRAMES) * 2 * Math.PI)) * BOB_HEIGHT;
 
@@ -78,7 +94,7 @@ const VISIBLE_KEYS = /** @type {(keyof Genome)[]} */ ([...GENES, ...Object.keys(
  */
 export const mountKey = (genome) => {
   const looks = VISIBLE_KEYS.map((key) => genome[key]);
-  return 'jm7_' + hashStr(looks.join('|')).toString(36);
+  return 'jm8_' + hashStr(looks.join('|')).toString(36);
 };
 
 /**
@@ -104,13 +120,13 @@ function mountColours(genome) {
 }
 
 /**
- * Everything the paint steps need to know about one frame of one mount, worked out once.
- * @param {Layer} g  the frame to paint on
+ * One frame of one mount, planned: everything the paint steps and the live parts need to know, worked out
+ * once.
  * @param {Genome} genome
  * @param {number} frame  0 standing, 1..4 the run cycle
- * @returns {MountPaint}
+ * @returns {MountPlan}
  */
-function mountPaint(g, genome, frame) {
+function mountPlan(genome, frame) {
   const geo = geom(genome);
   const running = frame > 0;
   const phase = running ? (frame - 1) / RUN_FRAMES : 0;
@@ -148,7 +164,18 @@ function mountPaint(g, genome, frame) {
     tilt: { angle, cos: Math.cos(angle), sin: Math.sin(angle) },
     colours: mountColours(genome),
   };
-  return { ...body, g, thin: layer(MW, MH), head: planHead(body), legs: planLegs(body) };
+  return { ...body, head: planHead(body), legs: planLegs(body) };
+}
+
+/**
+ * The legs of one side, or what the workshop fitted in their place: wheels, or pogo springs.
+ * @param {MountPaint} paint
+ * @param {boolean} far
+ */
+function paintLimbs(paint, far) {
+  if (isWheeled(paint.genome)) paintWheels(paint, far);
+  else if (hasPogoLegs(paint)) paintPogoLegs(paint, far);
+  else paintLegs(paint, far);
 }
 
 /**
@@ -159,9 +186,10 @@ export function paintMount(paint) {
   const { genome, is, colours } = paint;
 
   // behind the body: far legs, far wing, tail, far ear and horn
-  paintLegs(paint, true);
+  paintLimbs(paint, true);
   paintBatWing(paint, 4, 1, tone(colours.coat, -0.6));
   paintTail(paint);
+  paintJetFlame(paint);
   paintEar(paint, FAR_EAR_OFFSET, colours.dark);
   paintHorns(paint, FAR_HORN_OFFSET, BONE_DARK);
 
@@ -173,6 +201,7 @@ export function paintMount(paint) {
   paintFoldedWing(paint);
   paintBatWing(paint, 0, 0, colours.dark, tone(colours.coat, -0.62));
   paintShell(paint);
+  paintJet(paint);
   paintEar(paint, 0, is.elephant ? colours.shade : colours.head, genome.c2);
   paintHorns(paint, NEAR_HORN_OFFSET, BONE);
   paintElephantEar(paint);
@@ -181,21 +210,70 @@ export function paintMount(paint) {
   paintTusk(paint);
   paintNoseHorn(paint);
   paintFace(paint);
+  paintLampEye(paint);
+  paintAntenna(paint);
 
-  // in front: near legs and the pincer
-  paintLegs(paint, false);
+  // in front: near legs, the pincer and the claw arm
+  paintLimbs(paint, false);
   paintClaw(paint);
+  paintArm(paint);
 }
 
 /**
- * The sprite sheet for one genome (made once, then reused by key). Returns the texture key.
+ * Paint one finished frame of a mount on a fresh layer and return its canvas.
+ * @param {Genome} genome
+ * @param {number} frame
+ * @param {boolean} live  leave out the parts that the live layer draws
+ */
+function paintFrame(genome, frame, live) {
+  const g = layer(MW, MH);
+  const thin = layer(MW, MH);
+  paintMount({ ...mountPlan(genome, frame), g, thin, live });
+  return finish(g, thin);
+}
+
+/**
+ * The sprite sheet for one genome, the whole animal with every part painted at rest (made once, then reused by
+ * key). This is the picture for icons and the contact sheet. Returns the texture key.
  * @param {TextureHost} scene
  * @param {Genome} genome
  */
 export function mountTexture(scene, genome) {
-  return sheet(scene, mountKey(genome), MW, MH, MOUNT_FRAMES, (g, frame) => {
-    const paint = mountPaint(g, genome, frame);
-    paintMount(paint);
-    return finish(g, paint.thin);
-  });
+  return sheet(scene, mountKey(genome), MW, MH, MOUNT_FRAMES, (_, frame) => paintFrame(genome, frame, false));
+}
+
+/**
+ * Which pixels of a finished frame are part of the animal: 1 for solid, 0 for empty.
+ * @param {HTMLCanvasElement} canvas
+ */
+function solidPixels(canvas) {
+  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  const data = context.getImageData(0, 0, MW, MH).data;
+  const mask = new Uint8Array(MW * MH);
+  for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3] > SOLID_ALPHA ? 1 : 0;
+  return mask;
+}
+
+/** @type {Map<string, LiveMount>} */
+const liveMounts = new Map();
+
+/**
+ * A mount for the track: a sprite sheet without the parts that are alive (trunk, tail, long ears, horns,
+ * antlers, wings, claw arm, antenna, flame), those parts as specs for the live layer (joust.live.js), and
+ * where the body is in each frame. Made once per genome, then reused by key.
+ * @param {TextureHost} scene
+ * @param {Genome} genome
+ * @returns {LiveMount}
+ */
+export function liveMount(scene, genome) {
+  const key = mountKey(genome) + '_live';
+  const known = liveMounts.get(key);
+  if (known) return known;
+  const frames = Array.from({ length: MOUNT_FRAMES }, (_, frame) => paintFrame(genome, frame, true));
+  sheet(scene, key, MW, MH, MOUNT_FRAMES, (_, frame) => frames[frame]);
+  const plans = frames.map((_, frame) => mountPlan(genome, frame));
+  const mount = { key, parts: liveParts(plans), masks: frames.map(solidPixels) };
+  if (liveMounts.size >= MAX_LIVE_MOUNTS) liveMounts.clear();
+  liveMounts.set(key, mount);
+  return mount;
 }

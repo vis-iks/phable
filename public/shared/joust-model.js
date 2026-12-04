@@ -132,10 +132,10 @@ export function parseLook(str) {
 
 // ------------------------------------------------------------------ the mount: genes and species
 /**
- * Numeric genes, all 0..1.
+ * The genes of flesh and bone, all 0..1.
  * @type {GeneKey[]}
  */
-export const GENES = [
+export const BODY_GENES = [
   'legs',
   'neck',
   'bulk',
@@ -152,6 +152,17 @@ export const GENES = [
   'spike',
   'claw',
 ];
+/**
+ * The genes of the workshop, all 0..1: a booster on the rump, wheels for legs, pogo legs and a claw arm. No
+ * starting animal has any; they come into the game with the lab escapees (see LAB).
+ * @type {GeneKey[]}
+ */
+export const BIONIC_GENES = ['jet', 'wheel', 'spring', 'arm'];
+/**
+ * Every numeric gene.
+ * @type {GeneKey[]}
+ */
+export const GENES = [...BODY_GENES, ...BIONIC_GENES];
 /**
  * Either/or genes and their values.
  * @type {{ [K in PartKey]: Parts[K][] }}
@@ -536,11 +547,48 @@ export const SPECIES_KEYS = Object.keys(SPECIES);
 export const START_CHOICES = 6;
 
 /**
- * A starting mount of a species (a goose for an unknown key).
+ * The lab escapees: animals somebody has been tinkering with. Nobody starts on one. From round LAB_ROUND on,
+ * one of the wild partners is a lab escapee, and that is how machine parts get into the bloodlines.
+ * @type {Record<string, Species>}
+ */
+export const LAB = {
+  rgoat: sp({
+    ...SPECIES.goat,
+    name: 'Rollgoat',
+    horns: 0.6,
+    wheel: 1,
+  }),
+  jetpig: sp({
+    ...SPECIES.pig,
+    name: 'Jetpig',
+    jet: 1,
+  }),
+  pogobun: sp({
+    ...SPECIES.rabbit,
+    name: 'Pogobun',
+    legs: 0.5,
+    spring: 1,
+  }),
+  armtort: sp({
+    ...SPECIES.tort,
+    name: 'Clawtoise',
+    arm: 1,
+  }),
+};
+/** The names of the lab escapees. */
+export const LAB_KEYS = Object.keys(LAB);
+/** The first round in which a lab escapee is among the wild partners. */
+export const LAB_ROUND = 3;
+
+/**
+ * A first-generation mount of a species or a lab escapee (a goose for an unknown key).
  * @param {string} key
  * @returns {Genome}
  */
-export const starter = (key) => ({ ...SPECIES[Object.hasOwn(SPECIES, key) ? key : 'goose'], gen: 1 });
+export function starter(key) {
+  if (Object.hasOwn(LAB, key)) return { ...LAB[key], gen: 1 };
+  return { ...SPECIES[Object.hasOwn(SPECIES, key) ? key : 'goose'], gen: 1 };
+}
 
 /** With less leg than this a mount is a slug: it glides on its belly. */
 const SLUG_LEGS = 0.06;
@@ -549,6 +597,20 @@ const SLUG_LEGS = 0.06;
  * @param {Pick<Genome, 'legs'>} genome
  */
 export const isSlug = (genome) => genome.legs < SLUG_LEGS;
+
+/** With more wheel than this a mount rolls: wheels take the place of its legs. */
+const WHEELED = 0.35;
+/**
+ * Whether a mount rolls on wheels.
+ * @param {Pick<Genome, 'wheel'>} genome
+ */
+export const isWheeled = (genome) => genome.wheel > WHEELED;
+
+/**
+ * How much of a machine a mount is, 0..1: all its bionic genes together.
+ * @param {Genome} genome
+ */
+export const bionic = (genome) => Math.min(1, genome.jet + genome.wheel + genome.spring + genome.arm);
 
 /** @param {number} v @param {number} [lo] @param {number} [hi] */
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -608,7 +670,10 @@ function joinNames(first, second) {
  */
 export function blendName(a, b) {
   /** @param {string} name */
-  const taken = (name) => name === a || name === b || Object.values(SPECIES).some((s) => s.name === name);
+  const taken = (name) =>
+    name === a ||
+    name === b ||
+    [...Object.values(SPECIES), ...Object.values(LAB)].some((s) => s.name === name);
   const name = joinNames(a, b);
   if (!taken(name)) return name;
   const reversed = joinNames(b, a);
@@ -626,9 +691,49 @@ const JUMP_UP_CHANCE = 0.7;
 const COAT_SHARE = [0.25, 0.75];
 
 /**
+ * One gene of a child: somewhere between the parents, plus a little drift, plus `jump`.
+ * @param {ReturnType<typeof rng>} R
+ * @param {number} fromA
+ * @param {number} fromB
+ * @param {(R: ReturnType<typeof rng>) => number} [jump]  given for the gene that jumps
+ */
+function inherit(R, fromA, fromB, jump) {
+  const share = R.range(INHERIT_SHARE[0], INHERIT_SHARE[1]);
+  const value = fromA * share + fromB * (1 - share) + R.range(-DRIFT, DRIFT);
+  return r2(clamp(jump ? value + jump(R) : value));
+}
+
+/** The jump of a body gene: mostly up, sometimes down. @param {ReturnType<typeof rng>} R */
+const bodyJump = (R) => (R.chance(JUMP_UP_CHANCE) ? R.range(JUMP[0], JUMP[1]) : -R.range(JUMP[0], JUMP[1]));
+/** The jump of a bionic gene: machine parts catch on, so always up. @param {ReturnType<typeof rng>} R */
+const bionicJump = (R) => R.range(JUMP[0], JUMP[1]);
+
+/**
+ * The bionic genes of a child. They are inherited like any other gene, but only where a parent has the part:
+ * drift and jumps never put a machine on an animal whose parents have none. Of the parts the parents do have,
+ * one jumps up. Old genomes without these genes count as having none.
+ * @param {ReturnType<typeof rng>} R
+ * @param {Genome} a
+ * @param {Genome} b
+ * @returns {Record<string, number>}
+ */
+function inheritBionics(R, a, b) {
+  const carried = BIONIC_GENES.filter((key) => a[key] > 0 || b[key] > 0);
+  const jumping = carried.length ? R.pick(carried) : null;
+  /** @type {Record<string, number>} */
+  const genes = {};
+  for (const key of BIONIC_GENES) {
+    const jump = key === jumping ? bionicJump : undefined;
+    genes[key] = carried.includes(key) ? inherit(R, a[key] || 0, b[key] || 0, jump) : 0;
+  }
+  return genes;
+}
+
+/**
  * The child of two mounts. Every number lands somewhere between the parents and drifts a little; one gene per
  * child jumps (that is where horns on a goose come from). Either/or parts come from one parent or the other.
- * Same parents and seed, same child.
+ * Bionic genes come last and only from a bionic parent, so two animals of flesh and bone have the child they
+ * always had. Same parents and seed, same child.
  * @param {Genome} a
  * @param {Genome} b
  * @param {number} [seed]
@@ -638,17 +743,13 @@ export function breed(a, b, seed = 1) {
   const R = rng(seed);
   /** @type {Record<string, string | number>} */
   const child = { name: blendName(a.name, b.name), gen: Math.max(a.gen || 1, b.gen || 1) + 1 };
-  const jumping = R.pick(GENES);
-  for (const key of GENES) {
-    const share = R.range(INHERIT_SHARE[0], INHERIT_SHARE[1]);
-    let value = a[key] * share + b[key] * (1 - share) + R.range(-DRIFT, DRIFT);
-    if (key === jumping)
-      value += R.chance(JUMP_UP_CHANCE) ? R.range(JUMP[0], JUMP[1]) : -R.range(JUMP[0], JUMP[1]);
-    child[key] = r2(clamp(value));
-  }
+  const jumping = R.pick(BODY_GENES);
+  for (const key of BODY_GENES)
+    child[key] = inherit(R, a[key], b[key], key === jumping ? bodyJump : undefined);
   for (const key of PART_KEYS) child[key] = R.chance(0.5) ? a[key] : b[key];
   child.c1 = hexMix(a.c1, b.c1, R.range(COAT_SHARE[0], COAT_SHARE[1]));
   child.c2 = R.chance(0.5) ? a.c2 : b.c2;
+  Object.assign(child, inheritBionics(R, a, b));
   return /** @type {Genome} */ (child);
 }
 
@@ -722,10 +823,24 @@ const MAX_GUARD = 0.5;
 const MAX_GORE = 1.3;
 const MAX_TRIP = 1.2;
 const MAX_ARMOUR = 0.8;
+/** How high a full hop gene lifts the saddle, track units, and the highest any mount hops. */
+const HOP_HEIGHT = 3;
+const MAX_HOP = 5;
+
+/**
+ * What the machine parts do on the track (tuned with tools/joust-sim.mjs).
+ * A jet is top speed and a harder start, and a seat that is hard to keep. Wheels are fast, never hop, and slip
+ * when the rider is hit. Pogo legs add a high hop. A claw arm goes for the legs like a pincer, and weighs.
+ */
+const JET = { speed: 8, start: 0.5, wobble: 0.12 };
+const WHEEL = { speed: 7, slip: 0.1 };
+const SPRING = { hop: 2.4, wobble: 0.05 };
+const ARM = { trip: 0.6, drag: 3, mass: 0.25 };
 
 /**
  * What a genome does on the track. h saddle height, vmax and acc speed, mass, stab how well a rider stays on,
  * hop bounce, guard how much of a lance the neck takes, gore horn strength, trip claws and spikes, armour shell.
+ * The machine parts only add to and take from these, so a mount without any has the stats it always had.
  * @param {Genome} g
  * @returns {Stats}
  */
@@ -733,6 +848,7 @@ export function stats(g) {
   const shape = geom(g);
   const h = shape.seatY / PX;
   const weapons = g.horns + g.nose + g.tusk + g.antler + g.claw;
+  const wheeled = isWheeled(g);
   // legs, wings and hop make it fast; everything it has to carry makes it slow
   const vmax = clamp(
     22 +
@@ -744,11 +860,15 @@ export function stats(g) {
       g.neck * 3 -
       weapons * 4 -
       g.spike * 1.5 -
-      g.trunk,
+      g.trunk +
+      g.jet * JET.speed +
+      (wheeled ? g.wheel * WHEEL.speed : 0) -
+      g.arm * ARM.drag,
     MIN_SPEED,
     MAX_SPEED,
   );
-  const mass = 0.8 + g.bulk * 1.5 + g.shell * 1.1 + g.len * 0.4 + weapons * 0.25 + g.trunk * 0.2;
+  const mass =
+    0.8 + g.bulk * 1.5 + g.shell * 1.1 + g.len * 0.4 + weapons * 0.25 + g.trunk * 0.2 + g.arm * ARM.mass;
   // a heavy, long, low mount is a steady seat; so are wings and a thick tail for balance
   const stab =
     0.85 +
@@ -758,26 +878,30 @@ export function stats(g) {
     g.hop * 0.05 +
     g.wing * 0.22 +
     (g.tail === 'thick' ? 0.08 : 0) +
-    Math.max(0, 1 - h / 7) * 0.5;
+    Math.max(0, 1 - h / 7) * 0.5 -
+    g.jet * JET.wobble -
+    (wheeled ? g.wheel * WHEEL.slip : 0) -
+    g.spring * SPRING.wobble;
   return {
     h: r2(h),
     head: r2(shape.hy / PX),
     vmax: r2(vmax),
-    acc: r2(vmax * 1.4),
+    acc: r2(vmax * (1.4 + g.jet * JET.start)),
     mass: r2(mass),
     stab: r2(stab),
-    hop: r2(g.hop * 3),
+    hop: r2(wheeled ? 0 : Math.min(MAX_HOP, g.hop * HOP_HEIGHT + g.spring * SPRING.hop)),
     // a long neck, antlers and a trunk get in a lance's way; horns of every kind gore; claws and spikes go for
     // the legs; shell and spikes are armour against horns
     guard: r2(Math.min(MAX_GUARD, g.neck * 0.25 + g.antler * 0.12 + g.trunk * 0.1)),
     gore: r2(Math.min(MAX_GORE, g.horns + g.nose * 0.75 + g.tusk * 0.5 + g.antler * 0.5)),
-    trip: r2(Math.min(MAX_TRIP, g.claw + g.spike * 0.8)),
+    trip: r2(Math.min(MAX_TRIP, g.claw + g.spike * 0.8 + g.arm * ARM.trip)),
     armour: r2(Math.min(MAX_ARMOUR, g.shell * 0.6 + g.spike * 0.25)),
   };
 }
 
 /**
- * Six bars for the fitting room, each [label, 0..1].
+ * Six bars for the fitting room, each [label, 0..1]. Machine parts show in the bars they change: a jet and
+ * wheels in SPEED (and as less GRIP), pogo legs in HOP (wheels have none), a claw arm in WEAPONS.
  * @param {Genome} g
  * @returns {[string, number][]}
  */
@@ -790,7 +914,7 @@ export function bars(g) {
     ['WEIGHT', (s.mass - 0.8) / 3.2],
     ['GRIP', (s.stab - 0.55) / 0.95],
     ['WEAPONS', Math.max(s.gore / MAX_GORE, s.trip / MAX_TRIP)],
-    ['HOP', g.hop],
+    ['HOP', isWheeled(g) ? 0 : g.hop + (g.spring * SPRING.hop) / HOP_HEIGHT],
   ];
   return raw.map(([label, value]) => [label, clamp(value)]);
 }
@@ -1076,11 +1200,49 @@ export function pairings(ids, round) {
 // The same code runs on the phone for the preview and on the server for real.
 /** The most options a player is ever offered (the grid on the phone is three by three). */
 const MAX_OPTIONS = 9;
+/** The upper end of the seeds for the crosses among the wild partners. */
+const WILD_SEED_RANGE = 2 ** 30;
+
+/**
+ * A wild animal crossed with `crosses` others.
+ * @param {ReturnType<typeof rng>} R
+ * @param {number} crosses
+ */
+function wildCross(R, crosses) {
+  let wild = starter(R.pick(SPECIES_KEYS));
+  for (let i = 0; i < crosses; i++) wild = breed(wild, starter(R.pick(SPECIES_KEYS)), R.int(WILD_SEED_RANGE));
+  return wild;
+}
+
+/**
+ * The wild partners on offer in a round. They keep pace with the players: plain animals in round 2, then
+ * crosses of crosses, one generation deeper every round. From round LAB_ROUND on, the last of them is a lab
+ * escapee instead.
+ * @param {ReturnType<typeof rng>} R  the game's random numbers
+ * @param {number} round
+ * @param {number} count
+ * @returns {Genome[]}
+ */
+export function wildPartners(R, round, count) {
+  if (round <= 1) return [];
+  const wild = Array.from({ length: count }, () => wildCross(R, round - 2));
+  if (round >= LAB_ROUND && count > 0) wild[count - 1] = starter(R.pick(LAB_KEYS));
+  return wild;
+}
+
+/**
+ * What a wild partner is called in the grid.
+ * @param {Genome} g
+ */
+function wildLabel(g) {
+  if ((g.gen || 1) > 1) return g.name;
+  return (bionic(g) > 0 ? 'Lab ' : 'Wild ') + g.name;
+}
 
 /**
  * What player `me` can pick this round, from the public state s = { round, seed, players, mounts, wild }.
- * Round 1: the starting animals. Later: keep your mount, or breed it with another player's mount or a wild
- * animal. key is what goes over the wire.
+ * Round 1: the starting animals (never a lab escapee). Later: keep your mount, or breed it with another
+ * player's mount or a wild animal. key is what goes over the wire.
  * @param {ChoiceState} s
  * @param {string} me
  * @returns {Option[]}
@@ -1104,7 +1266,7 @@ export function options(s, me) {
   s.players.forEach((p, i) => {
     if (p.id !== me && s.mounts[p.id]) offer('p' + i, p.name, s.mounts[p.id], p.color);
   });
-  (s.wild || []).forEach((g, i) => offer('w' + i, (g.gen || 1) > 1 ? g.name : 'Wild ' + g.name, g));
+  (s.wild || []).forEach((g, i) => offer('w' + i, wildLabel(g), g));
   return out.slice(0, MAX_OPTIONS);
 }
 
