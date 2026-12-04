@@ -1,7 +1,7 @@
 // @ts-check
 // Legs: the jointed walking leg, the folded jumping leg of a hopper with its small arms, and a crab's eight.
 import { tone } from '../../lib/creature.js';
-import { TAU, chain, line, px } from './canvas.js';
+import { TAU, chain, disc, px } from './canvas.js';
 import { bellyPoint, torsoPoint } from './posture.js';
 
 /** @typedef {import('../../shared/joust-types.js').MountBody} MountBody */
@@ -94,8 +94,13 @@ const HOPPER_FORE_JOINTS = /** @type {Joint[]} */ ([
   [0.5, 0.04, 1.9],
 ]);
 const HOPPER_FORE_FOOT_WIDTH = 1.7;
-/** A hopper's forelegs stand this far forward of the shoulder. */
+/** A hopper's forelegs leave the body this far forward of the shoulder, and are planted this far ahead of that. */
 const HOPPER_FORE_SHIFT = 2;
+const HOPPER_FORE_REACH = 2.5;
+/** The far legs of a hopper stand this far in from the near ones: close, so there is daylight under the belly. */
+const HOPPER_FAR_OFFSET = 1.6;
+/** The far legs of a sprawling animal stand this far in from the near ones: in pairs, clear of each other. */
+const LOW_FAR_OFFSET = 2;
 
 /**
  * Which kind of leg this animal walks on.
@@ -184,36 +189,37 @@ export function planLegs(body) {
  * @param {string} colour
  * @param {Joint[]} joints
  * @param {Foot} foot
+ * @param {number} [reach]  how far ahead of the hip the foot is planted
  */
-function leg(g, hipX, hipY, running, cycle, stride, colour, joints, foot) {
+function leg(g, hipX, hipY, running, cycle, stride, colour, joints, foot, reach = 0) {
   const length = Math.max(1, hipY);
-  let footX = hipX;
+  let footX = hipX + reach;
   let footY = 0;
   if (running) {
     if (cycle < STANCE) {
-      footX = hipX + stride * (0.5 - cycle / STANCE);
+      footX += stride * (0.5 - cycle / STANCE);
     } else {
       const swing = (cycle - STANCE) / SWING;
-      footX = hipX + stride * (-0.5 + swing);
+      footX += stride * (-0.5 + swing);
       footY = Math.sin(Math.PI * swing) * length * FOOT_LIFT;
     }
   }
   let dx = footX - hipX;
   let dy = footY - hipY;
-  let reach = Math.hypot(dx, dy) || 0.01;
-  const longest = length + OVERREACH;
-  if (reach > longest) {
-    footX = hipX + (dx / reach) * longest;
-    footY = hipY + (dy / reach) * longest;
+  let span = Math.hypot(dx, dy) || 0.01;
+  const longest = Math.hypot(length, reach) + OVERREACH;
+  if (span > longest) {
+    footX = hipX + (dx / span) * longest;
+    footY = hipY + (dy / span) * longest;
     dx = footX - hipX;
     dy = footY - hipY;
-    reach = longest;
+    span = longest;
   }
   // the joints sit along the line from hip to foot, pushed out sideways: a hock goes back, a knee forward, and
   // both fold further when the leg is drawn up
-  const fold = (1 + Math.max(0, 1 - reach / length) * 3) * Math.min(1, length / 8) * length;
-  const sideX = -dy / reach;
-  const sideY = dx / reach;
+  const fold = (1 + Math.max(0, 1 - span / length) * 3) * Math.min(1, length / 8) * length;
+  const sideX = -dy / span;
+  const sideY = dx / span;
   const points = [
     [hipX, hipY, joints[0][2]],
     ...joints
@@ -253,6 +259,9 @@ function paintFoot(g, footX, footY, colour, foot) {
   }
 }
 
+/** The round haunch on a hopper's jumping leg: its radius, and how much a full hop gene adds. */
+const HAUNCH = { radius: 2.4, perHop: 1.8 };
+
 /**
  * The folded jumping leg of a hopper: a big haunch, the shank back down to the heel, a long foot flat on the
  * ground. It stretches with paint.kick.
@@ -271,6 +280,8 @@ function jumpingLeg(paint, g, colour, offset) {
   const kneeY = hipY * ((genome.quad ? 1.2 : 0.95) - 0.4 * kick) + (1 - kick);
   const heelX = hipX - 0.5 - kick * 5.5 * size;
   const heelY = 1.6 + kick * 2.2;
+  // the haunch: a round thigh that rounds off the rump (on the frame only, so it keeps its rim)
+  if (g === paint.g) disc(g, colour, hipX + 0.5, hipY - 0.5, HAUNCH.radius + genome.hop * HAUNCH.perHop);
   chain(
     g,
     [
@@ -310,30 +321,52 @@ function hopperArms(paint, far, colour, offset) {
 }
 
 const CRAB_LEGS_PER_SIDE = 4;
-const CRAB_LEG_WIDTH = 1.7;
+/**
+ * A crab's leg: how wide it is at the body and at the foot; how far its knee stands out from where it leaves
+ * the body and how far above it, each plus a share of the leg's height; how far the foot stands out from the
+ * knee; and how far the legs stand apart along the body, in half body lengths.
+ */
+const CRAB_LEG = {
+  thigh: 2.2,
+  shin: 1.4,
+  kneeOut: 2.2,
+  kneeOutPerHeight: 0.22,
+  kneeUp: 1.2,
+  kneeUpPerHeight: 0.18,
+  footOut: 1.6,
+  spacing: 0.4,
+  farShift: 1.2,
+};
 
 /**
- * A crab's legs on one side: four, jointed, fanned out, knees up, scuttling.
+ * A crab's legs on one side: four, bent outward, two toward the back and two toward the front, each with its
+ * knee held up beside the shell and a pointed foot. They scuttle.
  * @param {MountPaint} paint
  * @param {boolean} far
  */
 function crabLegs(paint, far) {
-  const { halfLength, colours, running, phase } = paint;
+  const { colours, running, phase } = paint;
   const colour = far ? colours.dark : colours.shade;
+  const shift = far ? CRAB_LEG.farShift : 0;
   for (let i = 0; i < CRAB_LEGS_PER_SIDE; i++) {
-    const spread = i - 1.5;
-    const baseX = spread * halfLength * 0.36 + (far ? 1.5 : 0);
-    const baseY = bellyPoint(paint, spread * 0.36)[1] + 1;
-    const step = running ? Math.sin((phase + i / CRAB_LEGS_PER_SIDE + (far ? 0.5 : 0)) * TAU) * 1.5 : 0;
-    const kneeX = baseX + spread * 3 + (far ? 1.5 : 0);
-    const footX = kneeX + spread * 1.4 + step;
+    // -1.5, -0.5, 0.5, 1.5: which way and how far out this leg points
+    const spread = i - (CRAB_LEGS_PER_SIDE - 1) / 2;
+    const side = Math.sign(spread);
+    const out = Math.abs(spread);
+    const [bellyX, bellyY] = bellyPoint(paint, spread * CRAB_LEG.spacing);
+    const baseX = bellyX + shift;
+    const baseY = bellyY + 1;
+    const step = running ? Math.sin((phase + i / CRAB_LEGS_PER_SIDE + (far ? 0.5 : 0)) * TAU) : 0;
+    const kneeX = baseX + side * (CRAB_LEG.kneeOut + out * 1.6 + baseY * CRAB_LEG.kneeOutPerHeight);
+    const kneeY = baseY + CRAB_LEG.kneeUp + baseY * CRAB_LEG.kneeUpPerHeight;
+    const footX = kneeX + side * (CRAB_LEG.footOut + out) + step * 1.5;
     const points = [
-      [baseX, baseY],
-      [kneeX, baseY + 0.8 + Math.abs(spread) * 0.7],
-      [footX, Math.max(0.6, Math.abs(step) * 0.4)],
+      [baseX, baseY, CRAB_LEG.thigh],
+      [kneeX, kneeY, CRAB_LEG.thigh],
+      [footX, 0.6 + Math.max(0, step) * 1.2, CRAB_LEG.shin],
     ];
-    line(paint.g, colour, CRAB_LEG_WIDTH, points);
-    line(paint.thin, colour, CRAB_LEG_WIDTH, points);
+    chain(paint.g, points, colour);
+    chain(paint.thin, points, colour);
   }
 }
 
@@ -343,8 +376,10 @@ function crabLegs(paint, far) {
  */
 export function farLegOffset(plan) {
   const { is, legs } = plan;
+  if (is.hopper) return HOPPER_FAR_OFFSET;
   if (is.bird) return 3.4 + legs.bottom * 0.5;
   if (is.column) return legs.top * 0.6;
+  if (is.low) return LOW_FAR_OFFSET;
   return Math.max(3.6, legs.bottom + 2.2);
 }
 
@@ -375,7 +410,7 @@ export function paintLegs(paint, far) {
   const layers = [paint.g, paint.thin];
 
   if (is.hopper) {
-    for (const g of layers) jumpingLeg(paint, g, colour, offset * 0.8);
+    for (const g of layers) jumpingLeg(paint, g, colour, offset);
   } else {
     const cycle = fraction(phase + lag);
     for (const g of layers) {
@@ -388,8 +423,9 @@ export function paintLegs(paint, far) {
     const cycle = fraction(phase + lag + FORELEG_LAG);
     const joints = is.hopper ? HOPPER_FORE_JOINTS : legs.fore;
     const foreFoot = is.hopper ? { ...foot, width: HOPPER_FORE_FOOT_WIDTH } : foot;
+    const reach = is.hopper ? HOPPER_FORE_REACH : 0;
     for (const g of layers) {
-      leg(g, shoulderX, legs.shoulderY, running, cycle, legs.stride, colour, joints, foreFoot);
+      leg(g, shoulderX, legs.shoulderY, running, cycle, legs.stride, colour, joints, foreFoot, reach);
     }
   } else if (is.hopper) {
     hopperArms(paint, far, colour, offset);

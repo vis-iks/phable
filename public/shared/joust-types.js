@@ -272,7 +272,8 @@
  * @property {number} dip  the hollow of the loin
  * @property {number} chest  how far the underside hangs below the midline at the front, in body radii
  * @property {number} waist  the same at the back
- * @property {number} fall  how round the two ends are
+ * @property {number} fall  how round the front end is
+ * @property {number} rump  how round the back end is
  * @property {number} hip  where the near hind leg stands along the body
  * @property {number} sho  where the near foreleg stands
  * @property {number} out  how far the head pokes out in front of the chest, in head sizes
@@ -281,6 +282,7 @@
  * What kind of animal is being painted, worked out once from the genome.
  * @typedef {Object} MountKind
  * @property {boolean} hopper  sits up and jumps (frog, kangaroo, rabbit)
+ * @property {boolean} slug  no legs: it glides on its belly, whatever else its genes say
  * @property {boolean} bird  walks on two legs
  * @property {boolean} column  the box build: legs like pillars (pig, rhino, elephant)
  * @property {boolean} deer
@@ -393,10 +395,12 @@
  *   tuftSize?: number,
  *   stub?: Pixel,
  *   claw?: number,
+ *   edge?: boolean,
  * }} ChainSpec
  * w0 and w1 are the widths at the root and at the tip; tuft is the colour of a tuft of tuftSize on the tip;
  * stub is where a stiff first piece starts, as an offset from the anchor (a tail leaves the rump before it
- * hangs); claw is the length of the claw on the end of an arm.
+ * hangs); claw is the length of the claw on the end of an arm; with edge the rim is also drawn where the
+ * part lies over the body, so a trunk stands out against the leg behind it.
  */
 /**
  * One shape of a springy part: a filled polygon, or with `width` a line (one point: a dot).

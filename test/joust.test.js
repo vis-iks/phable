@@ -108,7 +108,8 @@ test('joust model: a child is deterministic, stays in range, sits between its pa
 
   // thirty generations stay sane
   let descendant = goose;
-  for (let i = 0; i < 30; i++) descendant = breed(descendant, starter(SPECIES_KEYS[i % 20]), i);
+  for (let i = 0; i < 30; i++)
+    descendant = breed(descendant, starter(SPECIES_KEYS[i % SPECIES_KEYS.length]), i);
   assert.deepEqual(cleanGenome(descendant), descendant);
   assert.ok(descendant.name.length <= 9);
   assert.ok(geom(descendant).top < 67, 'fits the sprite');

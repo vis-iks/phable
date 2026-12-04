@@ -80,10 +80,10 @@ export function finish(g, thin) {
     }
   }
   for (const i of notches) {
-    // take the colour of a solid neighbour: left, else right, else above
-    let from = i - width;
-    if (solid[i - 1]) from = i - 1;
-    else if (solid[i + 1]) from = i + 1;
+    // take the colour of the solid neighbour in the same row: three of the four neighbours are solid, so the
+    // left or the right one is. At the edge of the canvas there is no neighbour on that side.
+    const x = i % width;
+    const from = x > 0 && solid[i - 1] ? i - 1 : i + 1;
     for (let c = 0; c < 4; c++) data[i * 4 + c] = data[from * 4 + c];
     solid[i] = 1;
   }

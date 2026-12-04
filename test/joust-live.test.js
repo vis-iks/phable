@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Spring } from '../public/lib/spring.js';
-import { Bitmap, pack, SOLID, RIMMED, BEHIND } from '../public/games/joust-live/raster.js';
+import { Bitmap, pack, SOLID, RIMMED, BEHIND, EDGED } from '../public/games/joust-live/raster.js';
 import { chainWish, clawOpen, driveOf, flexAim, MOODS, SHOCK_MS } from '../public/games/joust-live/moods.js';
 import { makeLive, setParts, stepLive, drawLive, turned } from '../public/games/joust.live.js';
 
@@ -129,6 +129,10 @@ test('live raster: the finish gives rimmed parts a rim, thin parts none, shades 
   const front = block(SOLID | RIMMED, body);
   assert.equal(front.pixels[at(4, 4)], blue, 'in front of the body: all there');
   assert.equal(front.pixels[at(3, 4)], 0, 'but no rim on the body');
+  const edged = block(SOLID | RIMMED | EDGED, body);
+  assert.notEqual(edged.pixels[at(3, 4)], 0, 'an edged part (a trunk) has its rim on the body too');
+  assert.notEqual(edged.pixels[at(6, 4)], 0, 'and on the free side');
+  assert.equal(edged.tags[at(3, 4)], 0);
 });
 
 test('live moods: the hit comes first, then how the duel ended, then the charge', () => {
@@ -313,6 +317,14 @@ test('live layer: a trunk hangs, points ahead in the charge and shoots up on the
   pass(1 / STEPS_PER_SECOND, { lift: 0 });
   pass(1 / STEPS_PER_SECOND, { lift: 6 });
   assert.ok(Math.abs(antler.spring.value) > 0.02, 'a landing shows in the antlers');
+
+  // at a run every footfall jolts them; trotting on the spot in the fitting room (not running) does not
+  pass(6, {});
+  pass(2 / STEPS_PER_SECOND, { frame: 1 });
+  assert.ok(Math.abs(antler.spring.value) < 0.001, 'standing, a change of frame is not a footfall');
+  pass(1 / STEPS_PER_SECOND, { running: true, frame: 1 });
+  pass(2 / STEPS_PER_SECOND, { running: true, frame: 2 });
+  assert.ok(Math.abs(antler.spring.value) > 0.02, 'a footfall shows in the antlers');
 
   // an animal without live parts wipes the layer
   setParts(live, { key: 'plain', parts: [], masks: mount.masks });

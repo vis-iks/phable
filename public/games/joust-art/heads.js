@@ -2,6 +2,7 @@
 // Heads: where the head sits, its outline for each kind of head, and the face on it.
 import { tone } from '../../lib/creature.js';
 import { P } from '../../shared/palette.js';
+import { isSlug } from '../../shared/joust-model.js';
 import { MW, MH, INK, WHITE, canvasX, canvasY, eye, layer, line, outlinePoints, poly, px } from './canvas.js';
 import { bodyPoint } from './posture.js';
 
@@ -15,6 +16,9 @@ import { bodyPoint } from './posture.js';
 
 /** With more trunk than this the head is carried like an elephant's: big, low and forward. */
 export const ELEPHANT_TRUNK = 0.4;
+/** How far a full shell pushes the head forward, art pixels, and how much smaller it makes the head. */
+const SHELL_PUSH = 3;
+const SHELL_HEAD = 0.18;
 /** A head of at least this radius gets a two-pixel eye. */
 const BIG_HEAD = 3.4;
 /** How far a hoofed animal carries its nose down, in radians, by build. */
@@ -38,7 +42,8 @@ const jawLength = (genome) => 6 + genome.len * 3;
 
 /**
  * Head outlines in head sizes around the middle of the head (x forward, y up), as flat lists [x0, y0, x1, ...].
- * A head on eye stalks (snail, crab) uses the beak's plain outline, and so does anything unknown.
+ * A head on eye stalks is a soft round knob on a slug (a snail) and a low bump on the front of the shell on
+ * anything with legs (a crab). Anything unknown gets the beak's plain outline.
  * @type {Record<Exclude<HeadKind, 'jaw'>, (genome: Genome) => number[]>}
  */
 const OUTLINES = {
@@ -54,12 +59,17 @@ const OUTLINES = {
   round: () => [
     -1, 0.5, -0.6, 1, 0.4, 1, 0.95, 0.55, 1.3, -0.05, 1.25, -0.6, 0.5, -0.95, -0.7, -0.95, -1, -0.5,
   ],
+  // a frog's: wide and flat, with the bump of the eye on top
   wide: () => [
-    -1.2, 0.3, -0.4, 0.7, -0.1, 1.6, 0.8, 1.6, 1.0, 0.75, 1.4, 0.2, 1.3, -0.6, 0.6, -0.95, -1.1, -0.9,
+    -1.2, 0.2, -0.5, 0.5, -0.3, 1.45, 0.5, 1.45, 0.75, 0.55, 1.6, 0.4, 2.05, -0.05, 1.9, -0.55, 0.7, -0.9,
+    -1.1, -0.85,
   ],
   plain: () => [-1, 0.8, -0.4, 1.15, 0.5, 1.1, 1, 0.6, 1.1, -0.5, 0.5, -1, -0.9, -0.95],
   beak: () => [-0.9, 0.5, -0.4, 1, 0.5, 1, 1, 0.4, 1, -0.5, 0.4, -1, -0.9, -0.8],
-  stalk: (genome) => OUTLINES.beak(genome),
+  stalk: (genome) =>
+    isSlug(genome)
+      ? [-0.9, 0.3, -0.5, 0.95, 0.35, 1.1, 1.05, 0.7, 1.3, -0.1, 0.9, -0.85, -0.9, -0.8]
+      : [-1, 0.45, -0.2, 0.75, 0.7, 0.55, 1.1, 0, 0.8, -0.55, -1, -0.7],
 };
 /** The back of a croc's skull; the long jaws are drawn separately. */
 const JAW_SKULL = [-1, 0.6, 0, 1.3, 0.7, 1.3, 1, 0.5];
@@ -92,16 +102,19 @@ const NOSE_TIP = {
 
 /**
  * Work out where the head is in this frame. It stands clear of the chest, nods with the run, and a shell
- * pulls it down toward the shell's rim.
+ * pulls it down toward the shell's rim and pushes it out past it.
  * @param {MountBody} body
  * @returns {HeadPlan}
  */
 export function planHead(body) {
   const { genome, geo, is, posture, running, sway, bob, halfLength } = body;
-  const size = geo.hr * (is.elephant ? 0.95 : 0.82);
+  // a shell makes the head look small
+  const size = geo.hr * (is.elephant ? 0.95 : 0.82) * (geo.slug ? 1 : 1 - genome.shell * SHELL_HEAD);
   const nod = running ? sway * (0.4 + genome.neck) : 0;
   const clearOfChest = geo.slug ? 0 : bodyPoint(body, halfLength, 0)[0] + size * posture.out;
-  const x = Math.max(geo.hx + (is.elephant ? geo.rb * 0.8 : 0), clearOfChest) + nod;
+  // a shell pushes the head out past its rim, so that the neck shows
+  const pastRim = geo.slug ? 0 : genome.shell * SHELL_PUSH;
+  const x = Math.max(geo.hx + (is.elephant ? geo.rb * 0.8 : 0), clearOfChest) + pastRim + nod;
   const pulledIn = geo.slug ? 0 : genome.shell * Math.max(0, geo.hy - geo.cy - geo.rb * 0.4) * 0.85;
   const y = geo.hy + bob + (is.elephant ? geo.rb * 0.45 : 0) - pulledIn;
 
@@ -176,7 +189,7 @@ const EYE = {
   muzzle: (head) => headPoint(head, 0.15, 0.45),
   point: (head) => [head.x + head.size * 0.2, head.y + head.size * 0.45],
   round: (head) => [head.x + head.size * 0.2, head.y + head.size * 0.45],
-  wide: (head) => [head.x + 0.2, head.y + head.size * 1.0],
+  wide: (head) => [head.x + 0.2, head.y + head.size * 0.95],
   jaw: (head) => [head.x + 0.6, head.y + head.size + 0.6],
   plain: (head) => [head.x + head.size * 0.35, head.y + head.size * 0.45],
 };
@@ -241,8 +254,8 @@ function wideFace(paint) {
   const { g, head, colours } = paint;
   paintEye(paint, true);
   line(g, colours.dark, 1, [
-    [head.x - 1, head.y - head.size * 0.3],
-    [head.x + head.size * 1.1, head.y - head.size * 0.15],
+    [head.x + head.size * 0.2, head.y - head.size * 0.3],
+    [head.x + head.size * 1.9, head.y - head.size * 0.15],
   ]);
 }
 
@@ -276,7 +289,8 @@ const EYE_STALKS = [
 function stalkFace(paint) {
   const { g, head, colours } = paint;
   const sway = paint.running ? paint.sway : 0.3;
-  const crown = head.y + head.size - 1;
+  // the stalks stand on top of the head, which is lower on a crab than on a snail
+  const crown = head.y + head.size * (paint.is.slug ? 1 : 0.7) - 1;
   for (const [dx, height] of EYE_STALKS) {
     const eyeX = head.x + dx + sway * 0.9;
     const eyeY = crown + height;

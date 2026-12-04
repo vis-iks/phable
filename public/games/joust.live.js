@@ -15,7 +15,7 @@
 import { Dangle } from '../lib/dangle.js';
 import { Spring } from '../lib/spring.js';
 import { MW, MH, MG, BOLT, STEEL_DARK, FLAME, FLAME_CORE } from './joust-art/canvas.js';
-import { Bitmap, pack, SOLID, RIMMED, BEHIND } from './joust-live/raster.js';
+import { Bitmap, pack, SOLID, RIMMED, BEHIND, EDGED } from './joust-live/raster.js';
 import { MOODS, chainWish, clawOpen, driveOf, flexAim } from './joust-live/moods.js';
 
 /** @typedef {import('../shared/joust-types.js').Pixel} Pixel */
@@ -87,6 +87,7 @@ import { MOODS, chainWish, clawOpen, driveOf, flexAim } from './joust-live/moods
  * @property {number} frame
  * @property {Drive} drive
  * @property {boolean} shock
+ * @property {boolean} footfall  a foot comes down in this step: the run cycle has moved on a frame
  * @property {number} speed
  * @property {number} lift
  * @property {number} push  the change of forward speed in this step, pixels per second
@@ -98,7 +99,8 @@ const PIXELS_PER_LINK = 2.2;
 const MIN_LINKS = 3;
 /**
  * How each kind of chain moves: stiff, drag and gravity are the Dangle's; wind is how hard the air pushes it
- * back at a run. A trunk is heavier than a tail and swings on for longer; an arm has two bones.
+ * back at a run. A trunk is heavier than a tail and swings on for longer; an arm has two bones, and its
+ * gravity points up: it holds its elbow high, whatever its hand is doing.
  * @type {Record<ChainKind, { stiff: number, drag: number, gravity: number, wind: number, links?: number }>}
  */
 const CHAINS = {
@@ -106,19 +108,23 @@ const CHAINS = {
   tail: { stiff: 0.2, drag: 0.9, gravity: 220, wind: 5 },
   catTail: { stiff: 0.5, drag: 0.93, gravity: 160, wind: 4 },
   thickTail: { stiff: 0.6, drag: 0.96, gravity: 260, wind: 1.5 },
-  arm: { stiff: 0, drag: 0.97, gravity: 200, wind: 0.5, links: 2 },
+  arm: { stiff: 0, drag: 0.97, gravity: -260, wind: 0.5, links: 2 },
 };
 /**
  * How each kind of springy part moves. stiffness and damping are the Spring's. bend: how much more the tip
  * turns than the root (0 for a part that turns as one piece). feelPush and feelToss: how hard a change of the
- * mount's forward and upward speed knocks it. shock: the knock when the lances hit. spread: how much longer
- * a wing is when it is raised. fan: the part does not turn, it fans out (an elephant's ear).
- * @type {Record<FlexKind, { stiffness: number, damping: number, bend: number, feelPush: number, feelToss: number, shock: number, spread?: number, fan?: boolean }>}
+ * mount's forward and upward speed knocks it. step: the knock of every footfall at a run. shock: the knock
+ * when the lances hit. spread: how much longer a wing is when it is raised. fan: the part does not turn, it
+ * fans out (an elephant's ear).
+ * Horns and antlers are tuned to be seen on a phone, where a mount is some forty art pixels at two or three
+ * screen pixels each: a hit or a landing swings the tip of an antler by a good half of its length, and it
+ * rings on for most of a second.
+ * @type {Record<FlexKind, { stiffness: number, damping: number, bend: number, feelPush: number, feelToss: number, shock: number, step?: number, spread?: number, fan?: boolean }>}
  */
 const FLEX = {
-  horn: { stiffness: 900, damping: 9, bend: 1.6, feelPush: 0.01, feelToss: 0.06, shock: 9 },
-  antler: { stiffness: 500, damping: 6, bend: 1.3, feelPush: 0.01, feelToss: 0.06, shock: 7 },
-  antenna: { stiffness: 260, damping: 2.2, bend: 1.5, feelPush: 0.03, feelToss: 0.1, shock: 10 },
+  horn: { stiffness: 700, damping: 5, bend: 1.6, feelPush: 0.02, feelToss: 0.1, shock: 16, step: 4 },
+  antler: { stiffness: 420, damping: 3.6, bend: 1.3, feelPush: 0.02, feelToss: 0.09, shock: 13, step: 4 },
+  antenna: { stiffness: 260, damping: 2.2, bend: 1.5, feelPush: 0.03, feelToss: 0.1, shock: 10, step: 2 },
   ear: { stiffness: 220, damping: 6, bend: 1.2, feelPush: 0.02, feelToss: 0.12, shock: 6 },
   puff: { stiffness: 400, damping: 7, bend: 0, feelPush: 0, feelToss: 0.05, shock: 8 },
   flapEar: { stiffness: 1200, damping: 60, bend: 0, feelPush: 0, feelToss: 0, shock: 0, fan: true },
@@ -180,7 +186,8 @@ const within = (value, limit) => Math.max(-limit, Math.min(limit, value));
  */
 function makePart(spec) {
   const whim = { mood: null, until: 0, next: 0 };
-  const tag = SOLID | (spec.rim ? RIMMED : 0) | (spec.behind ? BEHIND : 0);
+  const edged = spec.model === 'chain' && spec.edge;
+  const tag = SOLID | (spec.rim ? RIMMED : 0) | (spec.behind ? BEHIND : 0) | (edged ? EDGED : 0);
   if (spec.model === 'flame') return { ...whim, model: 'flame', spec, tag };
   if (spec.model === 'flex') {
     const spring = new Spring(FLEX[spec.kind]);
@@ -209,6 +216,7 @@ function makePart(spec) {
     frame: 0,
     drive: 'idle',
     shock: false,
+    footfall: false,
     speed: 0,
     lift: 0,
     push: 0,
@@ -331,6 +339,7 @@ function stepFlex(part, m) {
   const { spec, spring } = part;
   const tuning = FLEX[spec.kind];
   if (m.shock) spring.kick(tuning.shock);
+  if (m.footfall && tuning.step) spring.kick(-tuning.step);
   // speeding up lays it back; so does the ground coming up under a hop
   spring.kick(-(m.push * tuning.feelPush + m.toss * tuning.feelToss));
   const lag = spec.kind === 'ear' && spec.behind ? FAR_EAR_LAG : 0;
@@ -351,13 +360,16 @@ export function stepLive(live, step) {
   const lift = step.lift || 0;
   // the first step has nothing to compare with
   const climb = fresh ? 0 : (lift - live.lift) / dt;
+  const frame = Math.max(0, Math.min(live.masks.length - 1, step.frame));
+  const drive = driveOf({ now: step.now, shockT: live.shockT, outcome: step.outcome, running: step.running });
   /** @type {Moment} */
   const m = {
     now: step.now,
     dt,
-    frame: Math.max(0, Math.min(live.masks.length - 1, step.frame)),
-    drive: driveOf({ now: step.now, shockT: live.shockT, outcome: step.outcome, running: step.running }),
+    frame,
+    drive,
     shock: !!step.shock,
+    footfall: !fresh && drive === 'run' && frame !== live.frame,
     speed: step.speed,
     lift,
     push: fresh ? 0 : within(step.speed - live.speed, MAX_KNOCK),

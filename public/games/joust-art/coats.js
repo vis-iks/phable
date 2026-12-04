@@ -18,6 +18,8 @@ const SHADE_LINE = 0.45;
 const SHADE_LINE_BELLY = 0.72;
 /** Where the pale belly begins, in waist depths below the midline. */
 const BELLY_LINE = 0.3;
+/** How much thinner a full shell makes the root of the neck. */
+const SHELL_NECK = 0.35;
 /** A slug is shaded below this height. */
 const SLUG_SHADE_HEIGHT = 1.8;
 
@@ -42,21 +44,24 @@ function paintNeck(paint, skin) {
   else if (is.low) root = torsoPoint(paint, 0.7, 0);
   else root = torsoPoint(paint, 0.62, 0.3);
   const [rootX, rootY] = root;
-  const bendBack = is.bird ? 3.5 : 2.2;
+  // a bird's neck is thin, and so is the stalk a snail carries its head on
+  const thin = is.bird || is.slug;
+  const bendBack = thin ? 3.5 : 2.2;
   const midX = (rootX + head.x) / 2 - genome.neck * bendBack + head.nod * 0.4;
   const midY = (rootY + head.y) / 2 + genome.neck * 1.5;
 
   let rootWidth;
-  if (is.bird) rootWidth = 3.4 + genome.bulk * 3;
-  else if (geo.slug) rootWidth = 6;
+  if (thin) rootWidth = 3.4 + genome.bulk * 3;
   else rootWidth = geo.rb * (is.deer ? 1.15 : is.low ? 0.75 : 1.3);
-  const headWidth = is.bird ? 2 + genome.bulk * 1.5 : head.size * (is.deer ? 1.25 : 1.5);
+  const headWidth = thin ? 2 + genome.bulk * 1.5 : head.size * (is.deer ? 1.25 : 1.5);
+  // a neck that comes out of a shell is thinner
+  if (!thin) rootWidth *= 1 - genome.shell * SHELL_NECK;
   const midWidth = rootWidth * 0.35 + headWidth * 0.65 - genome.neck * 0.8;
   chain(
     skin,
     [
-      [rootX, rootY, Math.max(is.bird ? 3 : 5, rootWidth)],
-      [midX, midY, Math.max(is.bird ? 2.2 : 3.6, midWidth)],
+      [rootX, rootY, Math.max(thin ? 3 : 4, rootWidth)],
+      [midX, midY, Math.max(thin ? 2.2 : 3.6, midWidth)],
       [head.x - 0.3, head.y - 0.5, headWidth],
     ],
     colours.head,
@@ -100,9 +105,9 @@ function paintTorso(paint, skin) {
 function spots(paint, skin) {
   skin.fillStyle = paint.colours.dark;
   for (let x = 2; x < MW; x += 4) {
-    for (let y = 1; y < MH; y += 3) {
+    for (let y = 1, row = 0; y < MH; y += 3, row++) {
       if (!(canvasY(y) < MG - 2)) continue;
-      const stagger = (y / 3) % 2 ? 2 : 0;
+      const stagger = row % 2 ? 2 : 0;
       skin.fillRect(
         x + stagger + Math.round(noise(x, y)),
         y + Math.round(noise(y, x)),
@@ -117,8 +122,8 @@ function spots(paint, skin) {
 function patches(paint, skin) {
   skin.fillStyle = paint.genome.c2;
   for (let x = 1; x < MW; x += 5) {
-    for (let y = 0; y < MH; y += 5) {
-      const stagger = (y / 5) % 2 ? 2 : 0;
+    for (let y = 0, row = 0; y < MH; y += 5, row++) {
+      const stagger = row % 2 ? 2 : 0;
       const left = x + stagger + Math.round(noise(x, y) * 1.5);
       const top = y + Math.round(noise(y, x) * 1.5);
       skin.fillRect(left, top, 3, 3);

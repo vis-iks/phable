@@ -93,9 +93,13 @@ const WISHES = {
     shock: ({ len }) => wish(1, -len, 1),
     // pump the fist
     win: ({ len, t }) => wish(len * 0.3, -len * (0.7 + 0.2 * wave(t, 80)), 1),
-    run: ({ len }) => wish(len * 0.95, len * 0.1, 0.7),
-    // folded in front of the chest
-    idle: ({ len }) => wish(len * 0.45, len * 0.1, 0.5),
+    // held out over the head like a second lance
+    run: ({ len }) => wish(len * 0.9, -len * 0.3, 0.7),
+    // hanging in front of the shoulder
+    loss: ({ len }) => wish(len * 0.25, len * 0.3, 0.6),
+    // folded on its shoulder: the hand tucked in just in front of it and a little above, short of the face
+    // (the elbow stands up by itself, see CHAINS in joust.live.js)
+    idle: ({ len }) => wish(len * 0.21, -len * 0.14, 0.8),
     reach: ({ len, t }) => wish(len * 0.92, -len * 0.2 + wave(t, 150) * 2, 0.9),
     salute: ({ len }) => wish(len * 0.3, -len * 0.85, 1),
     scratch: ({ len, t }) => wish(-len * 0.5, -len * 0.6 + wave(t, 60) * 1.3, 1),
@@ -146,7 +150,9 @@ export const MOODS = {
 export function clawOpen(drive, mood, t) {
   if (drive === 'shock') return 1;
   if (drive === 'win' || (drive === 'idle' && mood === 'reach')) return 0.5 + 0.5 * wave(t, 90);
-  return drive === 'loss' ? 0 : 0.4;
+  if (drive === 'loss') return 0;
+  // shut while it is folded away, half open when it is held out in the charge
+  return drive === 'idle' ? 0.1 : 0.4;
 }
 
 /**

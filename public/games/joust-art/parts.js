@@ -14,6 +14,7 @@ import {
   EAR_LINING_WIDTH,
   ELEPHANT_EAR,
   ELEPHANT_EAR_LINING,
+  FAR_BAT_WING,
   FAR_EAR_OFFSET,
   FAR_HORN_OFFSET,
   NEAR_HORN_OFFSET,
@@ -32,6 +33,7 @@ import {
   longTailShape,
   tailRoot,
   thickTailShape,
+  trunkColour,
   trunkShape,
 } from './extras.js';
 
@@ -42,8 +44,6 @@ import {
 
 /** A curve is handed to the live layer as this many straight pieces. */
 const CURVE_PIECES = 6;
-/** Where the far bat wing stands from the near one, and how much darker than the coat it is. */
-const FAR_BAT_WING = { dx: 4, dy: 1, darker: -0.6 };
 /** How much darker than the coat the bones of a bat's wing are. */
 const BAT_RIB_DARKER = -0.62;
 /** The sides of the polygon that stands in for a round puff. */
@@ -95,13 +95,15 @@ const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** @param {MountPlan[]} plans @returns {PartSpec[]} */
 function trunkPart(plans) {
   const trunk = trunkShape(plans[0]);
-  if (!trunk) return [];
+  // a proboscis is part of the face: the painter draws it
+  if (!trunk || trunk.proboscis) return [];
   return [
     {
       model: 'chain',
       kind: 'trunk',
       behind: false,
       rim: true,
+      edge: true,
       anchors: anchorsOf(plans, (plan) => {
         const { baseX, baseY } = /** @type {NonNullable<ReturnType<typeof trunkShape>>} */ (trunkShape(plan));
         return [baseX, baseY];
@@ -109,7 +111,7 @@ function trunkPart(plans) {
       len: trunk.length,
       w0: trunk.width + 1.5,
       w1: trunk.width * 0.6,
-      colour: plans[0].colours.head,
+      colour: trunkColour(plans[0]),
     },
   ];
 }
@@ -278,9 +280,9 @@ function elephantEarPart(plans) {
   const { genome, colours } = plans[0];
   const ear = elephantEarShape(plans[0]);
   if (!ear) return [];
-  /** The outline at a size, shifted forward. @param {number} size @param {number} forward */
-  const outline = (size, forward) => outlinePoints(ELEPHANT_EAR, (x, y) => [x * size + forward, -y * size]);
-  const lining = ELEPHANT_EAR_LINING;
+  /** An outline given in ear sizes, as pixels around the hinge. @param {number[]} outline */
+  const pixels = (outline) =>
+    /** @type {Pixel[]} */ (outlinePoints(outline, (x, y) => [x * ear.size, -y * ear.size]));
   return [
     {
       model: 'flex',
@@ -295,11 +297,8 @@ function elephantEarPart(plans) {
       }),
       len: ear.size * 2.5,
       shapes: [
-        { points: /** @type {Pixel[]} */ (outline(ear.size, 0)), colour: colours.shade },
-        {
-          points: /** @type {Pixel[]} */ (outline(ear.size * lining.size, lining.forward)),
-          colour: genome.c2,
-        },
+        { points: pixels(ELEPHANT_EAR), colour: colours.shade },
+        { points: pixels(ELEPHANT_EAR_LINING), colour: genome.c2 },
       ],
     },
   ];
@@ -386,13 +385,12 @@ function wingPart(plans) {
 /** A bat's wings: the far one a dark shape behind the body, the near one with its bones. @param {MountPlan[]} plans @returns {PartSpec[]} */
 function batWingParts(plans) {
   const { colours } = plans[0];
-  if (!batWingShape(plans[0], 0, 0, 0)) return [];
-  /** @param {MountPlan} plan @param {number} dx @param {number} dy */
-  const shapeIn = (plan, dx, dy) =>
-    /** @type {NonNullable<ReturnType<typeof batWingShape>>} */ (batWingShape(plan, dx, dy, 0));
-  const { dx, dy, darker } = FAR_BAT_WING;
-  const far = shapeIn(plans[0], dx, dy);
-  const near = shapeIn(plans[0], 0, 0);
+  if (!batWingShape(plans[0], false, 0)) return [];
+  /** @param {MountPlan} plan @param {boolean} isFar */
+  const shapeIn = (plan, isFar) =>
+    /** @type {NonNullable<ReturnType<typeof batWingShape>>} */ (batWingShape(plan, isFar, 0));
+  const far = shapeIn(plans[0], true);
+  const near = shapeIn(plans[0], false);
   const rib = tone(colours.coat, BAT_RIB_DARKER);
   const [shoulderX, shoulderY] = near.shoulder;
   /** @type {FlexShape[]} */
@@ -412,16 +410,18 @@ function batWingParts(plans) {
       kind: 'batWing',
       behind: true,
       rim: true,
-      anchors: anchorsOf(plans, (plan) => shapeIn(plan, dx, dy).shoulder),
+      anchors: anchorsOf(plans, (plan) => shapeIn(plan, true).shoulder),
       len: far.length,
-      shapes: [{ points: around(far.shoulder, far.outline), colour: tone(colours.coat, darker) }],
+      shapes: [
+        { points: around(far.shoulder, far.outline), colour: tone(colours.coat, FAR_BAT_WING.darker) },
+      ],
     },
     {
       model: 'flex',
       kind: 'batWing',
       behind: false,
       rim: true,
-      anchors: anchorsOf(plans, (plan) => shapeIn(plan, 0, 0).shoulder),
+      anchors: anchorsOf(plans, (plan) => shapeIn(plan, false).shoulder),
       len: near.length,
       shapes: [{ points: around(near.shoulder, near.outline), colour: colours.dark }, ...bones],
     },

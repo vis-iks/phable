@@ -8,10 +8,14 @@ import { INK_RGB } from '../../lib/pixelart.js';
 
 /** @typedef {import('../../shared/joust-types.js').Pixel} Pixel */
 
-/** What a pixel of the bitmap is: empty (0), or solid, and then perhaps rimmed and perhaps behind the body. */
+/**
+ * What a pixel of the bitmap is: empty (0), or solid, and then perhaps rimmed, perhaps behind the body, and
+ * perhaps edged: rimmed also where it lies over the body.
+ */
 export const SOLID = 1;
 export const RIMMED = 2;
 export const BEHIND = 4;
+export const EDGED = 8;
 
 /** Shapes narrower than this are put down as squares, wider ones as discs. */
 const DISC_FROM = 2.5;
@@ -182,7 +186,8 @@ export class Bitmap {
   /**
    * The finishing pass. Parts behind the body are cut away where the body is (`mask`: 1 where the baked frame
    * is solid). Then the bottom edge of every shape drops a tone, and every empty pixel outside the body that
-   * touches a rimmed pixel takes a darker shade of it.
+   * touches a rimmed pixel takes a darker shade of it; so does an empty pixel over the body that touches an
+   * edged pixel, which is what sets a trunk off against the leg behind it.
    * @param {Uint8Array | null} [mask]
    */
   finish(mask = null) {
@@ -199,12 +204,14 @@ export class Bitmap {
     for (let i = 0; i < count - width; i++) {
       if (tags[i] && !tags[i + width]) pixels[i] = towardInk(pixels[i], UNDERSIDE_SHADE);
     }
-    /** Whether pixel i casts a rim. @param {number} i */
-    const rims = (i) => (tags[i] & RIMMED) !== 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
-        if (tags[i] || (mask && mask[i])) continue;
+        if (tags[i]) continue;
+        // over the body only edged pixels cast a rim, elsewhere every rimmed pixel does
+        const casting = mask && mask[i] ? EDGED : RIMMED;
+        /** Whether pixel j casts a rim on this one. @param {number} j */
+        const rims = (j) => (tags[j] & casting) !== 0;
         let from = -1;
         if (y > 0 && rims(i - width)) from = i - width;
         else if (x > 0 && rims(i - 1)) from = i - 1;

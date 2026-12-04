@@ -319,7 +319,7 @@ export const SPECIES = {
     len: 0.5,
     shell: 0.85,
     build: 'low',
-    head: 'point',
+    head: 'plain',
     feet: 'pad',
     tail: 'stub',
     quad: 1,
@@ -832,8 +832,8 @@ const MAX_HOP = 5;
  * A jet is top speed and a harder start, and a seat that is hard to keep. Wheels are fast, never hop, and slip
  * when the rider is hit. Pogo legs add a high hop. A claw arm goes for the legs like a pincer, and weighs.
  */
-const JET = { speed: 8, start: 0.5, wobble: 0.12 };
-const WHEEL = { speed: 7, slip: 0.1 };
+const JET = { speed: 10, start: 0.5, wobble: 0.08 };
+const WHEEL = { speed: 9, slip: 0.05 };
 const SPRING = { hop: 2.4, wobble: 0.05 };
 const ARM = { trip: 0.6, drag: 3, mass: 0.25 };
 

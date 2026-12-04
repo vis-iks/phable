@@ -24,7 +24,7 @@ import {
 } from './canvas.js';
 import { eyePoint } from './heads.js';
 import { farLegOffset } from './legs.js';
-import { backPoint, torsoPoint } from './posture.js';
+import { backPoint, bellyPoint, torsoPoint } from './posture.js';
 
 /** @typedef {import('../../shared/joust-types.js').MountPaint} MountPaint */
 /** @typedef {import('../../shared/joust-types.js').MountPlan} MountPlan */
@@ -115,46 +115,46 @@ export function paintWheels(paint, far) {
 export const hasPogoLegs = (plan) =>
   plan.genome.spring > MIN_SPRING && !plan.geo.slug && !isWheeled(plan.genome);
 
-/** A coil has a turn for about every this many pixels, is this wide, and lifts its foot this far at a run. */
-const COIL = { pixelsPerTurn: 2.2, halfWidth: 1.7, lift: 0.3, maxLift: 3 };
+/**
+ * A coil spring at this size is a stack of steel rings: wide rings and the narrower gaps between them, each
+ * this many pixels high (two, so that the finishing pass does not fill the gaps in), on a foot plate.
+ */
+const COIL = { ring: 2, halfWidth: 2.5, gapHalfWidth: 1.5, plateHalfWidth: 3.5, lift: 0.3, maxLift: 3 };
 
 /**
- * One pogo leg: a cap under the hip, a coil spring and a foot plate. At a run the coil draws its foot up.
+ * One pogo leg: a cap under the body, a coil spring and a foot plate. At a run the coil draws its foot up.
  * @param {MountPaint} paint
  * @param {number} x
- * @param {number} hipY
+ * @param {number} top  where it leaves the body
  * @param {number} lift  how far the foot is off the ground
  * @param {boolean} far
  */
-function paintPogoLeg(paint, x, hipY, lift, far) {
-  const { g } = paint;
-  const top = hipY - 1;
-  const bottom = lift + 1.5;
-  const turns = Math.max(2, Math.round((top - bottom) / COIL.pixelsPerTurn));
-  /** @type {number[][]} */
-  const coil = [];
-  for (let i = 0; i <= turns; i++) {
-    const side = i === 0 || i === turns ? 0 : i % 2 ? 1 : -1;
-    coil.push([x + side * COIL.halfWidth, top - (i / turns) * (top - bottom)]);
+function paintPogoLeg(paint, x, top, lift, far) {
+  const left = Math.round(x);
+  const plateTop = Math.round(lift) + 2;
+  const steel = far ? STEEL_DARK : STEEL;
+  const gap = far ? TYRE : BOLT;
+  // rings from the plate up to the body, a wide one first
+  for (let y = plateTop + COIL.ring, ring = 0; y - COIL.ring < top; y += COIL.ring, ring++) {
+    const half = ring % 2 ? COIL.gapHalfWidth : COIL.halfWidth;
+    onBoth(paint, (layer) => px(layer, left - half + 0.5, y, half * 2, COIL.ring, ring % 2 ? gap : steel));
   }
-  // alternate turns in light and dark steel, so the coil reads as a spiral
-  for (let i = 0; i < turns; i++) {
-    const colour = (i % 2 === 0) === far ? BOLT : STEEL;
-    onBoth(paint, (layer) => line(layer, colour, 1.1, [coil[i], coil[i + 1]]));
-  }
-  px(g, x - 1.5, hipY + 0.5, 3, 2, far ? BOLT : STEEL_DARK);
-  px(g, x - 2, lift + 2, 4, 2, far ? TYRE : BOLT);
+  px(paint.g, left - COIL.plateHalfWidth + 0.5, plateTop, COIL.plateHalfWidth * 2, 2, far ? TYRE : BOLT);
 }
 
 /**
- * Pogo springs in place of the legs of one side. The hind and the fore springs take turns.
+ * Pogo springs in place of the legs of one side: each stands where a leg would, from the underside of the
+ * body down, so that it shows whole also under an animal that sits up. The hind and the fore springs take
+ * turns.
  * @param {MountPaint} paint
  * @param {boolean} far
  */
 export function paintPogoLegs(paint, far) {
-  legStands(paint, far).forEach(([x, hipY], i) => {
+  legStands(paint, far).forEach(([x], i) => {
+    const along = Math.max(-0.85, Math.min(0.85, x / paint.halfLength));
+    const top = bellyPoint(paint, along)[1] + 1;
     const bounce = paint.running ? Math.max(0, Math.sin(paint.phase * TAU + i * Math.PI)) : 0;
-    paintPogoLeg(paint, x, hipY, bounce * Math.min(COIL.maxLift, hipY * COIL.lift), far);
+    paintPogoLeg(paint, x, top, bounce * Math.min(COIL.maxLift, top * COIL.lift), far);
   });
 }
 
@@ -260,19 +260,25 @@ function paintArmMount(paint) {
 }
 
 /**
- * The claw arm at rest: elbow up, hand forward, claw open.
+ * How the arm is folded at rest, in bone lengths from the shoulder (x forward, y up): the elbow up and a
+ * little back, the hand tucked in just in front of the shoulder, well short of the face.
+ */
+const ARM_REST = { elbow: [-0.3, 0.92], hand: [0.42, 0.28] };
+
+/**
+ * The claw arm at rest: folded on its shoulder mount, elbow up, claw shut and pointing down.
  * @param {MountPaint} paint
  */
 export function paintArm(paint) {
   const arm = armShape(paint);
   if (!arm) return;
   if (!paint.live) {
-    const elbow = [arm.x + arm.bone * 0.45, arm.y + arm.bone * 0.9];
-    const hand = [elbow[0] + arm.bone * 0.95, elbow[1] - arm.bone * 0.3];
+    const elbow = [arm.x + arm.bone * ARM_REST.elbow[0], arm.y + arm.bone * ARM_REST.elbow[1]];
+    const hand = [arm.x + arm.bone * ARM_REST.hand[0], arm.y + arm.bone * ARM_REST.hand[1]];
     onBoth(paint, (g) => {
       line(g, STEEL, 2, [[arm.x, arm.y], elbow, hand]);
-      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw, hand[1] + arm.claw * 0.6]]);
-      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw, hand[1] - arm.claw * 0.6]]);
+      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw * 0.5, hand[1] - arm.claw * 0.85]]);
+      line(g, STEEL_DARK, 1.2, [hand, [hand[0] - arm.claw * 0.1, hand[1] - arm.claw]]);
     });
     px(paint.g, elbow[0] - 0.5, elbow[1] + 0.5, 1, 1, BOLT);
   }

@@ -24,6 +24,7 @@ import { paintSkin } from './coats.js';
 import { finish } from './finish.js';
 import {
   BAT_WING,
+  FAR_BAT_WING,
   FAR_EAR_OFFSET,
   FAR_HORN_OFFSET,
   NEAR_HORN_OFFSET,
@@ -63,6 +64,8 @@ const LEG_STRIDE = 8;
 const BOB_HEIGHT = 1.1;
 /** How far a hopper sits up, in radians per unit of geom().sit: on two legs, on four, and everything else. */
 const SIT_TILT = { hopperOnTwo: 0.25, hopperOnFour: 0.22, walker: 0.13 };
+/** A bat is mostly wing: the straight part of its body is drawn this much shorter. */
+const BAT_BODY = 0.45;
 /** A pixel of a finished frame is part of the animal when its alpha is above this (of 255). */
 const SOLID_ALPHA = 128;
 /** The live mounts made so far are remembered by key, up to this many. */
@@ -136,7 +139,8 @@ function mountPlan(genome, frame) {
   const hopper = genome.hop > HOPPER_HOP && !geo.slug;
   const is = {
     hopper,
-    bird: !genome.quad && !hopper,
+    slug: geo.slug,
+    bird: !genome.quad && !hopper && !geo.slug,
     column: build === 'box',
     deer: build === 'deer',
     cat: build === 'cat',
@@ -157,7 +161,7 @@ function mountPlan(genome, frame) {
     kick: running ? (sway + 1) / 2 : 0,
     bob,
     cy: geo.cy + bob,
-    halfLength: geo.hl + geo.rb * 0.7,
+    halfLength: (is.bat ? geo.hl * BAT_BODY : geo.hl) + geo.rb * 0.7,
     build,
     is,
     posture: posture(genome),
@@ -185,9 +189,10 @@ function paintLimbs(paint, far) {
 export function paintMount(paint) {
   const { genome, is, colours } = paint;
 
-  // behind the body: far legs, far wing, tail, far ear and horn
+  // behind the body: far legs, far pincer, far wing, tail, far ear and horn
   paintLimbs(paint, true);
-  paintBatWing(paint, 4, 1, tone(colours.coat, -0.6));
+  paintClaw(paint, true);
+  paintBatWing(paint, true, tone(colours.coat, FAR_BAT_WING.darker));
   paintTail(paint);
   paintJetFlame(paint);
   paintEar(paint, FAR_EAR_OFFSET, colours.dark);
@@ -199,7 +204,7 @@ export function paintMount(paint) {
   // on the body
   paintSpikes(paint);
   paintFoldedWing(paint);
-  paintBatWing(paint, 0, 0, colours.dark, tone(colours.coat, -0.62));
+  paintBatWing(paint, false, colours.dark, tone(colours.coat, -0.62));
   paintShell(paint);
   paintJet(paint);
   paintEar(paint, 0, is.elephant ? colours.shade : colours.head, genome.c2);
@@ -268,7 +273,8 @@ const liveMounts = new Map();
 export function liveMount(scene, genome) {
   const key = mountKey(genome) + '_live';
   const known = liveMounts.get(key);
-  if (known) return known;
+  // the sheet lives in the scene: after a new game has started it has to be painted again
+  if (known && scene.textures.exists(key)) return known;
   const frames = Array.from({ length: MOUNT_FRAMES }, (_, frame) => paintFrame(genome, frame, true));
   sheet(scene, key, MW, MH, MOUNT_FRAMES, (_, frame) => frames[frame]);
   const plans = frames.map((_, frame) => mountPlan(genome, frame));

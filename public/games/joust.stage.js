@@ -81,6 +81,10 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @typedef {{ banner: Image, mount: Image, live: Image, saddle: Image, rider: Image, lance: Image }} Fitting
  */
 /**
+ * One line of the scoreboard, and where it was last put.
+ * @typedef {{ word: Word, x: number, y: number }} ScoreRow
+ */
+/**
  * Everything this stage keeps between frames.
  * @typedef {Object} JoustStage
  * @property {string} blank  texture key of the mount shown before anything is known
@@ -92,13 +96,14 @@ import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.j
  * @property {string} cardKey  the title card on show
  * @property {Graphics} panelGraphics  boxes and bars of the fitting room
  * @property {Record<string, Word>} labels  the words of the fitting room, by name
- * @property {Word[]} scoreRows
+ * @property {ScoreRow[]} scoreRows  the lines of the scoreboard made so far, top score first
  * @property {Image[]} icons  the small mounts in the grid of partners
  * @property {{ set(label: string, color: string): void, hide(): void }} pill  my name and score
  * @property {Fitting | null} fitting
  * @property {LiveLayer} fittingLive  the live parts of the mount in the fitting room
  * @property {number} fittingSeenAt  when the fitting room was last drawn, ms
- * @property {string} fittingAccent
+ * @property {string} fittingAccent  my second colour, as the fitting room shows it
+ * @property {string} fittingColours  the colours the sprites of the fitting room were last dressed in
  */
 /**
  * The Phaser scene as lib/stage.js and the kit set it up, plus this game's own state.
@@ -125,6 +130,10 @@ const GROUND_LINE = 0.66;
 const TILT_INSET = 18;
 /** The most partners the grid can show. */
 const MAX_ICONS = 9;
+/** The scoreboard shows this many players at most, in letters this high (mm), this far apart. */
+const SCORE_ROWS = 8;
+const SCORE_SIZE = 3.6;
+const SCORE_STEP = 5;
 /** A mount on the table breathes: this many ms per radian, this many track units up and down. */
 const BREATH_MS = 420;
 const BREATH_HEIGHT = 0.12;
@@ -249,6 +258,7 @@ function create(scene, f) {
     fittingLive: makeLive(scene, FITTING_LIVE_KEY),
     fittingSeenAt: 0,
     fittingAccent: '',
+    fittingColours: '',
   };
 }
 
@@ -397,14 +407,16 @@ function update(scene, f) {
   const stageState = scene.joust;
   const laneCount = Math.max(1, s.lanes.length);
 
-  // the table changed size, or the pairings changed: start over
+  // the table changed size, or the pairings or somebody's colour changed: start over
   const worldKey = `${Math.round(world.w)}x${Math.round(world.h)}x${laneCount}`;
   if (worldKey !== stageState.worldKey) {
     stageState.worldKey = worldKey;
     stageState.laneKey = '';
     drawLanes(scene, world, laneCount);
   }
-  const laneKey = `${s.round}|${s.lanes.map((lane) => lane.a + '/' + lane.b).join(',')}|${s.players.length}`;
+  const pairs = s.lanes.map((lane) => lane.a + '/' + lane.b).join(',');
+  const colours = s.players.map((p) => p.color).join(',');
+  const laneKey = `${s.round}|${pairs}|${colours}`;
   if (laneKey !== stageState.laneKey) {
     stageState.laneKey = laneKey;
     build(scene, s, world, laneCount);
@@ -683,26 +695,39 @@ function updateHud(scene, f, view) {
   }
 
   // the scoreboard, when the fitting room is not in the way
-  stageState.scoreRows.forEach((row) => row.destroy());
-  stageState.scoreRows = [];
-  if (!controls && s.phase !== 'setup') {
-    const leaders = [...s.players].sort((a, b) => b.score - a.score).slice(0, 8);
-    leaders.forEach((p, i) => {
-      /** @type {Word} */
-      const row = word(
-        scene,
-        scene.ui,
-        view.dw - 4,
-        view.dh - 6 - i * 5,
-        `${p.name} ${p.score}`,
-        3.6,
-        p.color,
-      );
-      stageState.scoreRows.push(row.setOrigin(1));
-    });
-  }
-
+  updateScoreboard(scene, f, view, !controls && s.phase !== 'setup');
   updateTitleCard(scene, s, view);
+}
+
+/**
+ * The scoreboard in the corner of this phone: the leaders, best first. Its lines are made once and kept; a
+ * line only lays out its letters again when its text changes, and only moves when its place does.
+ * @param {JoustScene} scene
+ * @param {Frame} f
+ * @param {View} view
+ * @param {boolean} show
+ */
+function updateScoreboard(scene, f, view, show) {
+  const rows = scene.joust.scoreRows;
+  const leaders = show ? [...f.state.players].sort((a, b) => b.score - a.score).slice(0, SCORE_ROWS) : [];
+  leaders.forEach((player, i) => {
+    if (!rows[i]) {
+      /** @type {Word} */
+      const made = word(scene, scene.ui, 0, 0, ' ', SCORE_SIZE, player.color);
+      rows[i] = { word: made.setOrigin(1), x: NaN, y: NaN };
+    }
+    const row = rows[i];
+    // setText and setColor do nothing when the text and the colour are what they were
+    row.word.setText(`${player.name} ${player.score}`).setColor(player.color).setVisible(true);
+    const x = view.dw - 4;
+    const y = view.dh - 6 - i * SCORE_STEP;
+    if (x !== row.x || y !== row.y) {
+      row.word.setPosition(x, y);
+      row.x = x;
+      row.y = y;
+    }
+  });
+  for (let i = leaders.length; i < rows.length; i++) rows[i].word.setVisible(false);
 }
 
 /**
@@ -753,25 +778,7 @@ function drawFittingRoom(hud, controls, me) {
   g.fillStyle(hex(WORLD.a), 1).fillRect(0, FITTING_TOP, view.dw, view.dh - FITTING_TOP);
   g.fillStyle(SAND, 0.8).fillRoundedRect(3, floor - 4.5, view.dw * 0.6, 5, 2.5);
 
-  if (!stageState.fitting && me) {
-    const accent = accentFor(me, s);
-    stageState.fittingAccent = accent;
-    /** A sprite on this phone's screen. @param {string} key */
-    const sprite = (key) => {
-      const image = scene.add.image(0, 0, key, 0);
-      scene.ui.add(image);
-      return image;
-    };
-    stageState.fitting = {
-      banner: sprite(A.bannerTexture(scene, me.color, accent)).setOrigin(A.B_OX / A.BW, 1),
-      mount: sprite(stageState.blank).setOrigin(0.5, A.MG / A.MH),
-      live: sprite(FITTING_LIVE_KEY).setOrigin(0.5, A.MG / A.MH),
-      saddle: sprite(A.saddleTexture(scene, me.color, accent)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
-      rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(A.RCX / A.RW, A.RCY / A.RH),
-      lance: sprite(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH),
-    };
-  }
-  const fitting = stageState.fitting;
+  const fitting = me ? dressFitting(scene, me, accentFor(me, s)) : stageState.fitting;
   if (fitting && me && ui.tab === 'knight') showKnight(hud, fitting, me, floor);
   else if (fitting && me && child) showMount(hud, fitting, me, child, floor);
 
@@ -799,6 +806,45 @@ function drawFittingRoom(hud, controls, me) {
   hud.label('lock', lock.x + lock.w / 2, lock.y + lock.h / 2 - 1.8, 'RIDE!', 3.8, TEXT_ON_GREEN);
   const secondsLeft = Math.max(0, Math.ceil((s.endsAt - f.now) / 1000));
   hud.label('time', view.dw - 8, 12, `${secondsLeft || ''}`, 4, TEXT_YELLOW);
+}
+
+/**
+ * The sprites of the fitting room, in my colours: made the first time, and given new textures whenever my
+ * colour or my second colour is no longer the one they were dressed in.
+ * @param {JoustScene} scene
+ * @param {JoustPlayer} me
+ * @param {string} accent  my second colour
+ * @returns {Fitting}
+ */
+function dressFitting(scene, me, accent) {
+  const stageState = scene.joust;
+  if (!stageState.fitting) {
+    /** A sprite on this phone's screen. @param {string} key */
+    const sprite = (key) => {
+      const image = scene.add.image(0, 0, key, 0);
+      scene.ui.add(image);
+      return image;
+    };
+    stageState.fitting = {
+      banner: sprite(A.bannerTexture(scene, me.color, accent)).setOrigin(A.B_OX / A.BW, 1),
+      mount: sprite(stageState.blank).setOrigin(0.5, A.MG / A.MH),
+      live: sprite(FITTING_LIVE_KEY).setOrigin(0.5, A.MG / A.MH),
+      saddle: sprite(A.saddleTexture(scene, me.color, accent)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
+      rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(A.RCX / A.RW, A.RCY / A.RH),
+      lance: sprite(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH),
+    };
+  }
+  const fitting = stageState.fitting;
+  const colours = `${me.color}|${accent}`;
+  if (colours !== stageState.fittingColours) {
+    stageState.fittingColours = colours;
+    // the rider is given its texture every frame, from this accent (see showKnight and showMount)
+    stageState.fittingAccent = accent;
+    fitting.banner.setTexture(A.bannerTexture(scene, me.color, accent), 0);
+    fitting.saddle.setTexture(A.saddleTexture(scene, me.color, accent), 0);
+    fitting.lance.setTexture(A.lanceTexture(scene, me.color), 0);
+  }
+  return fitting;
 }
 
 /**
