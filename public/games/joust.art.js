@@ -55,43 +55,55 @@ const HEADS = {
   plain: () => [-1, 0.8, -0.4, 1.15, 0.5, 1.1, 1, 0.6, 1.1, -0.5, 0.5, -1, -0.9, -0.95],
   beak: () => [-0.9, 0.5, -0.4, 1, 0.5, 1, 1, 0.4, 1, -0.5, 0.4, -1, -0.9, -0.8],
 };
-/** Top and bottom of the trunk of the animal from rump (-1) to chest (1), in body half-heights: what makes a cat a cat and an elephant a box. */
-const BUILDS = {
-  round: [[-1, 0.2, -0.4], [-0.8, 0.75, -0.9], [-0.4, 1, -1], [0.2, 1, -1], [0.7, 0.8, -0.95], [1, 0.3, -0.5]],
-  box: [[-1, 0.3, -0.5], [-0.93, 0.8, -0.95], [-0.6, 1, -1], [0, 1.04, -1], [0.55, 1.08, -1], [0.9, 0.85, -0.95], [1, 0.4, -0.5]],
-  cat: [[-1, 0.55, 0.05], [-0.85, 0.95, -0.5], [-0.45, 0.9, -0.7], [0, 0.8, -0.72], [0.45, 0.92, -0.9], [0.85, 1, -0.85], [1, 0.55, -0.3]],
-  deer: [[-1, 0.5, 0], [-0.88, 0.98, -0.55], [-0.5, 1, -0.62], [0, 0.88, -0.78], [0.5, 0.98, -0.98], [0.85, 1.05, -0.85], [1, 0.6, -0.15]],
-  bird: [[-1, 0.95, 0.65], [-0.7, 0.85, -0.1], [-0.3, 0.9, -0.8], [0.2, 1, -1], [0.7, 0.9, -0.8], [1, 0.35, -0.2]],
-};
 /** A tapering leg from a hip to a foot that walks: on the ground for 62% of the cycle, lifted for the rest. */
-function leg(g, hx, hy, L, u, colour, o) {
-  let fx = hx, fy = 0;
+function leg(g, hx, hy, u, colour, o, joints) {
+  const L = Math.max(1, hy); let fx = hx, fy = 0;
   if (o.run) { if (u < 0.62) fx = hx + o.stride * (0.5 - u / 0.62); else { const s = (u - 0.62) / 0.38; fx = hx + o.stride * (-0.5 + s); fy = Math.sin(Math.PI * s) * L * 0.35; } }
-  let dx = fx - hx, dy = fy - hy, dist = Math.hypot(dx, dy) || 0.01; const LL = L + 0.6;
-  if (dist > LL) { fx = hx + (dx / dist) * LL; fy = hy + (dy / dist) * LL; dx = fx - hx; dy = fy - hy; dist = LL; }
-  const bend = Math.sqrt(Math.max(0, (LL / 2) ** 2 - (dist / 2) ** 2)) * o.knee, kx = hx + dx / 2 - (dy / dist) * bend * 0.8, ky = hy + dy / 2 + (dx / dist) * bend * 0.8;
-  chain(g, [[hx, hy, o.wt], [kx, ky, (o.wt + o.wb) / 2], [fx, fy + 1, o.wb]], colour);
+  let dx = fx - hx, dy = fy - hy, dist = Math.hypot(dx, dy) || 0.01;
+  if (dist > L + 0.6) { fx = hx + (dx / dist) * (L + 0.6); fy = hy + (dy / dist) * (L + 0.6); dx = fx - hx; dy = fy - hy; dist = L + 0.6; }
+  // the joints sit along the line from hip to foot, pushed out sideways: a hock goes back, a knee forward, and both fold further when the leg is drawn up
+  const fold = (1 + Math.max(0, 1 - dist / L) * 3) * Math.min(1, L / 8) * L, px0 = -dy / dist, py0 = dx / dist;
+  const pts = [[hx, hy, joints[0][2]], ...joints.slice(1).map(([t, b, w]) => [hx + dx * t + px0 * b * fold, hy + dy * t + py0 * b * fold, w]), [fx, fy + 1, o.wb]];
+  chain(g, pts, colour);
   const w = Math.max(2, rnd(o.wb)), x0 = fx - w / 2;
   if (o.feet === 'hoof' && o.wb > 3) { px(g, x0, fy + 2, w + 1, 2, colour); px(g, x0 + w - 1, fy + 1, 1, 1, o.nail); px(g, x0 + w - 3, fy + 1, 1, 1, o.nail); }
   else if (o.feet === 'hoof') px(g, x0, fy + 2, w, 2, o.hoof);
   else if (o.feet === 'web') px(g, x0, fy + 1.4, w + 3, 2, colour);
   else px(g, x0, fy + 1.6, w + 1, 2, colour);
 }
-/** The outline of the trunk of the animal, from its build. */
+/** How an animal of each build carries itself: the slope of its back, the bump of its shoulders, the dip of its loin, how deep the chest and how tucked the waist, and how round its ends are. */
+const POSTURE = {
+  round: { slope: 0, wither: 0, dip: 0, chest: 1, waist: 0.95, fall: 0.45 },
+  box: { slope: 0, wither: 0.06, dip: 0.03, chest: 1, waist: 0.96, fall: 0.16 },
+  cat: { slope: -0.04, wither: 0.1, dip: 0.12, chest: 0.95, waist: 0.5, fall: 0.3 },
+  deer: { slope: 0.08, wither: 0.12, dip: 0.08, chest: 1, waist: 0.5, fall: 0.28 },
+  bird: { slope: -0.12, wither: 0, dip: 0, chest: 1, waist: 0.3, fall: 0.4 },
+};
+/** The posture of this animal: a long neck lifts the shoulders above the hips. */
+function posture(G) { const p = POSTURE[G.build] || POSTURE.round; return { ...p, slope: p.slope + (G.build === 'bird' ? 0 : G.neck * 0.32) }; }
+/** The outline of the trunk of the animal: one line over the spine from rump to shoulder and one back under chest and belly. */
 function bodyPath(g, m, G, cy) {
-  const A = m.hl + m.rb * 0.7, B = m.rb, pr = BUILDS[G.build] || BUILDS.round;
-  g.beginPath(); pr.forEach(([u, t], i) => (i ? g.lineTo(X(u * A), Y(cy + t * B)) : g.moveTo(X(u * A), Y(cy + t * B)))); [...pr].reverse().forEach(([u, , bt]) => g.lineTo(X(u * A), Y(cy + bt * B))); g.closePath();
+  const A = m.hl + m.rb * 0.7, B = m.rb, p = posture(G), top = [], bot = [], bump = (u, c, w) => Math.exp(-(((u - c) / w) ** 2));
+  for (let i = 0; i <= 28; i++) {
+    const u = -1 + i / 14, e = Math.min(1, (1 - Math.abs(u)) / p.fall), f = Math.sqrt(1 - (1 - e) ** 2), t = Math.max(0, Math.min(1, (u + 0.55) / 0.95)), d = p.waist + (p.chest - p.waist) * t * t * (3 - 2 * t);
+    top.push([u * A, cy + B * ((1 + p.wither * bump(u, 0.55, 0.25) - p.dip * bump(u, -0.15, 0.35)) * f + p.slope * u)]); bot.push([u * A, cy + B * (-d * f + p.slope * u)]);
+  }
+  g.beginPath(); top.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); bot.reverse().forEach(([x, y]) => g.lineTo(X(x), Y(y))); g.closePath();
 }
 
 /** One mount from its genome. Body, neck and head come from geom(); legs, tail, shell, wing, ears and horns scale with their genes; the coat is one of PARTS.coat. */
 function paintMount(g, G, run, ph, bob) {
   const m = geom(G), TAU = 2 * Math.PI, cy = m.cy + bob, bare = G.coat === 'bare', C = G.c1, S = tone(C, -0.2), D = tone(C, -0.42);
   const HC = bare ? G.c2 : C;                                               // head and neck colour
-  const nod = run ? Math.sin(ph * TAU) * (0.4 + G.neck) : 0, eleph = G.trunk > 0.4, hx = m.hx + nod + (eleph ? m.rb * 0.4 : 0), hy = m.hy + bob + (eleph ? m.rb * 0.3 : 0), hr = m.hr, sr = hr * (eleph ? 0.95 : 0.82), big = sr > 3.4;
-  const A = m.hl + m.rb * 0.7, ang = m.sit * 0.08, hipY = cy - m.rb * 0.4;
-  const hopper = G.hop > 0.45 && !m.slug, bird = !G.quad && !hopper, kick = run ? Math.sin(ph * TAU) : -0.6, hipX = G.quad || hopper ? -m.hl * (G.build === 'box' ? 0.8 : 0.6) : -1, front = G.build === 'box' ? m.hl * 0.45 : m.hl * 0.6;
+  const nod = run ? Math.sin(ph * TAU) * (0.4 + G.neck) : 0, eleph = G.trunk > 0.4, hx = m.hx + nod + (eleph ? m.rb * 0.6 : 0), hy = m.hy + bob + (eleph ? m.rb * 0.3 : 0), hr = m.hr, sr = hr * (eleph ? 0.95 : 0.82), big = sr > 3.4;
+  const A = m.hl + m.rb * 0.7, ang = m.sit * 0.13, hipY = cy - m.rb * 0.4, po = posture(G), rise = (x) => (m.slug ? 0 : po.slope * m.rb * (x / A));
+  const hopper = G.hop > 0.45 && !m.slug, bird = !G.quad && !hopper, kick = run ? Math.sin(ph * TAU) : -0.6, hipX = G.quad || hopper ? -m.hl * (G.build === 'box' ? 0.9 : 0.7) : -1, front = G.build === 'box' ? m.hl * 0.5 : m.hl * 0.55;
   const limb = G.feet === 'web' ? P.orange : bare ? G.c2 : C, limbFar = tone(limb, -0.42);
-  const lo = { run, feet: G.feet, knee: bird ? -0.35 : 1, wt: bird ? 2.2 : 2.2 + G.bulk * 2.8, wb: bird ? 1.4 : G.bulk > 0.85 ? 1.9 + G.bulk * 2.6 : 1.5 + G.bulk * 1.5, nail: tone(limb, 0.5), stride: Math.max(3.5, hipY * 0.9) };
+  const col0 = G.build === 'box', wt = bird ? 2 : col0 ? 2.4 + G.bulk * 2.7 : 2 + G.bulk * 2.2, wb = bird ? 1.4 : col0 ? wt * 0.92 : Math.max(1.7, 1.3 + G.bulk * 1.3);
+  const lo = { run, feet: G.feet, wb, nail: tone(limb, 0.5), stride: Math.max(3.5, hipY * 0.9) };
+  // [how far down the leg, how far out sideways (forward is positive), width]: a column, a bird's backward knee, or a haunch, stifle and hock
+  const hindJ = col0 ? [[0, 0, wt * 1.15], [0.5, 0, wt]] : bird ? [[0, 0, wt * 1.6], [0.45, -0.1, wt * 0.8]] : [[0, 0, wt * 1.7], [0.4, 0.15, wt * 0.9], [0.72, -0.13, wb]];
+  const foreJ = col0 ? [[0, 0, wt * 1.1], [0.5, 0, wt]] : [[0, 0, wt * 1.15], [0.5, -0.05, wb * 1.15], [0.78, 0.03, wb]];
   const turn = (c, fn) => { c.save(); c.translate(X(0), Y(cy)); c.rotate(-ang); c.translate(-X(0), -Y(cy)); fn(); c.restore(); };
   const hind = (col, off) => {                                           // the folded jumping leg
     const k = 0.7 + G.hop * 0.5, fx = hipX - 1 - kick * 5 * k + off, fy = Math.max(0, kick * 2.5);
@@ -105,9 +117,9 @@ function paintMount(g, G, run, ph, bob) {
       for (let i = 0; i < 3; i++) { const bx = -m.hl * 0.7 + i * m.hl * 0.7 + (far ? 2 : 0), st = run ? Math.sin((ph + i / 3 + (far ? 0.5 : 0)) * TAU) * 1.6 : 0; g.beginPath(); g.moveTo(X(bx), Y(hipY)); g.lineTo(X(bx - 2.5 + st * 0.5), Y(hipY + 2)); g.lineTo(X(bx - 3 + st), Y(Math.max(0, st * 0.5))); g.stroke(); }
       return;
     }
-    const col = far ? limbFar : limb, sh = far ? 0.5 : 0, off = far ? 3 : 0, o = { ...lo, hoof: tone(limb, far ? -0.75 : -0.62) };
-    if (hopper) hind(col, off); else leg(g, hipX + off, hipY, hipY, frac(ph + sh), col, o);
-    if (G.quad || hopper) leg(g, front + off * 0.8, hipY + (hopper ? m.sit * 0.5 : 0), hipY + (hopper ? m.sit * 0.5 : 0), frac(ph + sh + 0.27), col, G.quad ? o : { ...o, wt: 1.8, wb: 1.4 });
+    const col = far ? limbFar : limb, sh = far ? 0.5 : 0, off = far ? (col0 || bird ? 3 : Math.max(3, wb + 2.2)) : 0, o = { ...lo, hoof: tone(limb, far ? -0.75 : -0.62) };
+    if (hopper) hind(col, off); else leg(g, hipX + off, hipY + rise(hipX), frac(ph + sh), col, o, hindJ);
+    if (G.quad || hopper) leg(g, front + off * 0.8, hipY + rise(front) + (hopper ? m.sit * 0.8 : 0), frac(ph + sh + 0.27), col, G.quad ? o : { ...o, wb: 1.4 }, G.quad ? foreJ : [[0, 0, 2], [0.5, 0.1, 1.6]]);
   };
   const earAt = (off, col, inner) => {                                      // ears stand on the back of the skull
     if (G.ears <= 0.15 || G.trunk > 0.4) return;
@@ -140,7 +152,7 @@ function paintMount(g, G, run, ph, bob) {
   // ---- the skin: body, neck and head in one layer, so coat and shade stay inside the silhouette
   const b = layer(MW, MH), w = (i) => (run && m.slug ? Math.sin(ph * TAU - i * 1.3) * 0.7 : 0);
   const mx = (m.nx + hx) / 2 - G.neck * 2.2 + nod * 0.4, my = (m.ny + bob + hy) / 2 + G.neck * 1.5;                 // long necks rise first, then reach forward
-  if (G.neck > 0.08) chain(b, [[m.nx - 3, m.ny + bob - 2.5, Math.max(6, m.rb * 1.35)], [mx, my, Math.max(4.4, sr * 1.6 - G.neck * 1.2)], [hx - 0.3, hy - 0.5, sr * 1.5]], HC);
+  if (G.neck > 0.08) chain(b, [[m.nx - 3, m.ny + bob - 2.5 + rise(m.nx) + m.sit * 0.5, Math.max(6, m.rb * 1.35)], [mx, my, Math.max(4.4, sr * 1.6 - G.neck * 1.2)], [hx - 0.3, hy - 0.5, sr * 1.5]], HC);
   if (m.slug) sweep(b, [[-m.hl - 7, 2.3 + w(0), 2.2], [-m.hl * 0.4, cy * 0.9 + w(1), m.rb * 0.75], [m.hl * 0.5, cy + w(2), m.rb * 0.8], [m.nx - 1, cy + 1 + w(3), m.rb * 0.7]], C);
   else turn(b, () => { b.fillStyle = C; bodyPath(b, m, G, cy); b.fill(); });
   b.globalCompositeOperation = 'source-atop';
@@ -228,6 +240,12 @@ function finish(g) {
   const { width: w, height: h } = g.canvas, img = g.getImageData(0, 0, w, h), d = img.data, solid = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) { if (d[i * 4 + 3] >= 110) { solid[i] = 1; d[i * 4 + 3] = 255; } else d[i * 4 + 3] = 0; }
   const mixTo = (i, j, k) => { for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.round(d[j * 4 + c] + ([46, 31, 62][c] - d[j * 4 + c]) * k); d[i * 4 + 3] = 255; };
+  // clean the edge the way a pixel artist would: fill one-pixel notches, then take off one-pixel spurs
+  const nb = (i, x, y) => (x > 0 && solid[i - 1]) + (x < w - 1 && solid[i + 1]) + (y > 0 && solid[i - w]) + (y < h - 1 && solid[i + w]);
+  const fill = [], spur = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, n = nb(i, x, y); if (!solid[i] && n >= 3) fill.push(i); else if (solid[i] && n === 0) spur.push(i); }
+  for (const i of fill) { const j = solid[i - 1] ? i - 1 : solid[i + 1] ? i + 1 : i - w; for (let c = 0; c < 4; c++) d[i * 4 + c] = d[j * 4 + c]; solid[i] = 1; }
+  for (const i of spur) { solid[i] = 0; d[i * 4 + 3] = 0; }
   for (let y = h - 2; y >= 0; y--) for (let x = 0; x < w; x++) { const i = y * w + x; if (solid[i] && !solid[i + w]) mixTo(i, i, 0.24); }
   if (EDGE) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x; if (solid[i]) continue;
@@ -241,7 +259,7 @@ let EDGE = 0.5;
 export const setEdge = (v) => { EDGE = v; };
 /** How much the saddle bobs with the mount in a frame, in art pixels (up is positive). Slugs glide and hoppers get their bounce from the stage. */
 export const mountBob = (G, frame) => (frame === 0 || G.legs < 0.06 || G.hop > 0.45 ? 0 : Math.abs(Math.sin(((frame - 1) / 4) * 2 * Math.PI)) * 1.1);
-export const mountKey = (G) => 'jm5_' + hashStr([...GENES, ...Object.keys(PARTS), 'c1', 'c2'].map((k) => G[k]).join('|')).toString(36);
+export const mountKey = (G) => 'jm6_' + hashStr([...GENES, ...Object.keys(PARTS), 'c1', 'c2'].map((k) => G[k]).join('|')).toString(36);
 
 function sheet(scene, key, w, h, n, paint, snap = snapInk) {
   if (scene.textures.exists(key)) return key;
