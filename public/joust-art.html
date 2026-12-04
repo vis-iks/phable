@@ -1,9 +1,14 @@
 <!doctype html><meta charset="utf-8"><title>Tiny Joust art</title>
-<style>body{background:#b9e769;margin:12px;font:14px sans-serif} canvas{image-rendering:pixelated;display:block;margin:6px 0;zoom:5}</style>
+<style>body{background:#b9e769;margin:12px;font:14px sans-serif} canvas{image-rendering:pixelated;display:inline-block;margin:2px 6px;zoom:3;vertical-align:bottom} div{margin:4px 0}</style>
 <script type="module">
+// Contact sheet: the starting animals, then three generations of random pairings, then the knight and the props.
 import * as A from './games/joust.art.js';
-const fake = { textures: { exists: () => false, addCanvas: (k, c) => { document.body.append(k, c); return { add() {} }; } } };
-for (const k of Object.keys(A.SEAT)) A.mountTexture(fake, k);
-A.riderTexture(fake, '#ff7aa8', '#ffd84d'); A.riderTexture(fake, '#5a86f2', '#ff8a5c');
-A.saddleTexture(fake, '#ff7aa8', '#ffd84d'); A.lanceTexture(fake, '#5a86f2'); A.tiltTexture(fake); A.pennantTexture(fake, '#9b7bf0');
+import { SPECIES_KEYS, starter, breed } from './shared/joust-model.js';
+let row = null;
+const fake = { textures: { exists: () => false, addCanvas: (k, c) => { row.append(c); return { add() {} }; } } };
+const line = (t) => { row = document.createElement('div'); row.append(t + ' '); document.body.append(row); };
+const one = (G) => { const c0 = document.createElement('span'); row.append(c0); const keep = row; row = c0; A.mountTexture(fake, G); row = keep; const c = c0.firstChild, o = document.createElement('canvas'); o.width = A.MW * 2; o.height = A.MH; o.getContext('2d').drawImage(c, 0, 0, A.MW, A.MH, 0, 0, A.MW, A.MH); o.getContext('2d').drawImage(c, A.MW * 2, 0, A.MW, A.MH, A.MW, 0, A.MW, A.MH); o.title = G.name; c0.replaceWith(o); };
+let pop = SPECIES_KEYS.map(starter); line('start'); pop.forEach(one);
+for (let gen = 2; gen <= 4; gen++) { line('gen ' + gen); pop = pop.map((g, i) => breed(g, pop[(i + gen) % pop.length], gen * 100 + i)); pop.forEach(one); }
+line('knight'); A.riderTexture(fake, '#ff7aa8', '#ffd84d'); line('props'); A.saddleTexture(fake, '#ff7aa8', '#ffd84d'); A.lanceTexture(fake, '#5a86f2'); A.tiltTexture(fake); A.pennantTexture(fake, '#9b7bf0');
 </script>

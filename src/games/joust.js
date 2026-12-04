@@ -1,41 +1,49 @@
-// Tiny Joust: two tiny knights on ridiculous mounts. Each round the table is split into lanes, one duel per pair (an odd player out
-// gets a bye). Before the charge everyone secretly sets four things: mount, stance, lance angle and speed. Then every pair charges at
-// once and the physics decides who falls off. Four rounds, points for staying on, a champion at the end.
+// Tiny Joust: tiny knights on mounts that get stranger every round. Round 1 everyone picks a real animal. Before each later round
+// you pick a partner for your mount (another player's mount or a wild animal) and ride the child: legs, neck, horns, hop and the rest
+// are inherited, with one surprise per child. The knight and the lance never change. Every pair charges at once in its own lane and
+// the mounts decide who falls off. Five rounds, points for staying on, a champion at the end.
 //
-// The whole duel is resolved the moment both knights are locked in (public/shared/joust-model.js) and sent as a closed-form
-// description; phones play it back from the server clock. Nothing is sent per frame.
+// The whole duel is resolved at the charge (public/shared/joust-model.js) and sent as a closed-form description; phones play it back
+// from the server clock. Nothing is sent per frame. Mounts are public: the phones lie on one table anyway.
 import { defineGame } from '../engine/index.js';
-import { MOUNTS, STANCES, cleanKit, angleFromU, speedFromU, resolveDuel, duelPoints, pairings, BYE_POINTS } from '../../public/shared/joust-model.js';
+import { SPECIES_KEYS, starter, options, chosen, resolveDuel, duelPoints, pairings, BYE_POINTS } from '../../public/shared/joust-model.js';
 
-export const JOUST = { rounds: 4, introMs: 2200, setupMs: 18000, preMs: 900, flightMs: 3400, resultMs: 3600, doneMs: 9000 };
+export const JOUST = { rounds: 5, introMs: 2200, setupMs: 20000, preMs: 900, flightMs: 3400, resultMs: 3600, doneMs: 9000, wild: 2 };
 
 export default defineGame({
   id: 'joust',
   name: 'Tiny Joust',
-  blurb: 'Pick a mount, set your lance, charge. Physics decides who falls off. Everyone duels at once.',
+  blurb: 'Start on a real animal, breed it with your neighbours\' mounts every round, and joust on whatever comes out.',
   needs: '2+ phones, any layout',
   minPlayers: 2,
   hz: 20,
   first: 'intro',
 
-  setup(g) { Object.assign(g.state, { round: 0, rounds: JOUST.rounds, lanes: [], note: '' }); Object.assign(g.data, { round: 0, kits: {}, locked: new Set() }); },
+  setup(g) { Object.assign(g.state, { round: 0, rounds: JOUST.rounds, lanes: [], mounts: {}, picks: {}, wild: [], seed: 1 }); Object.assign(g.data, { round: 0, locked: new Set() }); },
 
   phases: {
     intro: {
       ms: JOUST.introMs, next: 'setup',
       enter(g) {
         const s = g.state, d = g.data;
-        d.round++; s.round = d.round; s.note = '';
+        d.round++; s.round = d.round; s.picks = {}; s.seed = g.rand.int(2 ** 30);
+        s.wild = d.round > 1 ? Array.from({ length: JOUST.wild }, () => starter(g.rand.pick(SPECIES_KEYS))) : [];
         g.roster(() => ({ gain: 0 }));
-        s.lanes = pairings(g.players.map((p) => p.id), d.round - 1).map((l) => ({ a: l.a, b: l.b, la: false, lb: l.b === null }));
-        d.locked = new Set(); for (const l of s.lanes) if (l.b === null) d.locked.add(l.a);               // a bye is locked in already
-        for (const p of g.players) d.kits[p.id] ||= cleanKit();
+        s.lanes = pairings(g.players.map((p) => p.id), d.round - 1).map((l) => ({ a: l.a, b: l.b, la: false, lb: l.b === null }));        // lb: nobody to wait for
+        d.locked = new Set();
+        for (const p of g.players) s.mounts[p.id] ||= starter(g.rand.pick(SPECIES_KEYS));
+        for (const id of Object.keys(s.mounts)) if (!g.players.some((p) => p.id === id)) delete s.mounts[id];
       },
     },
     setup: {
       ms: JOUST.setupMs, next: 'charge',
       until(g) { return g.state.lanes.every((l) => g.data.locked.has(l.a) && (l.b === null || g.data.locked.has(l.b))); },
-      leave(g) { for (const l of g.state.lanes) { g.data.locked.add(l.a); if (l.b) g.data.locked.add(l.b); } },
+      leave(g) {
+        const s = g.state, next = {};
+        for (const p of g.players) next[p.id] = s.picks[p.id] ? chosen(s, p.id, s.picks[p.id]) : s.mounts[p.id];     // every child comes from this round's parents
+        s.mounts = next; s.picks = {};
+        for (const l of s.lanes) { g.data.locked.add(l.a); if (l.b) g.data.locked.add(l.b); }
+      },
     },
     charge: {
       ms: 30000, next: 'result',
@@ -45,8 +53,8 @@ export default defineGame({
         for (const l of s.lanes) {
           l.la = l.lb = true;
           if (l.b === null) continue;
-          const ka = d.kits[l.a], kb = d.kits[l.b], r = resolveDuel(ka, kb, g.rand.int(2 ** 30));
-          l.duel = { ka, kb, t0, ...r };
+          const ga = s.mounts[l.a], gb = s.mounts[l.b], r = resolveDuel(ga, gb, g.rand.int(2 ** 30));
+          l.duel = { ga, gb, t0, ...r };
           last = Math.max(last, r.impactT);
         }
         d.endAt = t0 + last * 1000 + JOUST.flightMs;
@@ -75,13 +83,8 @@ export default defineGame({
 
   input(g, player, m) {
     const s = g.state, d = g.data;
-    if (s.phase !== 'setup' || d.locked.has(player.id)) return;
-    if (!s.lanes.some((l) => l.a === player.id || l.b === player.id)) return;
-    const k = d.kits[player.id] ||= cleanKit();
-    if (m.k === 'm' && Object.hasOwn(MOUNTS, m.ph)) k.mount = m.ph;
-    else if (m.k === 's' && Object.hasOwn(STANCES, m.ph)) k.stance = m.ph;
-    else if (m.k === 'a' && m.u !== undefined) k.angle = angleFromU(m.u);
-    else if (m.k === 'p' && m.u !== undefined) k.speed = speedFromU(m.u);
+    if (s.phase !== 'setup' || d.locked.has(player.id) || !s.mounts[player.id]) return;
+    if (m.k === 'b' && typeof m.ph === 'string' && options(s, player.id).some((o) => o.key === m.ph)) s.picks[player.id] = m.ph;      // everyone breeds, also on a bye
     else if (m.k === 'l') {
       d.locked.add(player.id);
       for (const l of s.lanes) { if (l.a === player.id) l.la = true; if (l.b === player.id) l.lb = true; }
@@ -94,8 +97,8 @@ export default defineGame({
     d.locked?.delete(dev.id);
     for (const l of s.lanes || []) {
       if (l.duel) continue;                                                              // already charging: let the duel play out
-      if (l.a === dev.id) { l.a = l.b; l.b = null; l.la = true; l.lb = true; if (l.a) d.locked.add(l.a); }
-      else if (l.b === dev.id) { l.b = null; l.lb = true; d.locked.add(l.a); }
+      if (l.a === dev.id) { l.a = l.b; l.b = null; l.la = l.lb; l.lb = true; }
+      else if (l.b === dev.id) { l.b = null; l.lb = true; }
     }
     s.lanes = (s.lanes || []).filter((l) => l.a);
   },

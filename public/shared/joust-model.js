@@ -1,92 +1,143 @@
-// Tiny Joust rules, shared by the server (authority) and the phones (animation). Pure functions, no clocks.
+// Tiny Joust rules, shared by the server (authority) and the phones (animation and previews). Pure functions, no clocks.
+//
+// The knight and the lance never change. The mount does: everybody starts on a real animal, and before each later round you pick a
+// partner for it (another player's mount or a wild animal) and ride the child. A mount is a genome: a handful of numbers 0..1 (legs,
+// neck, horns, hop...) plus a few either/or parts (head, feet, tail). Its looks and its stats both follow from the genome.
+//
 // A duel runs on a 100-unit track: knight A starts at 0 riding right, knight B at 100 riding left. Everything is closed-form in t (seconds
-// since the charge), so the server resolves the whole duel the moment both knights are locked in and the phones just play it back.
+// since the charge), so the server resolves the whole duel at once and the phones just play it back.
 import { rng } from '../../src/engine/rng.js';
 
 export const TRACK = 100;
 export const LANCE = 12;                                             // lance length, units
 export const BODY = 3;                                               // half a knight's width, units
+export const PX = 3.2;                                               // art pixels per track unit (see games/joust.art.js)
+export const SHOULDER = 2.6, TORSO = 2.2, TARGET = 2.4;              // the knight: lance height and target centre above the saddle, target half height
+export const AIM_MAX = 14;                                           // degrees the knight can tip the lance to follow a taller or shorter opponent
 
-/** Mounts. h = saddle height, vmax = top speed (units/s), acc = how quickly it gets there, mass, stab = how well it keeps a rider on. */
-export const MOUNTS = {
-  goose: { id: 'goose', name: 'Goose', h: 6, vmax: 40, acc: 55, mass: 1.0, stab: 0.9, blurb: 'fast, tall, flappy' },
-  pig:   { id: 'pig',   name: 'Pig',   h: 3.5, vmax: 27, acc: 40, mass: 2.0, stab: 1.1, blurb: 'heavy, low, stubborn' },
-  llama: { id: 'llama', name: 'Llama', h: 7.5, vmax: 34, acc: 45, mass: 1.4, stab: 1.0, blurb: 'very tall, very smug' },
-  snail: { id: 'snail', name: 'Snail', h: 2, vmax: 11, acc: 14, mass: 3.0, stab: 1.35, blurb: 'slow. enormous. shell.' },
-  frog:  { id: 'frog',  name: 'Frog',  h: 4, vmax: 33, acc: 60, mass: 1.2, stab: 0.95, hop: 2.6, blurb: 'arrives in lurches' },
-};
-export const MOUNT_KEYS = Object.keys(MOUNTS);
-/** Stances. power = hit multiplier, stab = how hard you are to unseat, shoulder = lance height above the saddle, torso = where the target sits, w = target half height. */
-export const STANCES = {
-  lean: { id: 'lean', name: 'Lean', power: 1.25, stab: 0.7, shoulder: 1.8, torso: 1.3, w: 2.0 },
-  up:   { id: 'up',   name: 'Upright', power: 1.0, stab: 1.0, shoulder: 3.0, torso: 2.4, w: 2.4 },
-  duck: { id: 'duck', name: 'Duck', power: 0.75, stab: 1.35, shoulder: 1.0, torso: 0.9, w: 1.3 },
-};
-export const STANCE_KEYS = Object.keys(STANCES);
-export const ANGLE = { min: -35, max: 35 };                          // degrees; 0 = level
-export const SPEED_FACTOR = [0.6, 0.75, 0.9, 1.05, 1.2];            // speed setting 1..5
-export const KP = 0.02, KS = 42;                                  // power and stability scales (tuned with tools/joust-sim.mjs)
+/** Numeric genes, all 0..1. */
+export const GENES = ['legs', 'neck', 'bulk', 'len', 'horns', 'hop', 'shell', 'wing', 'ears'];
+/** Either/or genes and their values. */
+export const PARTS = { head: ['beak', 'snout', 'muzzle', 'wide', 'stalk'], feet: ['web', 'hoof', 'pad'], tail: ['feather', 'curl', 'puff', 'stub', 'none'], quad: [0, 1], spots: [0, 1] };
+export const GENE_NAMES = { legs: 'LEGS', neck: 'NECK', bulk: 'BULK', len: 'LONG', horns: 'HORNS', hop: 'HOP', shell: 'SHELL', wing: 'WINGS', ears: 'EARS' };
 
-export const DEFAULT_KIT = { mount: 'goose', stance: 'up', angle: 0, speed: 3 };
-/** A kit from untrusted input: unknown names fall back, numbers are clamped. */
-export function cleanKit(k = {}) {
-  const num = (v, lo, hi, d) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+/** The animals everybody starts from (and the wild partners on offer). */
+export const SPECIES = {
+  goose: { name: 'Goose', legs: 0.45, neck: 0.55, bulk: 0.3, len: 0.5, horns: 0, hop: 0, shell: 0, wing: 0.9, ears: 0, head: 'beak', feet: 'web', tail: 'feather', quad: 0, spots: 0, c1: '#fff6e6', c2: '#ffa53c' },
+  pig:   { name: 'Pig', legs: 0.14, neck: 0, bulk: 0.75, len: 0.6, horns: 0, hop: 0, shell: 0, wing: 0, ears: 0.6, head: 'snout', feet: 'hoof', tail: 'curl', quad: 1, spots: 0, c1: '#ff7aa8', c2: '#ffc4dc' },
+  llama: { name: 'Llama', legs: 0.8, neck: 0.8, bulk: 0.45, len: 0.45, horns: 0, hop: 0, shell: 0, wing: 0, ears: 0.8, head: 'muzzle', feet: 'hoof', tail: 'puff', quad: 1, spots: 1, c1: '#f3dfb8', c2: '#fff3dc' },
+  snail: { name: 'Snail', legs: 0, neck: 0.25, bulk: 0.15, len: 0.7, horns: 0, hop: 0, shell: 1, wing: 0, ears: 0, head: 'stalk', feet: 'pad', tail: 'none', quad: 0, spots: 0, c1: '#f4cf8e', c2: '#ff8a5c' },
+  frog:  { name: 'Frog', legs: 0.2, neck: 0, bulk: 0.5, len: 0.25, horns: 0, hop: 1, shell: 0, wing: 0, ears: 0, head: 'wide', feet: 'pad', tail: 'none', quad: 1, spots: 0, c1: '#58c98b', c2: '#b9e769' },
+  goat:  { name: 'Goat', legs: 0.5, neck: 0.3, bulk: 0.4, len: 0.4, horns: 0.85, hop: 0.15, shell: 0, wing: 0, ears: 0.5, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, spots: 0, c1: '#cfd0dc', c2: '#fff3dc' },
+};
+export const SPECIES_KEYS = Object.keys(SPECIES);
+export const starter = (key) => ({ ...SPECIES[Object.hasOwn(SPECIES, key) ? key : 'goose'], gen: 1 });
+
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const r2 = (v) => Math.round(v * 100) / 100;
+export function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const hexMix = (a, b, w) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * w + parseInt(b.slice(i, i + 2), 16) * (1 - w)).toString(16).padStart(2, '0')).join('');
+/** "Goose" + "Llama" = "Goosma": the front of one name and the back of the other. */
+export function blendName(a, b) {
+  const cut = (s, front) => { const n = Math.max(2, Math.ceil(s.length / 2)); return front ? s.slice(0, n) : s.slice(-n); };
+  const mix = (p, q) => { const s = (cut(p, true) + cut(q, false).toLowerCase()).replace(/(.)\1\1+/g, '$1$1').slice(0, 9); return s[0].toUpperCase() + s.slice(1); };
+  const s = mix(a, b), taken = (n) => n === a || n === b || Object.values(SPECIES).some((sp) => sp.name === n);
+  return !taken(s) ? s : !taken(mix(b, a)) ? mix(b, a) : (s.slice(0, 7) + 'ox');                // Goat + Goose must not come out as a plain Goose
+}
+/**
+ * The child of two mounts. Every number lands somewhere between the parents and drifts a little; one gene per child jumps (that is where
+ * horns on a goose come from). Either/or parts come from one parent or the other. Same parents and seed, same child.
+ */
+export function breed(a, b, seed = 1) {
+  const R = rng(seed), c = { name: blendName(a.name, b.name), gen: Math.max(a.gen || 1, b.gen || 1) + 1 }, jump = R.pick(GENES);
+  for (const k of GENES) {
+    const w = R.range(0.15, 0.85); let v = a[k] * w + b[k] * (1 - w) + R.range(-0.07, 0.07);
+    if (k === jump) v += R.chance(0.7) ? R.range(0.2, 0.4) : -R.range(0.2, 0.4);
+    c[k] = r2(clamp(v));
+  }
+  for (const k of Object.keys(PARTS)) c[k] = R.chance(0.5) ? a[k] : b[k];
+  c.c1 = hexMix(a.c1, b.c1, R.range(0.25, 0.75)); c.c2 = R.chance(0.5) ? a.c2 : b.c2;
+  return c;
+}
+/** A genome from anywhere made safe: numbers clamped, parts from the lists. */
+export function cleanGenome(g = {}) {
+  const out = { name: String(g.name || 'Beast').slice(0, 9), gen: clamp(Math.round(g.gen) || 1, 1, 99) };
+  for (const k of GENES) out[k] = r2(clamp(Number.isFinite(g[k]) ? g[k] : 0));
+  for (const [k, list] of Object.entries(PARTS)) out[k] = list.includes(g[k]) ? g[k] : list[0];
+  for (const k of ['c1', 'c2']) out[k] = /^#[0-9a-f]{6}$/i.test(g[k]) ? g[k] : '#cccccc';
+  return out;
+}
+
+/** Shape of a mount in art pixels (x forward from the middle, y up from the ground). The art draws from this and the stats read the saddle height off it. */
+export function geom(g) {
+  const slug = g.legs < 0.06, leg = slug ? 0 : 1.5 + g.legs * 15, rb = 4.4 + g.bulk * 3.2, hl = 5 + g.len * 6, cy = slug ? rb * 0.72 : rb * 0.78 + leg;
+  const seatX = -1 + g.shell * 5, seatY = cy + rb * (slug ? 0.62 : 0.86);
+  const nl = 1.5 + g.neck * 21, nx = hl * 0.8 + 1, ny = cy + rb * 0.35, hx = nx + 2.5 + nl * 0.36, hy = ny + 1.5 + nl * 0.93, hr = 3.5 + g.bulk * 0.7;
+  return { slug, leg, rb, hl, cy, seatX, seatY, nl, nx, ny, hx, hy, hr, top: hy + hr + g.horns * 8 + g.ears * 5 };
+}
+/** What a genome does on the track. h saddle height, vmax and acc speed, mass, stab how well a rider stays on, hop bounce, guard how much of a lance the neck takes, gore horn strength, armour shell. */
+export function stats(g) {
+  const h = geom(g).seatY / PX;
+  const vmax = clamp(22 + g.legs * 14 + g.wing * 5 + g.hop * 8 - g.bulk * 4 - g.shell * 9 - g.neck * 3 - g.horns * 4, 9, 46);
   return {
-    mount: Object.hasOwn(MOUNTS, k.mount) ? k.mount : DEFAULT_KIT.mount,
-    stance: Object.hasOwn(STANCES, k.stance) ? k.stance : DEFAULT_KIT.stance,
-    angle: Math.round(num(k.angle, ANGLE.min, ANGLE.max, 0)),
-    speed: Math.round(num(k.speed, 1, 5, 3)),
+    h: r2(h), vmax: r2(vmax), acc: r2(vmax * 1.4), mass: r2(0.8 + g.bulk * 1.5 + g.shell * 1.1 + g.len * 0.4 + g.horns * 0.3),
+    stab: r2(0.85 + g.bulk * 0.4 + g.shell * 0.1 + g.len * 0.1 - g.legs * 0.12 - g.hop * 0.08 + g.wing * 0.22), hop: r2(g.hop * 3),
+    guard: r2(g.neck * 0.25), gore: r2(g.horns), armour: r2(g.shell * 0.6),
   };
 }
-/** u in 0..1 from a slider <-> the setting. */
-export const angleFromU = (u) => Math.round(ANGLE.min + Math.max(0, Math.min(1, u)) * (ANGLE.max - ANGLE.min));
-export const speedFromU = (u) => 1 + Math.min(4, Math.floor(Math.max(0, Math.min(1, u)) * 5));
+/** Five bars for the fitting room, each 0..1. */
+export function bars(g) {
+  const s = stats(g);
+  return [['SPEED', (s.vmax - 9) / 37], ['HEIGHT', (s.h - 1.5) / 7], ['WEIGHT', (s.mass - 0.8) / 3.2], ['GRIP', (s.stab - 0.55) / 0.95], ['HORNS', s.gore], ['HOP', g.hop]].map(([k, v]) => [k, clamp(v)]);
+}
 
-/** Distance a knight has covered t seconds after the charge starts. */
+/** Distance covered t seconds after the charge starts. k = stats plus a phase for the hop. */
 export function runX(k, t) {
   if (t <= 0) return 0;
-  const m = MOUNTS[k.mount], vmax = m.vmax * SPEED_FACTOR[k.speed - 1], ta = vmax / m.acc;
-  let x = t < ta ? 0.5 * m.acc * t * t : 0.5 * m.acc * ta * ta + vmax * (t - ta);
-  if (m.hop) x += m.hop * (Math.sin(t * 9 + (k.phase || 0)) - Math.sin(k.phase || 0));         // the frog does not so much run as arrive
+  const ta = k.vmax / k.acc;
+  let x = t < ta ? 0.5 * k.acc * t * t : 0.5 * k.acc * ta * ta + k.vmax * (t - ta);
+  if (k.hop) x += k.hop * 0.8 * (Math.sin(t * 9 + (k.phase || 0)) - Math.sin(k.phase || 0));       // a hopper does not so much run as arrive
   return x;
 }
-export const runV = (k, t) => (runX(k, t + 0.01) - runX(k, Math.max(0, t - 0.01))) / (t < 0.01 ? 0.02 : 0.02);
-/** Track position (0..100, left to right) of the knight on side 'a' (from the left) or 'b' (from the right). */
+export const runV = (k, t) => (runX(k, t + 0.01) - runX(k, Math.max(0, t - 0.01))) / 0.02;
 export const trackX = (k, side, t) => (side === 'a' ? runX(k, t) : TRACK - runX(k, t));
+/** How high the hop lifts the saddle at time t. */
+export const hopY = (k, t) => (k.hop && t > 0 ? k.hop * Math.abs(Math.sin(t * 4.5 + (k.phase || 0) / 2)) : 0);
+export const kitOf = (g, phase = 0) => ({ ...stats(g), phase });
 
+export const KP = 0.04, KS = 42, KG = 0.012;                    // lance power, stability and horn scales (tuned with tools/joust-sim.mjs)
 const rad = (d) => (d * Math.PI) / 180;
-/** Lance tip height above the ground, for a knight with this kit. */
-export const tipHeight = (k) => MOUNTS[k.mount].h + STANCES[k.stance].shoulder + LANCE * Math.sin(rad(k.angle));
-export const torsoHeight = (k) => MOUNTS[k.mount].h + STANCES[k.stance].torso;
-export const reach = (k) => LANCE * Math.cos(rad(k.angle));
 
 /**
- * Play a duel to its end. a and b are cleaned kits. Returns when the lances meet (impactT, seconds after the charge), who hit whom and how
- * hard, who falls (with launch velocities in track units/s), and the outcome: 'a' | 'b' (someone unseated), 'tie' (both did),
- * 'clashA' | 'clashB' (nobody fell, the harder hit wins), 'pass' (both missed, or equal clash).
+ * Play a duel to its end. ga and gb are genomes. Returns when the knights meet (impactT), each side's aim (degrees), whether its lance
+ * hit and how hard, whether its horns connected, who falls (with launch velocities), and the outcome: 'a' | 'b' (someone unseated),
+ * 'tie' (both), 'clashA' | 'clashB' (nobody fell, the harder blow wins), 'pass' (nothing landed).
  */
-export function resolveDuel(a, b, seed = 1) {
-  const R = rng(seed), ka = { ...a, phase: R.range(0, 6.28) }, kb = { ...b, phase: R.range(0, 6.28) };
-  const contact = (t) => runX(ka, t) + runX(kb, t) >= TRACK - 2 * BODY - Math.max(reach(ka), reach(kb));
-  let t = 0; while (t < 14 && !contact(t)) t += 0.004;
-  const vA = runV(ka, t), vB = runV(kb, t), wobA = R.range(-1, 1) * 0.35 * a.speed, wobB = R.range(-1, 1) * 0.35 * b.speed, jitA = 0.85 + 0.3 * R(), jitB = 0.85 + 0.3 * R();
-  const strike = (att, def, vAtt, wob) => {
-    const sd = STANCES[def.stance], dh = tipHeight(att) + wob - torsoHeight(def), edge = sd.w + 2.2, hit = Math.abs(dh) <= edge;
-    if (!hit) return { hit: false, dh: Math.round(dh * 10) / 10, power: 0 };
-    const acc = 1 - 0.5 * (Math.abs(dh) / edge), m = MOUNTS[att.mount];
-    const power = KP * (vA + vB) ** 2 * Math.sqrt(m.mass) * acc * STANCES[att.stance].power * Math.max(0.4, Math.cos(rad(att.angle)));
-    return { hit: true, dh: Math.round(dh * 10) / 10, power: Math.round(power * 100) / 100 };
+export function resolveDuel(ga, gb, seed = 1) {
+  const R = rng(seed), ka = kitOf(ga, r2(R.range(0, 6.28))), kb = kitOf(gb, r2(R.range(0, 6.28)));
+  const contact = (t) => runX(ka, t) + runX(kb, t) >= TRACK - 2 * BODY - LANCE;
+  let t = 0; while (t < 16 && !contact(t)) t += 0.004;
+  const va = Math.max(4, runV(ka, t)), vb = Math.max(4, runV(kb, t)), ya = ka.h + hopY(ka, t), yb = kb.h + hopY(kb, t), jitA = 0.85 + 0.3 * R(), jitB = 0.85 + 0.3 * R();
+  const strike = (att, def, yAtt, yDef, vAtt, vDef) => {
+    const close = vAtt + 0.45 * vDef;                                    // your own speed is most of your blow
+    // the knight tips the lance toward where the opponent's saddle normally is; a hop at the wrong moment is what makes it miss
+    const aim = clamp((Math.atan2(def.h + TORSO - att.h - SHOULDER, LANCE) * 180) / Math.PI, -AIM_MAX, AIM_MAX);
+    const dh = att.h + (yAtt - att.h) * 0.4 + SHOULDER + LANCE * Math.sin(rad(aim)) + R.range(-1, 1) * 0.9 - (yDef + TORSO), edge = TARGET + 1.6, hit = Math.abs(dh) <= edge;
+    const lance = hit ? KP * close ** 2 * Math.sqrt(att.mass) * (1 - 0.5 * Math.abs(dh) / edge) * (1 - def.guard) * (1 - def.armour * 0.55) : 0;
+    const horn = att.gore > 0.12 ? KG * close ** 2 * Math.sqrt(att.mass) * att.gore * (1 - def.armour) : 0;
+    return { aim: Math.round(aim), hit, dh: Math.round(dh * 10) / 10, gored: horn > 0, power: r2(lance + horn) };
   };
-  const sa = strike(ka, kb, vA, wobA), sb = strike(kb, ka, vB, wobB);                 // sa: a's lance on b
-  const stabA = KS * STANCES[a.stance].stab * MOUNTS[a.mount].stab * jitA, stabB = KS * STANCES[b.stance].stab * MOUNTS[b.mount].stab * jitB;
-  const bFalls = sa.hit && sa.power > stabB, aFalls = sb.hit && sb.power > stabA;
+  const sa = strike(ka, kb, ya, yb, va, vb), sb = strike(kb, ka, yb, ya, vb, va);                 // sa: a's blow on b
+  const stabA = KS * ka.stab * ka.mass ** 0.4 * jitA, stabB = KS * kb.stab * kb.mass ** 0.4 * jitB;
+  // both blows land at once; when both would unseat, the clearly harder one wins and the other knight hangs on
+  const ra0 = sa.power / stabB, rb0 = sb.power / stabA, bFalls = ra0 > 1 && ra0 >= rb0 * 0.9, aFalls = rb0 > 1 && rb0 >= ra0 * 0.9;
   const launch = (power, stab, dir) => ({ vx: dir * Math.round(12 + 0.9 * (power - stab) + 0.35 * power), vy: Math.round(16 + 0.5 * power), spin: dir * (4 + (power % 3)) });
   let outcome;
   if (aFalls && bFalls) outcome = 'tie'; else if (bFalls) outcome = 'a'; else if (aFalls) outcome = 'b';
-  else if (!sa.hit && !sb.hit) outcome = 'pass';
-  else { const ra = sa.hit ? sa.power / stabB : 0, rb = sb.hit ? sb.power / stabA : 0; outcome = Math.abs(ra - rb) < 0.03 ? 'pass' : ra > rb ? 'clashA' : 'clashB'; }
+  else if (!sa.power && !sb.power) outcome = 'pass';
+  else { const ra = sa.power / stabB, rb = sb.power / stabA; outcome = Math.abs(ra - rb) < 0.03 ? 'pass' : ra > rb ? 'clashA' : 'clashB'; }
   return {
-    impactT: Math.round(t * 1000) / 1000, seed, phases: { a: Math.round(ka.phase * 100) / 100, b: Math.round(kb.phase * 100) / 100 },
+    impactT: Math.round(t * 1000) / 1000, seed, phases: { a: ka.phase, b: kb.phase },
     a: { ...sa, stab: Math.round(stabA * 10) / 10, falls: aFalls, fly: aFalls ? launch(sb.power, stabA, -1) : null },
     b: { ...sb, stab: Math.round(stabB * 10) / 10, falls: bFalls, fly: bFalls ? launch(sa.power, stabB, 1) : null },
     outcome,
@@ -106,4 +157,23 @@ export function pairings(ids, round) {
   const out = [];
   for (let i = 0; i < n / 2; i++) { const x = arr[i], y = arr[n - 1 - i]; out.push(x === null ? { a: y, b: null } : { a: x, b: y }); }
   return out;
+}
+
+// ------------------------------------------------------------------ choosing (the same code runs on the phone for the preview and on the server for real)
+/**
+ * What player `me` can pick this round, from the public state s = { round, seed, players, mounts, wild }.
+ * Round 1: the starting animals. Later: keep your mount, or breed it with another player's mount or a wild animal. key is what goes over the wire.
+ */
+export function options(s, me) {
+  if (s.round <= 1) return SPECIES_KEYS.map((k) => ({ key: k, label: SPECIES[k].name, g: starter(k), child: starter(k) }));
+  const mine = s.mounts[me], out = [{ key: 'x', label: 'Keep', g: null, child: mine }];
+  const add = (key, label, g, color) => out.push({ key, label, g, color, child: breed(mine, g, hashStr(`${s.seed}|${me}|${key}`)) });
+  s.players.forEach((p, i) => { if (p.id !== me && s.mounts[p.id]) add('p' + i, p.name, s.mounts[p.id], p.color); });
+  (s.wild || []).forEach((g, i) => add('w' + i, 'Wild ' + g.name, g));
+  return out.slice(0, 9);
+}
+/** The mount `me` rides after picking `key` (unknown key: no change). */
+export function chosen(s, me, key) {
+  const o = options(s, me).find((q) => q.key === key);
+  return o ? o.child : s.mounts[me];
 }

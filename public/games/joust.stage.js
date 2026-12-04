@@ -4,20 +4,20 @@ import { initKit, tickKit, word, burst, shout, pill, card, hex } from '../lib/ki
 import { WORLDS, ACCENTS } from '../shared/palette.js';
 import { INK } from '../lib/pixel.js';
 import * as A from './joust.art.js';
-import { MOUNTS, STANCES, TRACK } from '../shared/joust-model.js';
-import { ui, panel, pose, sync, angleU, speedU, verdict } from './joust.ui.js';
+import { stats, bars, geom, starter, TRACK, SHOULDER } from '../shared/joust-model.js';
+import { ui, panel, pose, sync, preview, verdict } from './joust.ui.js';
 
 const WORLD = WORLDS.joust;
 export const stage = { background: WORLD.a, create, update };
 
 function create(scene, f) {
   initKit(scene, f, WORLD);
-  for (const k of Object.keys(MOUNTS)) A.mountTexture(scene, k);
+  const blank = A.mountTexture(scene, starter('goose')); scene.blank = blank;
   A.tiltTexture(scene);
-  Object.assign(scene, { lanesG: scene.add.graphics(), objs: [], decor: [], laneKey: '', worldKey: '', bannerKey: '', pan: scene.add.graphics(), pw: {}, rows: [], icons: {} });
+  Object.assign(scene, { lanesG: scene.add.graphics(), objs: [], decor: [], laneKey: '', worldKey: '', bannerKey: '', pan: scene.add.graphics(), pw: {}, rows: [], icons: [] });
   scene.world.addAt(scene.lanesG, 1);
   scene.ui.add(scene.pan);
-  for (const k of Object.keys(MOUNTS)) { scene.icons[k] = scene.add.image(0, 0, 'jm2_' + k, 0).setOrigin(0.5, A.MG / A.MH).setVisible(false); scene.ui.add(scene.icons[k]); }
+  for (let i = 0; i < 9; i++) { scene.icons[i] = scene.add.image(0, 0, blank, 0).setOrigin(0.5, A.MG / A.MH).setVisible(false); scene.ui.add(scene.icons[i]); }
   scene.pill = pill(scene);
 }
 
@@ -45,7 +45,7 @@ function build(scene, f, s, W, n) {
       const pl = s.players.find((p) => p.id === id); if (!pl) continue;
       const acc = accentOf(pl, s) === pl.color ? '#fff3dc' : accentOf(pl, s);
       const pen = img(A.pennantTexture(scene, pl.color), 0).setOrigin(0.2, 1).setScale(sc).setFlipX(side === 'b').setPosition(side === 'a' ? 5 : W.w - 5, gy); scene.decor.push(pen);
-      const mount = img('jm2_goose', 0).setOrigin(0.5, A.MG / A.MH).setScale(sc);
+      const mount = img(scene.blank, 0).setOrigin(0.5, A.MG / A.MH).setScale(sc);
       const saddle = img(A.saddleTexture(scene, pl.color, acc), 0).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH).setScale(sc);
       const rider = img(A.riderTexture(scene, pl.color, acc), 0).setOrigin(A.RCX / A.RW, A.RCY / A.RH).setScale(sc);
       const lance = img(A.lanceTexture(scene, pl.color), 0).setScale(sc);
@@ -64,30 +64,26 @@ function update(scene, f) {
   const lk = `${s.round}|${s.lanes.map((l) => l.a + '/' + l.b).join(',')}|${s.players.length}`;
   if (lk !== scene.laneKey) { scene.laneKey = lk; build(scene, f, s, W, n); }
   tickKit(scene, f);
-  const FILL = window.Phaser.TintModes.FILL, MULT = window.Phaser.TintModes.MULTIPLY;
   for (const o of scene.objs) {
     const lane = s.lanes[o.lane]; if (!lane) continue;
-    const gy = o.lane * lh + lh * 0.66, d = lane.duel, mine = o.id === f.me;
+    const gy = o.lane * lh + lh * 0.66, d = lane.duel;
     const pl = s.players.find((p) => p.id === o.id);
-    const idle = { x: o.side === 'a' ? 0 : TRACK, k: mine ? ui.kit : { mount: 'goose', stance: 'up', angle: 0 }, dir: o.side === 'a' ? 1 : -1, impact: false, t: -1, hit: false };
-    const base = idle.k, M0 = MOUNTS[base.mount];
-    idle.rider = { x: idle.x, y: M0.h + 2, rot: 0, down: false }; idle.lance = { x: idle.x, y: M0.h + STANCES[base.stance].shoulder, ang: base.angle, len: 12, broken: false };
-    const p = d ? pose(d, o.side, f.now) : idle, M = MOUNTS[p.k.mount], kind = p.k.mount, flip = p.dir < 0;
-    const secret = !d && !mine && s.phase === 'setup';
-    const hop = M.hop && p.running ? Math.abs(Math.sin(f.now / 90)) * 1.6 : 0;
-    const travelled = Math.abs(p.x - idle.x), frame = p.running ? 1 + Math.floor(((travelled / A.STRIDE[kind]) % 1) * 4) : 0, bob = A.mountBob(kind, frame) / A.PX;
-    const breathe = p.running ? 0 : Math.sin(f.now / 420 + o.lane) * 0.12;
-    o.mount.setTexture('jm2_' + kind, frame).setFlipX(flip).setPosition(X(p.x), gy - hop * mmU);
-    if (secret !== o.secret) { o.secret = secret; for (const im of [o.mount, o.saddle, o.rider]) { if (secret) im.setTint(0x5a3a6e).setTintMode(FILL); else im.clearTint().setTintMode(MULT); } }
-    const seat = A.SEAT[kind], up = (y) => gy - (y + hop + bob) * mmU;
+    const G0 = s.mounts[o.id] || starter('goose'), h0 = stats(G0).h, x0 = o.side === 'a' ? 0 : TRACK;
+    const idle = { x: x0, g: G0, dir: o.side === 'a' ? 1 : -1, impact: false, t: -1, hit: false, hop: 0, running: false, rider: { x: x0, y: h0 + 2, rot: 0, down: false }, lance: { x: x0, y: h0 + SHOULDER, ang: 0, len: 12, broken: false } };
+    const p = d ? pose(d, o.side, f.now) : idle, G = p.g, m = geom(G), M = { h: m.seatY / A.PX }, flip = p.dir < 0, hop = p.hop;
+    const travelled = Math.abs(p.x - x0), frame = p.running ? 1 + Math.floor(((travelled / A.stride(G)) % 1) * 4) : 0, bob = A.mountBob(G, frame) / A.PX;
+    const breathe = p.running ? 0 : Math.sin(f.now / 420 + o.lane) * 0.12, mk = A.mountKey(G);
+    if (mk !== o.mk) { o.mk = mk; A.mountTexture(scene, G); }
+    o.mount.setTexture(mk, frame).setFlipX(flip).setPosition(X(p.x), gy - hop * mmU);
+    const seat = [m.seatX], up = (y) => gy - (y + hop + bob) * mmU;
     o.saddle.setFlipX(flip).setPosition(X(p.x) + p.dir * seat[0] * sc, up(M.h));
     const res = d ? (o.side === 'a' ? d.a : d.b) : null, thrown = !!(d && p.impact && res.falls);
     const mood = p.rider.down ? 'dead' : thrown || p.rider.y > M.h + 3 ? 'shock' : 'normal';
     o.punch *= 0.86;
-    o.rider.setFrame(A.riderFrame(p.rider.down ? 'up' : p.k.stance, mood)).setFlipX(flip)
+    o.rider.setFrame(A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood)).setFlipX(flip)
       .setPosition(X(p.rider.x) + (thrown ? 0 : p.dir * seat[0] * sc) - p.dir * o.punch * mmU, thrown ? gy - (p.rider.y + hop) * mmU : up(p.rider.y + breathe))
       .setRotation(-p.rider.rot * p.dir + (p.running ? 0.07 * p.dir : 0) - o.punch * 0.12 * p.dir);
-    const showLance = !secret && (!p.rider.down || p.lance.broken), a = (p.lance.ang * Math.PI) / 180;
+    const showLance = !p.rider.down || p.lance.broken, a = (p.lance.ang * Math.PI) / 180;
     o.lance.setVisible(showLance).setFrame(p.lance.broken ? 1 : 0).setFlipX(flip).setOrigin(flip ? 1 - A.L_OX / A.LW : A.L_OX / A.LW, A.L_OY / A.LH)
       .setPosition(X(p.lance.x) + (thrown ? 0 : p.dir * seat[0] * sc), thrown ? gy - (p.lance.y + hop) * mmU : up(p.lance.y + breathe)).setRotation(-a * p.dir);
     // clash
@@ -110,47 +106,52 @@ function update(scene, f) {
 function hud(scene, f, s, v) {
   const me = s.players.find((p) => p.id === f.me);
   if (me) scene.pill.set(`${me.name} ${me.score}p  R${s.round}/${s.rounds}`, me.color); else scene.pill.hide();
-  const used = new Set(), P = ui.active ? panel(v.dw, v.dh) : null, G = scene.pan.clear();
+  const used = new Set(), P = ui.active ? panel(v.dw, v.dh, ui.opts.length) : null, G = scene.pan.clear();
   const lab = (key, x, y, str, size, color = '#ffffff') => {
     const w = scene.pw[key] || (scene.pw[key] = word(scene, scene.ui, 0, 0, ' ', size, color)); used.add(key);
     w.setText(str).setVisible(true).setPosition(x, y); w.setColor(color); return w;
   };
   if (scene.prev) for (const im of Object.values(scene.prev)) im.setVisible(!!P);
+  scene.icons.forEach((im, i) => im.setVisible(!!P && i < ui.opts.length));
   if (P) {
-    const k = ui.kit, top = P.mounts[0].y - 6;
-    // the fitting room: your knight, large, above the controls. Only this phone sees it.
+    const mine = s.mounts[f.me], kid = preview(f), top = P.top - 5, box = (r, on, c = 0xff8a5c) => { G.fillStyle(on ? c : 0x2e1f3e, on ? 1 : 0.8).fillRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4).lineStyle(0.6, hex(INK), 1).strokeRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4); };
+    // the fitting room: the mount you are about to ride, large, with what it is good at. Only this phone shows it.
     G.fillStyle(hex(WORLD.a), 1).fillRect(0, 17, v.dw, v.dh - 17);
-    G.fillStyle(0xf6e3c0, 0.8).fillRoundedRect(6, top - 4.5, v.dw - 12, 5, 2.5);
+    G.fillStyle(0xf6e3c0, 0.8).fillRoundedRect(3, top - 4.5, v.dw * 0.6, 5, 2.5);
     if (!scene.prev && me) {
       const acc = accentOf(me, s) === me.color ? '#fff3dc' : accentOf(me, s), im = (key) => { const o = scene.add.image(0, 0, key, 0); scene.ui.add(o); return o; };
-      scene.prev = { mount: im('jm2_goose').setOrigin(0.5, A.MG / A.MH), saddle: im(A.saddleTexture(scene, me.color, acc)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
+      scene.prev = { mount: im(scene.blank).setOrigin(0.5, A.MG / A.MH), saddle: im(A.saddleTexture(scene, me.color, acc)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
         rider: im(A.riderTexture(scene, me.color, acc)).setOrigin(A.RCX / A.RW, A.RCY / A.RH), lance: im(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH) };
     }
-    if (scene.prev) {
-      const M = MOUNTS[k.mount], ps = Math.min(0.7, (top - 22) / 50, (v.dw - 10) / 76), u = ps * A.PX, gy = top - 3, cx = v.dw / 2 - 6 * ps;
-      const frame = 1 + Math.floor(((f.now / (900 - k.speed * 110)) % 1) * 4), bob = A.mountBob(k.mount, frame) / A.PX, seat = A.SEAT[k.mount], sx = cx + seat[0] * ps, up = (y) => gy - (y + bob) * u;
-      scene.prev.mount.setTexture('jm2_' + k.mount, frame).setScale(ps).setPosition(cx, gy);
-      scene.prev.saddle.setScale(ps).setPosition(sx, up(M.h));
-      scene.prev.rider.setFrame(A.riderFrame(k.stance, 'normal')).setScale(ps).setPosition(sx, up(M.h + 2));
-      scene.prev.lance.setScale(ps).setPosition(sx, up(M.h + STANCES[k.stance].shoulder)).setRotation((-k.angle * Math.PI) / 180);
+    if (scene.prev && kid) {
+      const m = geom(kid), cx = 3 + v.dw * 0.2, ps = Math.min(0.62, (top - 27) / (m.top + 8), (v.dw * 0.64 - cx) / (m.seatX + 44)), u = ps * A.PX, gy = top - 3;
+      const frame = 1 + Math.floor(((f.now / 620) % 1) * 4), bob = A.mountBob(kid, frame) / A.PX, sx = cx + m.seatX * ps, h = m.seatY / A.PX, up = (y) => gy - (y + bob) * u;
+      scene.prev.mount.setTexture(A.mountTexture(scene, kid), frame).setScale(ps).setPosition(cx, gy);
+      scene.prev.saddle.setScale(ps).setPosition(sx, up(h));
+      scene.prev.rider.setFrame(A.riderFrame('up', 'normal')).setScale(ps).setPosition(sx, up(h + 2));
+      scene.prev.lance.setScale(ps).setPosition(sx, up(h + SHOULDER));
+      lab('kid', 3 + v.dw * 0.3, 20, kid.name.toUpperCase(), 3.6, '#fff3dc'); lab('gen', 3 + v.dw * 0.3, 24.2, s.round <= 1 ? 'pick your animal' : ui.sel && ui.sel !== 'x' ? 'the child' : 'your mount', 2.2, '#2e1f3e');
+      const bx = v.dw * 0.66, bw = v.dw - bx - 3, was = mine && s.round > 1 ? bars(mine) : null;
+      bars(kid).forEach(([name, val], i) => {
+        const y = 19 + i * 5.4; G.fillStyle(0x2e1f3e, 0.8).fillRoundedRect(bx, y, bw, 4.4, 1.2); G.fillStyle(0xffd84d, 1).fillRoundedRect(bx, y, Math.max(1.6, bw * val), 4.4, 1.2);
+        if (was) G.fillStyle(0xffffff, 1).fillRect(bx + bw * was[i][1] - 0.3, y - 0.4, 0.6, 5.2);                        // where your current mount stands
+        lab('bar' + i, bx + bw / 2, y + 1.9, name, 2.1);
+      });
     }
-    G.fillStyle(0x2e1f3e, 0.35).fillRoundedRect(1, P.mounts[0].y - 4, v.dw - 2, v.dh - P.mounts[0].y + 3, 2);
-    const box = (r, on, c = 0xff8a5c) => { G.fillStyle(on ? c : 0x2e1f3e, on ? 1 : 0.8).fillRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4).lineStyle(0.6, hex(INK), 1).strokeRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4); };
-    const is = Math.min((P.mounts[0].w - 1.5) / 44, (P.mounts[0].h - 4.5) / 46);
-    for (const m of P.mounts) { box(m, k.mount === m.k); scene.icons[m.k].setVisible(true).setScale(is).setPosition(m.x + m.w / 2 - 2 * is, m.y + m.h - 3.6); lab('m' + m.k, m.x + m.w / 2, m.y + m.h - 2.6, MOUNTS[m.k].name.slice(0, 5), 2.1); }
-    for (const m of P.stances) { box(m, k.stance === m.k); lab('s' + m.k, m.x + m.w / 2, m.y + m.h / 2 - 1.5, STANCES[m.k].name, 3.2); }
-    for (const [key, r, u, text] of [['a', P.angle, angleU(k), `LANCE ${k.angle > 0 ? '+' : ''}${k.angle}`], ['p', P.speed, speedU(k), `SPEED ${k.speed}/5`]]) {
-      box(r, false); G.fillStyle(0xffd84d, 1).fillRoundedRect(r.x + 0.4, r.y, Math.max(2, (r.w - 0.8) * u), r.h, 1.4);
-      lab('sl' + key, r.x + r.w / 2, r.y + r.h / 2 - 1.5, text, 3.2, '#ffffff');
-    }
-    box(P.lock, true, 0x58c98b); lab('lock', P.lock.x + P.lock.w / 2, P.lock.y + P.lock.h / 2 - 1.8, 'LOCK IN', 3.8, '#0b4d36');
-    lab('help', v.dw / 2, 19.5, MOUNTS[k.mount].blurb, 2.6, '#fff3dc');
+    G.fillStyle(0x2e1f3e, 0.35).fillRoundedRect(1, P.top - 3, v.dw - 2, v.dh - P.top + 2, 2);
+    const cell = P.cells[0], is = Math.min((cell.w - 2) / 50, (cell.h - 4) / 48);
+    ui.opts.forEach((o, i) => {
+      const c = P.cells[i], G1 = o.g || mine || o.child, m = geom(G1), k = Math.min(is, (c.h - 4.5) / (m.top + 1));
+      box(c, ui.sel === o.key);
+      scene.icons[i].setTexture(A.mountTexture(scene, G1), 0).setScale(k).setPosition(c.x + c.w / 2 - 3 * k, c.y + c.h - 3.6);
+      lab('o' + i, c.x + c.w / 2, c.y + c.h - 2.4, o.label.slice(0, 11), 2.1, o.color || '#ffffff');
+    });
+    lab('ask', v.dw / 2, P.top - 1.2, s.round <= 1 ? 'START ON' : 'BREED WITH', 2.2, '#fff3dc');
+    box(P.lock, true, 0x58c98b); lab('lock', P.lock.x + P.lock.w / 2, P.lock.y + P.lock.h / 2 - 1.8, 'RIDE!', 3.8, '#0b4d36');
     lab('time', v.dw - 8, 12, `${Math.max(0, Math.ceil((s.endsAt - f.now) / 1000)) || ''}`, 4, '#ffd84d');
   } else if (s.phase === 'setup') {
-    const lane = s.lanes.find((l) => l.a === f.me || l.b === f.me);
-    lab('wait', v.dw / 2, v.dh - 20, lane ? 'LOCKED. Waiting...' : 'Spectating', 3.6, '#fff3dc');
+    lab('wait', v.dw / 2, v.dh - 20, s.mounts[f.me] ? 'Waiting for the others...' : 'Spectating', 3.6, '#fff3dc');
   }
-  if (!P) for (const im of Object.values(scene.icons)) im.setVisible(false);
   for (const [key, w] of Object.entries(scene.pw)) if (!used.has(key)) w.setVisible(false);
   scene.rows.forEach((r) => r.destroy()); scene.rows = [];
   if (!P && s.phase !== 'setup') [...s.players].sort((a, b) => b.score - a.score).slice(0, 8).forEach((p, i) => scene.rows.push(word(scene, scene.ui, v.dw - 4, v.dh - 6 - i * 5, `${p.name} ${p.score}`, 3.6, p.color).setOrigin(1)));
@@ -158,6 +159,6 @@ function hud(scene, f, s, v) {
   if (bk !== scene.bannerKey) {
     scene.bannerKey = bk; scene.over.removeAll(true); scene.letters = [];
     if (bk === 'done') { const w = s.players.filter((p) => s.winners?.includes(p.id)).map((p) => p.name).join(' & '); card(scene, v, { title: `${w} WINS`, top: 'TINY JOUST', color: '#9b7bf0', hold: 0 }); }
-    else if (bk) card(scene, v, { title: `ROUND ${s.round}`, top: 'TINY JOUST', sub: 'mount up!', color: '#f25c6e', hold: 1500 });
+    else if (bk) card(scene, v, { title: `ROUND ${s.round}`, top: 'TINY JOUST', sub: s.round <= 1 ? 'pick your animal' : 'time to breed', color: '#f25c6e', hold: 1500 });
   }
 }

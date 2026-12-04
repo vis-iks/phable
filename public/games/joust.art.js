@@ -1,16 +1,16 @@
-// Tiny Joust art: five mounts, the knight who rides them, the saddle, the lance and the tilt fence. Everything is drawn with soft
+// Tiny Joust art: the mount (drawn from its genome, so every child of every pairing has a picture), the knight who rides it, the saddle, the lance and the tilt fence. Everything is drawn with soft
 // canvas calls at one canvas pixel per art pixel and snapped to hard pixels with an ink outline (the creature technique, see
 // lib/creature.js). One art pixel is 1 / PX of a track unit, so sprites agree with the duel model: a saddle sits at MOUNTS[k].h.
 import { snapOutline } from '../lib/pixelart.js';
 import { tone } from '../lib/creature.js';
 import { P } from '../shared/palette.js';
+import { PX, geom, hashStr, GENES, PARTS } from '../shared/joust-model.js';
 
-export const PX = 3.2;                                    // art pixels per track unit
-export const MW = 76, MH = 60, MG = 55;                   // mount canvas and its ground line
+export { PX };
+export const MW = 88, MH = 74, MG = 67;                   // mount canvas and its ground line
 export const MOUNT_FRAMES = 5;                            // 0 standing, 1-4 one run cycle
-/** Where the saddle sits (art pixels: x from the canvas centre, y above the ground) and how far one run cycle carries the mount (track units). */
-export const SEAT = { goose: [-2, 19.2], pig: [0, 11.2], llama: [-1, 24], snail: [5, 6.4], frog: [-1, 12.8] };
-export const STRIDE = { goose: 9, pig: 7, llama: 11, snail: 2.5, frog: 10 };
+/** How far one run cycle carries a mount, in track units. */
+export const stride = (G) => (G.legs < 0.06 ? 2.5 : 4 + G.legs * 8);
 const frac = (v) => v - Math.floor(v);
 const STEEL = '#cfd6e4', WOOD = P.brown;
 
@@ -46,68 +46,75 @@ function leg(g, hx, hy, L, u, colour, { run, stride = L * 0.9, w = 2.4, foot = 4
 function eye(g, x, y, r, look = 0.35) { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(x), Y(y), r, 0, 7); g.fill(); g.fillStyle = P.ink; g.beginPath(); g.arc(X(x) + r * look, Y(y) + r * 0.1, Math.max(0.9, r * 0.48), 0, 7); g.fill(); }
 function tri(g, colour, ...p) { g.fillStyle = colour; g.beginPath(); g.moveTo(X(p[0]), Y(p[1])); g.lineTo(X(p[2]), Y(p[3])); g.lineTo(X(p[4]), Y(p[5])); g.fill(); }
 
-const PAINT = {
-  goose(g, run, ph, bob) {
-    const C = '#fff6e6', O = P.orange, nod = run ? Math.sin(ph * 2 * Math.PI) * 1.2 : 0;
-    leg(g, -0.5, 8 + bob, 7, frac(ph + 0.5), tone(O, -0.35), { run, w: 1.9, foot: 5 });
-    tri(g, tone(C, -0.18), -13, 14 + bob, -18, 21 + bob, -9, 17 + bob);                                    // tail feathers
-    skin(g, [[-9, 12 + bob, 5.5], [-2, 12 + bob, 7], [5, 13.5 + bob, 6]], C);
-    skin(g, [[6, 15 + bob, 4], [9.5, 20 + bob, 3.2], [11.5 + nod, 26 + bob, 3], [13 + nod, 31 + bob, 3.9]], C);
-    g.fillStyle = tone(C, -0.2); g.beginPath(); g.ellipse(X(-3), Y(12.5 + bob), 6.5, 3.6, 0.15, 0, 7); g.fill();     // folded wing
-    tri(g, O, 15.5 + nod, 32.5 + bob, 22 + nod, 30 + bob, 15.5 + nod, 28.5 + bob);
-    eye(g, 13.8 + nod, 32 + bob, 1.9);
-    leg(g, -3.5, 8 + bob, 7, ph, O, { run, w: 1.9, foot: 5 });
-  },
-  pig(g, run, ph, bob) {
-    const C = P.pink, D = tone(C, -0.35), F = tone(C, -0.6);
-    leg(g, -4.5, 4 + bob, 2.6, frac(ph + 0.5), F, { run, stride: 4 }); leg(g, 7, 4 + bob, 2.6, frac(ph + 0.77), F, { run, stride: 4 });
-    g.strokeStyle = D; g.lineWidth = 1.5; g.beginPath(); g.arc(X(-13.5), Y(9 + bob), 2, 0.5, 5.2); g.stroke();                       // curly tail
-    skin(g, [[-7, 6.4 + bob, 5], [0, 6.4 + bob, 5.6], [7, 7 + bob, 5.2]], C, { belly: tone(C, 0.3), bellyY: 4.5 + bob });
-    tri(g, D, 5, 11 + bob, 7.5, 16 + bob, 9.5, 11 + bob);
-    g.fillStyle = tone(C, 0.35); g.beginPath(); g.ellipse(X(12.6), Y(6.6 + bob), 2.7, 2.5, 0, 0, 7); g.fill();
-    g.fillStyle = D; g.fillRect(X(12.2), Y(7.3 + bob), 1, 1.4); g.fillRect(X(13.8), Y(7.3 + bob), 1, 1.4);
-    eye(g, 9, 9.4 + bob, 1.7);
-    leg(g, -7, 4 + bob, 2.6, ph, D, { run, stride: 4 }); leg(g, 4.5, 4 + bob, 2.6, frac(ph + 0.27), D, { run, stride: 4 });
-  },
-  llama(g, run, ph, bob) {
-    const C = '#f3dfb8', D = tone(C, -0.35), F = tone(C, -0.58), nod = run ? Math.sin(ph * 2 * Math.PI) * 0.9 : 0;
-    leg(g, -4, 13 + bob, 11.5, frac(ph + 0.5), F, { run }); leg(g, 6.5, 13 + bob, 11.5, frac(ph + 0.77), F, { run });
-    g.fillStyle = C; g.beginPath(); g.arc(X(-12.5), Y(20 + bob), 2.6, 0, 7); g.fill();
-    skin(g, [[-7, 17 + bob, 5.5], [0, 17 + bob, 6], [6, 18 + bob, 5.5]], C, { spots: tone(C, -0.14) });
-    skin(g, [[7, 20 + bob, 4], [9, 26 + bob, 3.4], [10 + nod, 31 + bob, 3.2], [11 + nod, 36 + bob, 3.9], [14.5 + nod, 35 + bob, 2.5]], C);
-    tri(g, D, 8.5 + nod, 39 + bob, 9.5 + nod, 44 + bob, 11 + nod, 39.5 + bob); tri(g, C, 11 + nod, 39.5 + bob, 12.5 + nod, 44.5 + bob, 13.5 + nod, 39 + bob);
-    eye(g, 12 + nod, 37 + bob, 1.8);
-    g.strokeStyle = P.ink; g.lineWidth = 1; g.beginPath(); g.moveTo(X(13.5 + nod), Y(33.4 + bob)); g.lineTo(X(16.3 + nod), Y(34 + bob)); g.stroke();   // very smug
-    g.fillStyle = D; g.fillRect(X(16 + nod), Y(36 + bob), 1, 1);
-    leg(g, -7, 13 + bob, 11.5, ph, D, { run }); leg(g, 4, 13 + bob, 11.5, frac(ph + 0.27), D, { run });
-  },
-  snail(g, run, ph) {
-    const C = '#f4cf8e', S = P.coral, w = (i) => (run ? Math.sin(ph * 2 * Math.PI - i * 1.3) * 0.7 : 0), sw = run ? Math.sin(ph * 2 * Math.PI) : 0.3;
-    skin(g, [[-15, 2.4 + w(0), 2.3], [-7, 3.2 + w(1), 3.4], [2, 3.6 + w(2), 3.7], [7.5, 5.6 + w(3), 3.3], [9.5, 10.5, 3.3]], C, { belly: tone(C, -0.2), bellyY: 2.2 });
-    g.fillStyle = S; g.beginPath(); g.arc(X(-6.5), Y(11.5), 8.6, 0, 7); g.fill();
-    g.fillStyle = 'rgba(255,244,200,0.35)'; g.beginPath(); g.arc(X(-8), Y(14), 5, 0, 7); g.fill();
-    g.strokeStyle = tone(S, -0.45); g.lineWidth = 1.5; g.beginPath(); for (let a = 0; a < 9.5; a += 0.3) { const r = 0.8 + a * 0.72, x = X(-6.5) + Math.cos(a) * r, y = Y(11.5) + Math.sin(a) * r; if (a === 0) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();
-    for (const [dx, hgt, r] of [[-1.2, 7, 1.7], [2.6, 6.4, 2]]) {
-      const tx = 9.5 + dx + sw * 0.9, ty = 13 + hgt; g.strokeStyle = tone(C, -0.3); g.lineWidth = 1.4; g.beginPath(); g.moveTo(X(9.5 + dx * 0.5), Y(13)); g.lineTo(X(tx), Y(ty)); g.stroke(); eye(g, tx, ty, r);
+const BONE = '#f6e3c0';
+/** One mount from its genome. Body, neck and head come from geom(); legs, tail, shell, wing, ears and horns scale with their genes. */
+function paintMount(g, G, run, ph, bob) {
+  const m = geom(G), C = G.c1, D = tone(C, -0.35), F = tone(C, -0.58), cy = m.cy + bob, TAU = 2 * Math.PI;
+  const nod = run ? Math.sin(ph * TAU) * (0.4 + G.neck) : 0, hx = m.hx + nod, hy = m.hy + bob, hr = m.hr;
+  const legC = G.feet === 'web' ? P.orange : D, legF = G.feet === 'web' ? tone(P.orange, -0.35) : F, hipY = cy - m.rb * 0.45;
+  const lo = { run, w: 1.8 + G.bulk * 1.3, foot: { web: 5, hoof: 3.4, pad: 4.4 }[G.feet], stride: Math.max(3.5, hipY * 0.9) };
+  const hopper = G.hop > 0.45 && !m.slug, kick = run ? Math.sin(ph * TAU) : -0.6, hipX = G.quad || hopper ? -m.hl * 0.55 : -1;
+  const hind = (col, off) => {                                           // the folded jumping leg
+    const k = 0.7 + G.hop * 0.5, fx = hipX - 1 - kick * 5 * k + off, fy = Math.max(0, kick * 2.5);
+    g.strokeStyle = col; g.lineWidth = 2.4 + G.hop * 1.2; g.beginPath(); g.moveTo(X(hipX + off), Y(hipY + 1)); g.lineTo(X(hipX - 5 * k - kick * 2 + off), Y(hipY * 0.5)); g.lineTo(X(fx), Y(fy)); g.stroke();
+    g.fillStyle = col; g.fillRect(X(fx) - 1, Y(fy) - 2, 6.5, 2.4);
+  };
+  const legs = (far) => {
+    if (m.slug) return;
+    const col = far ? legF : legC, sh = far ? 0.5 : 0, off = far ? 2.5 : 0;
+    if (hopper) hind(col, off); else leg(g, hipX + off, hipY, hipY, frac(ph + sh), col, lo);
+    if (G.quad || hopper) leg(g, m.hl * 0.55 + off * 0.8, hipY, hipY, frac(ph + sh + 0.27), col, G.quad ? lo : { ...lo, w: 1.6, foot: 3 });
+  };
+  legs(true);
+  const tx = -m.hl - m.rb * 0.75, ty = cy + m.rb * 0.25;                  // tail
+  if (m.slug) { /* the slug's tail is its body */ }
+  else if (G.tail === 'feather') tri(g, tone(C, -0.18), tx + 2, ty - 1, tx - 4.5, ty + 5, tx + 3.5, ty + 3);
+  else if (G.tail === 'curl') { g.strokeStyle = D; g.lineWidth = 1.5; g.beginPath(); g.arc(X(tx - 0.5), Y(ty + 1), 2, 0.5, 5.2); g.stroke(); }
+  else if (G.tail === 'puff') { g.fillStyle = C; g.beginPath(); g.arc(X(tx), Y(ty + 2), 2.6, 0, 7); g.fill(); }
+  else if (G.tail === 'stub') tri(g, D, tx + 2.5, ty, tx - 1.5, ty + 3.5, tx + 3, ty + 2.5);
+  const w = (i) => (run && m.slug ? Math.sin(ph * TAU - i * 1.3) * 0.7 : 0), belly = G.head === 'wide' || G.head === 'snout' ? { belly: G.head === 'wide' ? G.c2 : tone(C, 0.3), bellyY: cy - m.rb * 0.3 } : {};
+  skin(g, m.slug ? [[-m.hl - 7, 2.3 + w(0), 2.2], [-m.hl * 0.4, cy * 0.9 + w(1), m.rb * 0.75], [m.hl * 0.5, cy + w(2), m.rb * 0.8], [m.nx - 1, cy + 1 + w(3), m.rb * 0.7]]
+    : [[-m.hl, cy, m.rb * 0.88], [0, cy, m.rb], [m.hl * 0.8, cy + 0.6, m.rb * 0.9]], C, { ...belly, spots: G.spots ? tone(C, -0.14) : null });
+  skin(g, [[m.nx - 1.5, m.ny + bob - 1, 3.9], [(m.nx + hx) / 2 + nod * 0.4, (m.ny + bob + hy) / 2, 3.1], [hx, hy, hr]], C);
+  if (G.wing > 0.25) { g.fillStyle = tone(C, -0.2); g.beginPath(); g.ellipse(X(-1.5), Y(cy + 0.8), Math.min(m.hl + 1, 3 + G.wing * 4.5), 1.8 + G.wing * 2.2, 0.15, 0, 7); g.fill(); }
+  if (G.shell > 0.12) {
+    const r = 2.5 + G.shell * 6.3, sx = X(-m.hl * 0.35 - 2.5), sy = Y(cy + m.rb * 0.4 + r * 0.55), S = G.c2 === BONE || G.c2 === '#fff3dc' ? P.coral : G.c2;
+    g.fillStyle = S; g.beginPath(); g.arc(sx, sy, r, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,244,200,0.35)'; g.beginPath(); g.arc(sx - r * 0.2, sy - r * 0.3, r * 0.55, 0, 7); g.fill();
+    g.strokeStyle = tone(S, -0.45); g.lineWidth = 1.4; g.beginPath(); for (let a = 0; a < 9.5; a += 0.3) { const q = 0.6 + (a / 9.5) * (r - 2); if (a === 0) g.moveTo(sx + q, sy); else g.lineTo(sx + Math.cos(a) * q, sy + Math.sin(a) * q); } g.stroke();
+  }
+  // ears and horns sit on top of the head, whatever head it is
+  if (G.ears > 0.15) { const e = 2 + G.ears * 4.5; tri(g, D, hx - 3.4, hy + hr - 1.2, hx - 3, hy + hr + e, hx - 0.8, hy + hr - 0.4); tri(g, C, hx - 1.4, hy + hr - 0.8, hx - 0.4, hy + hr + e + 0.5, hx + 1, hy + hr - 0.6); }
+  if (G.horns > 0.1) {
+    const L = 3 + G.horns * 8;
+    for (const [off, col] of [[-1.6, tone(BONE, -0.3)], [0.6, BONE]]) {
+      const bx = hx + off, by = hy + hr - 0.8; g.strokeStyle = col; g.lineWidth = 1.5 + G.horns * 1.3; g.beginPath(); g.moveTo(X(bx), Y(by)); g.quadraticCurveTo(X(bx + L * 0.15), Y(by + L * 0.85), X(bx + L * 0.85), Y(by + L * 0.6)); g.stroke();
     }
-    g.strokeStyle = P.ink; g.lineWidth = 1; g.beginPath(); g.arc(X(11), Y(10.6), 1.6, 0.3, 2.2); g.stroke();
-  },
-  frog(g, run, ph, bob) {
-    const C = P.green, D = tone(C, -0.35), F = tone(C, -0.58), kick = run ? Math.sin(ph * 2 * Math.PI) : -0.6;
-    const hind = (col, off) => { const fx = -5 - kick * 5 + off, fy = Math.max(0, kick * 2.5); g.strokeStyle = col; g.lineWidth = 3.4; g.beginPath(); g.moveTo(X(-4 + off), Y(7 + bob)); g.lineTo(X(-9 - kick * 2 + off), Y(3.5 + bob * 0.5)); g.lineTo(X(fx), Y(fy)); g.stroke(); g.fillStyle = col; g.fillRect(X(fx) - 1, Y(fy) - 2, 6.5, 2.4); };
-    hind(F, 2.5);
-    leg(g, 7.5, 6 + bob, 4.5, frac(ph + 0.5), F, { run, stride: 4, w: 2 });
-    skin(g, [[-5, 7 + bob, 6], [2, 8.5 + bob, 6.5], [7.5, 10 + bob, 5.2]], C, { belly: P.lime, bellyY: 6 + bob });
-    g.fillStyle = D; g.beginPath(); g.arc(X(8.6), Y(15.6 + bob), 2.5, 0, 7); g.fill();
-    g.fillStyle = C; g.beginPath(); g.arc(X(5.6), Y(15.2 + bob), 2.9, 0, 7); g.fill();
-    eye(g, 9, 15.8 + bob, 1.7); eye(g, 6, 15.4 + bob, 2.2);
-    g.strokeStyle = P.ink; g.lineWidth = 1.1; g.beginPath(); g.moveTo(X(4.5), Y(9.6 + bob)); g.quadraticCurveTo(X(9), Y(8 + bob), X(12.4), Y(10.4 + bob)); g.stroke();
-    hind(D, 0);
-    leg(g, 5.5, 6 + bob, 4.5, ph, D, { run, stride: 4, w: 2 });
-  },
-};
-/** How much the saddle bobs with the mount in a frame, in art pixels (up is positive). */
-export const mountBob = (kind, frame) => (kind === 'snail' || frame === 0 ? 0 : Math.abs(Math.sin(((frame - 1) / 4) * 2 * Math.PI)) * (kind === 'frog' ? 0 : 1.1));
+  }
+  if (G.head === 'beak') { tri(g, P.orange, hx + hr - 1.4, hy + 1.6, hx + hr + 5.6, hy - 1, hx + hr - 1.4, hy - 2.4); eye(g, hx + 0.8, hy + 1, 1.9); }
+  else if (G.head === 'snout') {
+    g.fillStyle = tone(C, 0.35); g.beginPath(); g.ellipse(X(hx + hr - 0.2), Y(hy - 0.8), 2.7, 2.5, 0, 0, 7); g.fill();
+    g.fillStyle = D; g.fillRect(X(hx + hr - 0.8), Y(hy - 0.1), 1, 1.4); g.fillRect(X(hx + hr + 0.8), Y(hy - 0.1), 1, 1.4); eye(g, hx + 0.2, hy + 1.6, 1.7);
+  } else if (G.head === 'muzzle') {
+    g.fillStyle = C; g.beginPath(); g.arc(X(hx + hr - 0.4), Y(hy - 1), 2.6, 0, 7); g.fill();
+    g.strokeStyle = P.ink; g.lineWidth = 1; g.beginPath(); g.moveTo(X(hx + hr - 1.6), Y(hy - 2.4)); g.lineTo(X(hx + hr + 1.3), Y(hy - 1.9)); g.stroke();
+    g.fillStyle = D; g.fillRect(X(hx + hr + 1), Y(hy + 0.3), 1, 1); eye(g, hx + 0.6, hy + 1.2, 1.8);
+  } else if (G.head === 'wide') {
+    g.fillStyle = D; g.beginPath(); g.arc(X(hx + 2.4), Y(hy + hr - 0.2), 2.4, 0, 7); g.fill(); g.fillStyle = C; g.beginPath(); g.arc(X(hx - 0.6), Y(hy + hr - 0.6), 2.8, 0, 7); g.fill();
+    eye(g, hx + 2.8, hy + hr, 1.7); eye(g, hx - 0.2, hy + hr - 0.4, 2.2);
+    g.strokeStyle = P.ink; g.lineWidth = 1.1; g.beginPath(); g.moveTo(X(hx - 2), Y(hy - 0.6)); g.quadraticCurveTo(X(hx + 2), Y(hy - 2.4), X(hx + hr + 0.6), Y(hy - 0.2)); g.stroke();
+  } else {
+    const sw = run ? Math.sin(ph * TAU) : 0.3;
+    for (const [dx, hgt, r] of [[-1.2, 6.5, 1.7], [2.4, 6, 2]]) {
+      const ex = hx + dx + sw * 0.9, ey = hy + hr - 1 + hgt; g.strokeStyle = tone(C, -0.3); g.lineWidth = 1.4; g.beginPath(); g.moveTo(X(hx + dx * 0.5), Y(hy + hr - 1)); g.lineTo(X(ex), Y(ey)); g.stroke(); eye(g, ex, ey, r);
+    }
+    g.strokeStyle = P.ink; g.lineWidth = 1; g.beginPath(); g.arc(X(hx + 1.5), Y(hy), 1.6, 0.3, 2.2); g.stroke();
+  }
+  legs(false);
+}
+/** How much the saddle bobs with the mount in a frame, in art pixels (up is positive). Slugs glide and hoppers get their bounce from the stage. */
+export const mountBob = (G, frame) => (frame === 0 || G.legs < 0.06 || G.hop > 0.45 ? 0 : Math.abs(Math.sin(((frame - 1) / 4) * 2 * Math.PI)) * 1.1);
+export const mountKey = (G) => 'jm3_' + hashStr([...GENES, ...Object.keys(PARTS), 'c1', 'c2'].map((k) => G[k]).join('|')).toString(36);
 
 function sheet(scene, key, w, h, n, paint) {
   if (scene.textures.exists(key)) return key;
@@ -116,8 +123,9 @@ function sheet(scene, key, w, h, n, paint) {
   const tex = scene.textures.addCanvas(key, c); for (let i = 0; i < n; i++) tex.add(i, 0, i * w, 0, w, h);
   return key;
 }
-export function mountTexture(scene, kind) {
-  return sheet(scene, 'jm2_' + kind, MW, MH, MOUNT_FRAMES, (g, f) => PAINT[kind](g, f > 0, f > 0 ? (f - 1) / 4 : 0, mountBob(kind, f)));
+/** The sprite sheet for one genome (made once, then reused by key). */
+export function mountTexture(scene, G) {
+  return sheet(scene, mountKey(G), MW, MH, MOUNT_FRAMES, (g, f) => paintMount(g, G, f > 0, f > 0 ? (f - 1) / 4 : 0, mountBob(G, f)));
 }
 
 // ---------------------------------------------------------------- the knight

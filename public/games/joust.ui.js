@@ -1,64 +1,50 @@
-// Tiny Joust, client side without Phaser: this phone's controls (layout, touch handling, local copy of my kit) and the duel playback,
-// so the Phaser stage and the Canvas fallback draw exactly the same thing from the same closed form.
-import { cleanKit, angleFromU, speedFromU, trackX, runV, MOUNTS, MOUNT_KEYS, STANCE_KEYS, TRACK, LANCE, STANCES, ANGLE } from '../shared/joust-model.js';
+// Tiny Joust, client side without Phaser: this phone's choice (which animal to start on, later which partner to breed with) and the
+// duel playback, so the Phaser stage and the Canvas fallback draw exactly the same thing from the same closed form.
+import { options, kitOf, trackX, runV, hopY, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
 
-export const ui = { kit: cleanKit(), view: null, active: false, locked: false, drag: null, round: -1 };
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
+export const ui = { sel: null, view: null, active: false, locked: false, round: -1, opts: [] };
 
-/** Control panel rectangles in this phone's own screen mm, along the bottom. */
-export function panel(dw, dh) {
-  const x = 3, w = dw - 6, y = dh - 64, row = (i, h) => ({ x, w, y: y + i, h });
-  const mw = w / MOUNT_KEYS.length, sw = w / STANCE_KEYS.length;
-  return {
-    mounts: MOUNT_KEYS.map((k, i) => ({ k, x: x + i * mw, y, w: mw, h: 15 })),
-    stances: STANCE_KEYS.map((k, i) => ({ k, x: x + i * sw, y: y + 17, w: sw, h: 10 })),
-    angle: row(30, 9), speed: row(41, 9), lock: row(53, 9),
-  };
+/** Control rectangles in this phone's own screen mm: a grid of choices along the bottom and the lock button under it. */
+export function panel(dw, dh, n) {
+  const cols = 3, rows = Math.ceil(n / cols), x = 3, w = dw - 6, ch = Math.min(17, (dh * 0.5 - 12) / rows), y = dh - rows * (ch + 1) - 13, cw = w / cols;
+  return { top: y, cells: Array.from({ length: n }, (_, i) => ({ x: x + (i % cols) * cw, y: y + Math.floor(i / cols) * (ch + 1), w: cw, h: ch })), lock: { x, w, y: dh - 12, h: 10 } };
 }
 const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-export const angleU = (k) => (k.angle - ANGLE.min) / (ANGLE.max - ANGLE.min);
-export const speedU = (k) => (k.speed - 0.5) / 5;
 
-/** Called every frame: am I in a lane, did a new setup start (then my choices go to the server again, so both sides agree)? */
+/** Called every frame: what can I pick, and did a new round start? */
 export function sync(f) {
   const s = f.state, v = f.surface?.view || null; ui.view = v;
-  const lane = s.lanes?.find((l) => l.a === f.me || l.b === f.me);
-  ui.active = !!v && s.phase === 'setup' && !!lane && lane.b !== null && !ui.locked;
-  if (s.phase === 'setup' && ui.round !== s.round) {
-    ui.round = s.round; ui.locked = false; ui.drag = null;
-    if (lane && f.client?.sendInput) { const k = ui.kit; f.client.sendInput({ k: 'm', ph: k.mount }); f.client.sendInput({ k: 's', ph: k.stance }); f.client.sendInput({ k: 'a', u: angleU(k) }); f.client.sendInput({ k: 'p', u: speedU(k) }); }
-  }
+  const playing = !!s.mounts?.[f.me];
+  if (s.phase === 'setup' && ui.round !== s.round) { ui.round = s.round; ui.locked = false; ui.sel = null; }
+  ui.active = !!v && s.phase === 'setup' && playing && !ui.locked;
+  ui.opts = ui.active ? options(s, f.me) : [];
+  if (ui.active && !ui.opts.some((o) => o.key === ui.sel)) ui.sel = s.picks?.[f.me] || null;
 }
+/** The mount I will ride if nothing changes: the child of my current pick, or the mount I have. */
+export const preview = (f) => ui.opts.find((o) => o.key === ui.sel)?.child || f.state.mounts?.[f.me];
 
-export const hint = 'Pick mount, stance, lance angle and speed, then LOCK IN';
+export const hint = 'Pick a partner for your mount, then RIDE';
 export function pointer(e) {
-  if (!ui.active || !ui.view || e.lx === undefined) return null;
-  const P = panel(ui.view.dw, ui.view.dh), k = ui.kit;
-  if (e.type === 'up') { if (!ui.drag) return null; const d = ui.drag; ui.drag = null; return d === 'a' ? { k: 'a', u: angleU(k) } : { k: 'p', u: speedU(k) }; }
-  if (e.type === 'down') {
-    for (const m of P.mounts) if (inside(m, e.lx, e.ly)) { k.mount = m.k; return { k: 'm', ph: m.k }; }
-    for (const m of P.stances) if (inside(m, e.lx, e.ly)) { k.stance = m.k; return { k: 's', ph: m.k }; }
-    if (inside(P.lock, e.lx, e.ly)) { ui.locked = true; ui.active = false; return { k: 'l' }; }
-    if (inside(P.angle, e.lx, e.ly)) ui.drag = 'a'; else if (inside(P.speed, e.lx, e.ly)) ui.drag = 'p'; else return null;
-  }
-  if (!ui.drag) return null;
-  const r = ui.drag === 'a' ? P.angle : P.speed, u = clamp01((e.lx - r.x) / r.w);
-  if (ui.drag === 'a') { k.angle = angleFromU(u); return { k: 'a', u }; }
-  k.speed = speedFromU(u); return { k: 'p', u };
+  if (!ui.active || !ui.view || e.lx === undefined || e.type !== 'down') return null;
+  const P = panel(ui.view.dw, ui.view.dh, ui.opts.length);
+  const i = P.cells.findIndex((c) => inside(c, e.lx, e.ly));
+  if (i >= 0) { ui.sel = ui.opts[i].key; return { k: 'b', ph: ui.sel }; }
+  if (inside(P.lock, e.lx, e.ly)) { ui.locked = true; ui.active = false; return { k: 'l' }; }
+  return null;
 }
 
 // ------------------------------------------------------------------ playback (units: track x 0..100, y up from the ground)
 const G = 60;
 /** Everything on screen for one side of a duel at server time `now`. */
 export function pose(d, side, now) {
-  const k = side === 'a' ? d.ka : d.kb, res = side === 'a' ? d.a : d.b, dir = side === 'a' ? 1 : -1, t = (now - d.t0) / 1000, imp = d.impactT, M = MOUNTS[k.mount];
+  const g = side === 'a' ? d.ga : d.gb, k = kitOf(g, d.phases[side]), res = side === 'a' ? d.a : d.b, dir = side === 'a' ? 1 : -1, t = (now - d.t0) / 1000, imp = d.impactT;
   let x;
   if (t <= 0) x = trackX(k, side, 0);
   else if (t < imp) x = trackX(k, side, t);
   else { const xi = trackX(k, side, imp), tau = t - imp; x = xi + (runV(k, imp) * dir * (1 - Math.exp(-2 * tau))) / 2; }
   x = Math.max(2, Math.min(TRACK - 2, x));
-  const sad = M.h + 2, shoulder = M.h + STANCES[k.stance].shoulder;
-  const out = { x, k, dir, impact: t >= imp, t, hit: res.hit, rider: { x, y: sad, rot: 0, down: false }, lance: { x, y: shoulder, ang: k.angle, len: LANCE, broken: false }, running: t > 0 && t < imp };
+  const running = t > 0 && t < imp, hop = t > 0 ? hopY(k, Math.min(t, imp)) * (t < imp ? 1 : Math.exp(-4 * (t - imp))) : 0, sad = k.h + 2;
+  const out = { x, g, k, dir, impact: t >= imp, t, hit: res.hit, hop, running, rider: { x, y: sad, rot: 0, down: false }, lance: { x, y: k.h + SHOULDER, ang: t > -0.6 ? res.aim : 0, len: LANCE, broken: false } };
   if (t >= imp) { out.lance.broken = res.hit; if (res.hit) out.lance.len = LANCE * 0.35; }
   if (res.falls && t >= imp) {
     const tau = t - imp, fl = res.fly, xi = trackX(k, side, imp), y = sad + fl.vy * tau - 0.5 * G * tau * tau, landed = y <= 0;
@@ -67,7 +53,8 @@ export function pose(d, side, now) {
   }
   return out;
 }
-/** Short word for how a duel ended, seen from side a/b. */
+/** Short word for how a duel ended. */
 export function verdict(d) {
-  return { a: 'UNSEATED!', b: 'UNSEATED!', tie: 'DOUBLE KO!', clashA: 'CLASH!', clashB: 'CLASH!', pass: 'MISSED!' }[d.outcome];
+  const gored = (d.a.gored && d.b.falls) || (d.b.gored && d.a.falls);
+  return { a: gored ? 'GORED!' : 'UNSEATED!', b: gored ? 'GORED!' : 'UNSEATED!', tie: 'DOUBLE KO!', clashA: 'CLASH!', clashB: 'CLASH!', pass: 'MISSED!' }[d.outcome];
 }
