@@ -33,21 +33,37 @@ export const COINS = { start: 3, round: 2 };                        // coins at 
 export const canBuy = (coins, gear, key) => Object.hasOwn(GEAR, key) && !gear.includes(key) && coins >= GEAR[key].cost;
 
 /** Numeric genes, all 0..1. */
-export const GENES = ['legs', 'neck', 'bulk', 'len', 'horns', 'hop', 'shell', 'wing', 'ears'];
+export const GENES = ['legs', 'neck', 'bulk', 'len', 'horns', 'hop', 'shell', 'wing', 'ears', 'nose', 'tusk', 'trunk', 'antler', 'spike', 'claw'];
 /** Either/or genes and their values. */
-export const PARTS = { head: ['beak', 'snout', 'muzzle', 'wide', 'stalk'], feet: ['web', 'hoof', 'pad'], tail: ['feather', 'curl', 'puff', 'stub', 'none'], quad: [0, 1], spots: [0, 1] };
-export const GENE_NAMES = { legs: 'LEGS', neck: 'NECK', bulk: 'BULK', len: 'LONG', horns: 'HORNS', hop: 'HOP', shell: 'SHELL', wing: 'WINGS', ears: 'EARS' };
+export const PARTS = { head: ['beak', 'snout', 'muzzle', 'wide', 'stalk', 'point', 'jaw', 'plain'], feet: ['web', 'hoof', 'pad', 'crab'], tail: ['feather', 'curl', 'puff', 'stub', 'none', 'thick'], quad: [0, 1], spots: [0, 1] };
 
 /** The animals everybody starts from (and the wild partners on offer). */
+/** A species only lists what it has; every other gene is 0 and every other part the first of its list. */
+const sp = (o) => ({ ...Object.fromEntries(GENES.map((k) => [k, 0])), quad: 0, spots: 0, ...o });
 export const SPECIES = {
-  goose: { name: 'Goose', legs: 0.45, neck: 0.55, bulk: 0.3, len: 0.5, horns: 0, hop: 0, shell: 0, wing: 0.9, ears: 0, head: 'beak', feet: 'web', tail: 'feather', quad: 0, spots: 0, c1: '#fff6e6', c2: '#ffa53c' },
-  pig:   { name: 'Pig', legs: 0.14, neck: 0, bulk: 0.75, len: 0.6, horns: 0, hop: 0, shell: 0, wing: 0, ears: 0.6, head: 'snout', feet: 'hoof', tail: 'curl', quad: 1, spots: 0, c1: '#ff7aa8', c2: '#ffc4dc' },
-  llama: { name: 'Llama', legs: 0.8, neck: 0.8, bulk: 0.45, len: 0.45, horns: 0, hop: 0, shell: 0, wing: 0, ears: 0.8, head: 'muzzle', feet: 'hoof', tail: 'puff', quad: 1, spots: 1, c1: '#f3dfb8', c2: '#fff3dc' },
-  snail: { name: 'Snail', legs: 0, neck: 0.25, bulk: 0.15, len: 0.7, horns: 0, hop: 0, shell: 1, wing: 0, ears: 0, head: 'stalk', feet: 'pad', tail: 'none', quad: 0, spots: 0, c1: '#f4cf8e', c2: '#ff8a5c' },
-  frog:  { name: 'Frog', legs: 0.2, neck: 0, bulk: 0.5, len: 0.25, horns: 0, hop: 1, shell: 0, wing: 0, ears: 0, head: 'wide', feet: 'pad', tail: 'none', quad: 1, spots: 0, c1: '#58c98b', c2: '#b9e769' },
-  goat:  { name: 'Goat', legs: 0.5, neck: 0.3, bulk: 0.4, len: 0.4, horns: 0.85, hop: 0.15, shell: 0, wing: 0, ears: 0.5, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, spots: 0, c1: '#cfd0dc', c2: '#fff3dc' },
+  goose: sp({ name: 'Goose', legs: 0.45, neck: 0.55, bulk: 0.3, len: 0.5, wing: 0.9, head: 'beak', feet: 'web', tail: 'feather', c1: '#fff6e6', c2: '#ffa53c' }),
+  pig: sp({ name: 'Pig', legs: 0.14, bulk: 0.75, len: 0.6, ears: 0.6, head: 'snout', feet: 'hoof', tail: 'curl', quad: 1, c1: '#ff7aa8', c2: '#ffc4dc' }),
+  llama: sp({ name: 'Llama', legs: 0.8, neck: 0.8, bulk: 0.45, len: 0.45, ears: 0.8, head: 'muzzle', feet: 'hoof', tail: 'puff', quad: 1, spots: 1, c1: '#f3dfb8', c2: '#fff3dc' }),
+  snail: sp({ name: 'Snail', neck: 0.25, bulk: 0.15, len: 0.7, shell: 1, head: 'stalk', feet: 'pad', tail: 'none', c1: '#f4cf8e', c2: '#ff8a5c' }),
+  frog: sp({ name: 'Frog', legs: 0.2, bulk: 0.5, len: 0.25, hop: 1, head: 'wide', feet: 'pad', tail: 'none', quad: 1, c1: '#58c98b', c2: '#b9e769' }),
+  goat: sp({ name: 'Goat', legs: 0.5, neck: 0.3, bulk: 0.4, len: 0.4, horns: 0.85, hop: 0.15, ears: 0.5, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#cfd0dc', c2: '#fff3dc' }),
+  giraffe: sp({ name: 'Giraffe', legs: 1, neck: 1, bulk: 0.35, len: 0.4, horns: 0.12, ears: 0.3, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, spots: 1, c1: '#f2c14e', c2: '#b0704c' }),
+  rhino: sp({ name: 'Rhino', legs: 0.25, bulk: 1, len: 0.7, nose: 0.9, ears: 0.3, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#9aa0b4', c2: '#cfd0dc' }),
+  tort: sp({ name: 'Tortoise', legs: 0.12, neck: 0.3, bulk: 0.5, len: 0.5, shell: 0.85, head: 'point', feet: 'pad', tail: 'stub', quad: 1, c1: '#8fc46b', c2: '#b0704c' }),
+  roo: sp({ name: 'Kangaroo', legs: 0.5, neck: 0.25, bulk: 0.4, len: 0.3, hop: 0.9, ears: 0.7, head: 'point', feet: 'pad', tail: 'thick', c1: '#d99a5b', c2: '#f6e3c0' }),
+  ostrich: sp({ name: 'Ostrich', legs: 1, neck: 0.9, bulk: 0.4, len: 0.3, wing: 0.6, head: 'beak', feet: 'hoof', tail: 'feather', c1: '#6a5a84', c2: '#ffc4dc' }),
+  rabbit: sp({ name: 'Rabbit', legs: 0.2, bulk: 0.2, len: 0.2, hop: 0.7, ears: 1, head: 'point', feet: 'pad', tail: 'puff', quad: 1, c1: '#f1ece4', c2: '#ffc4dc' }),
+  eleph: sp({ name: 'Elephant', legs: 0.45, bulk: 1, len: 0.8, trunk: 1, tusk: 0.8, ears: 0.9, head: 'plain', feet: 'hoof', tail: 'stub', quad: 1, c1: '#aab0c4', c2: '#cfd0dc' }),
+  croc: sp({ name: 'Croc', legs: 0.1, bulk: 0.35, len: 1, spike: 0.35, head: 'jaw', feet: 'pad', tail: 'thick', quad: 1, c1: '#6fae5a', c2: '#e9e2a8' }),
+  moose: sp({ name: 'Moose', legs: 0.9, neck: 0.35, bulk: 0.7, len: 0.6, antler: 1, ears: 0.4, head: 'muzzle', feet: 'hoof', tail: 'stub', quad: 1, c1: '#9a6a4a', c2: '#f6e3c0' }),
+  hedge: sp({ name: 'Hedgehog', legs: 0.08, bulk: 0.3, len: 0.3, spike: 1, head: 'point', feet: 'pad', tail: 'none', quad: 1, c1: '#d9b48a', c2: '#f6e3c0' }),
+  dachs: sp({ name: 'Dachshund', legs: 0.1, neck: 0.15, bulk: 0.2, len: 1, ears: 0.5, head: 'point', feet: 'pad', tail: 'stub', quad: 1, c1: '#b8703f', c2: '#f6e3c0' }),
+  crab: sp({ name: 'Crab', legs: 0.15, bulk: 0.5, len: 0.5, claw: 1, head: 'stalk', feet: 'crab', tail: 'none', quad: 1, c1: '#f25c6e', c2: '#ffc4dc' }),
+  bat: sp({ name: 'Bat', legs: 0.15, bulk: 0.15, len: 0.2, wing: 1, ears: 1, hop: 0.2, head: 'point', feet: 'pad', tail: 'none', c1: '#8a78ac', c2: '#d3a8f5' }),
+  chicken: sp({ name: 'Chicken', legs: 0.3, neck: 0.3, bulk: 0.3, len: 0.3, wing: 0.6, head: 'beak', feet: 'web', tail: 'feather', c1: '#f2a65a', c2: '#f25c6e' }),
 };
 export const SPECIES_KEYS = Object.keys(SPECIES);
+export const START_CHOICES = 6;
 export const starter = (key) => ({ ...SPECIES[Object.hasOwn(SPECIES, key) ? key : 'goose'], gen: 1 });
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -93,22 +109,25 @@ export function geom(g) {
   const t = clamp(g.neck / 0.3), sit = slug ? 0 : g.hop * 2.6, mix = (a, b) => a + (b - a) * t;
   const nl = 1.5 + g.neck * 21, nx = hl * 0.8 + 1, ny = cy + rb * 0.35 + sit * 0.6, hr = mix(rb * 0.84, 3.5 + g.bulk * 0.7);
   const hx = mix(hl * 0.8 + rb * 0.3, nx + 2 + nl * 0.33), hy = mix(cy + 0.9 + sit, ny + 1.5 + nl * 0.94);
-  return { slug, leg, rb, hl, cy, seatX, seatY, nl, nx, ny, hx, hy, hr, sit, top: hy + hr + g.horns * 7 + g.ears * 5 };
+  return { slug, leg, rb, hl, cy, seatX, seatY, nl, nx, ny, hx, hy, hr, sit, top: hy + hr + Math.max(g.horns * 7, g.antler * 10, g.nose * 5) + g.ears * 5 };
 }
 /** What a genome does on the track. h saddle height, vmax and acc speed, mass, stab how well a rider stays on, hop bounce, guard how much of a lance the neck takes, gore horn strength, armour shell. */
 export function stats(g) {
-  const h = geom(g).seatY / PX;
-  const vmax = clamp(22 + g.legs * 14 + g.wing * 5 + g.hop * 8 - g.bulk * 4 - g.shell * 9 - g.neck * 3 - g.horns * 4, 9, 46);
+  const m = geom(g), h = m.seatY / PX;
+  const weapons = g.horns + g.nose + g.tusk + g.antler + g.claw;
+  const vmax = clamp(22 + g.legs * 14 + g.wing * 5 + g.hop * 8 - g.bulk * 5 - g.shell * 9 - g.neck * 3 - weapons * 4 - g.spike * 1.5 - g.trunk, 9, 46);
   return {
-    h: r2(h), vmax: r2(vmax), acc: r2(vmax * 1.4), mass: r2(0.8 + g.bulk * 1.5 + g.shell * 1.1 + g.len * 0.4 + g.horns * 0.3),
-    stab: r2(0.85 + g.bulk * 0.4 + g.shell * 0.1 + g.len * 0.1 - g.legs * 0.12 - g.hop * 0.08 + g.wing * 0.22), hop: r2(g.hop * 3),
-    guard: r2(g.neck * 0.25), gore: r2(g.horns), armour: r2(g.shell * 0.6),
+    h: r2(h), head: r2(m.hy / PX), vmax: r2(vmax), acc: r2(vmax * 1.4), mass: r2(0.8 + g.bulk * 1.5 + g.shell * 1.1 + g.len * 0.4 + weapons * 0.25 + g.trunk * 0.2),
+    stab: r2(0.85 + g.bulk * 0.25 + g.shell * 0.1 + g.len * 0.25 + g.hop * 0.05 + g.wing * 0.22 + (g.tail === 'thick' ? 0.08 : 0) + Math.max(0, 1 - h / 7) * 0.5), hop: r2(g.hop * 3),
+    // a long neck, antlers and a trunk get in a lance's way; horns of every kind gore; shell and spikes are armour against horns
+    guard: r2(Math.min(0.5, g.neck * 0.25 + g.antler * 0.12 + g.trunk * 0.1)), gore: r2(Math.min(1.3, g.horns + g.nose * 0.75 + g.tusk * 0.5 + g.antler * 0.5)), trip: r2(Math.min(1.2, g.claw + g.spike * 0.8)),
+    armour: r2(Math.min(0.8, g.shell * 0.6 + g.spike * 0.25)),
   };
 }
-/** Five bars for the fitting room, each 0..1. */
+/** Six bars for the fitting room, each 0..1. */
 export function bars(g) {
   const s = stats(g);
-  return [['SPEED', (s.vmax - 9) / 37], ['HEIGHT', (s.h - 1.5) / 7], ['WEIGHT', (s.mass - 0.8) / 3.2], ['GRIP', (s.stab - 0.55) / 0.95], ['HORNS', s.gore], ['HOP', g.hop]].map(([k, v]) => [k, clamp(v)]);
+  return [['SPEED', (s.vmax - 9) / 37], ['HEIGHT', (s.h - 1.5) / 7], ['WEIGHT', (s.mass - 0.8) / 3.2], ['GRIP', (s.stab - 0.55) / 0.95], ['WEAPONS', Math.max(s.gore / 1.3, s.trip / 1.2)], ['HOP', g.hop]].map(([k, v]) => [k, clamp(v)]);
 }
 
 /** Distance covered t seconds after the charge starts. k = stats plus a phase for the hop. */
@@ -125,7 +144,7 @@ export const trackX = (k, side, t) => (side === 'a' ? runX(k, t) : TRACK - runX(
 export const hopY = (k, t) => (k.hop && t > 0 ? k.hop * Math.abs(Math.sin(t * 4.5 + (k.phase || 0) / 2)) : 0);
 export const kitOf = (g, phase = 0) => ({ ...stats(g), phase });
 
-export const KP = 0.04, KS = 42, KG = 0.012;                    // lance power, stability and horn scales (tuned with tools/joust-sim.mjs)
+export const KP = 0.42, KS = 42, KG = 0.1;                    // lance power, stability and horn scales (tuned with tools/joust-sim.mjs)
 const rad = (d) => (d * Math.PI) / 180;
 
 /**
@@ -139,18 +158,21 @@ export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = []) {
   armour(ka, gearA); armour(kb, gearB);
   const contact = (t) => runX(ka, t) + runX(kb, t) >= TRACK - 2 * BODY - LANCE;
   let t = 0; while (t < 16 && !contact(t)) t += 0.004;
-  const va = Math.max(4, runV(ka, t)), vb = Math.max(4, runV(kb, t)), ya = ka.h + hopY(ka, t), yb = kb.h + hopY(kb, t), jitA = 0.85 + 0.3 * R(), jitB = 0.85 + 0.3 * R();
+  const va = Math.max(4, runV(ka, t)), vb = Math.max(4, runV(kb, t)), ya = ka.h + hopY(ka, t), yb = kb.h + hopY(kb, t), jitA = 0.65 + 0.7 * R(), jitB = 0.65 + 0.7 * R();
   const strike = (att, def, yAtt, yDef, vAtt, vDef) => {
     const close = vAtt + 0.45 * vDef;                                    // your own speed is most of your blow
     // the knight tips the lance toward where the opponent's saddle normally is; a hop at the wrong moment is what makes it miss
     const aim = clamp((Math.atan2(def.h + TORSO - att.h - SHOULDER, LANCE) * 180) / Math.PI, -AIM_MAX, AIM_MAX);
     const dh = att.h + (yAtt - att.h) * 0.4 + SHOULDER + LANCE * Math.sin(rad(aim)) + R.range(-1, 1) * 0.9 - (yDef + TORSO), edge = TARGET + 1.6, hit = Math.abs(dh) <= edge;
-    const lance = hit ? KP * close ** 2 * Math.sqrt(att.mass) * (1 - 0.5 * Math.abs(dh) / edge) * (1 - def.guard) * (1 - def.armour * 0.55) * def.shield : 0;
-    const horn = att.gore > 0.12 ? KG * close ** 2 * Math.sqrt(att.mass) * att.gore * (1 - def.armour) : 0;
-    return { aim: Math.round(aim), hit, dh: Math.round(dh * 10) / 10, gored: horn > 0, power: r2((lance + horn) * def.plate) };
+    const lance = hit ? KP * close ** 1.4 * att.mass ** 0.3 * (1 - 0.5 * Math.abs(dh) / edge) * (1 - def.guard) * (1 - def.armour * 0.55) * def.shield : 0;
+    // horns only land when the head is at the height of the other knight: antlers pass over a dachshund, a crab cannot reach a giraffe's rider
+    const reach = Math.abs(att.head + (yAtt - att.h) - (yDef + TORSO)) <= 3.6, horn = att.gore > 0.12 && reach ? KG * close ** 1.4 * att.mass ** 0.3 * att.gore * (1 - def.armour) : 0;
+    const low = att.trip > 0.12 ? KG * close ** 1.4 * att.trip * (1 - def.armour * 0.5) : 0;             // claws and spikes go for the legs: no reach needed
+    const slip = 1 - 0.4 * Math.max(0, 1 - def.mass / 1.9);                                                 // a small mount is a small target
+    return { aim: Math.round(aim), hit, dh: Math.round(dh * 10) / 10, gored: horn + low > 0, power: r2((lance * slip + horn + low) * def.plate) };
   };
   const sa = strike(ka, kb, ya, yb, va, vb), sb = strike(kb, ka, yb, ya, vb, va);                 // sa: a's blow on b
-  const stabA = KS * ka.stab * ka.mass ** 0.4 * jitA, stabB = KS * kb.stab * kb.mass ** 0.4 * jitB;
+  const stabA = KS * ka.stab * ka.mass ** 0.25 * jitA, stabB = KS * kb.stab * kb.mass ** 0.25 * jitB;
   // both blows land at once; when both would unseat, the clearly harder one wins and the other knight hangs on
   const ra0 = sa.power / stabB, rb0 = sb.power / stabA, bFalls = ra0 > 1 && ra0 >= rb0 * 0.9, aFalls = rb0 > 1 && rb0 >= ra0 * 0.9;
   const launch = (power, stab, dir) => ({ vx: dir * Math.round(12 + 0.9 * (power - stab) + 0.35 * power), vy: Math.round(16 + 0.5 * power), spin: dir * (4 + (power % 3)) });
@@ -187,7 +209,11 @@ export function pairings(ids, round) {
  * Round 1: the starting animals. Later: keep your mount, or breed it with another player's mount or a wild animal. key is what goes over the wire.
  */
 export function options(s, me) {
-  if (s.round <= 1) return SPECIES_KEYS.map((k) => ({ key: k, label: SPECIES[k].name, g: starter(k), child: starter(k) }));
+  if (s.round <= 1) {                                                // six of the animals, a different hand for everyone
+    const R = rng(hashStr(`${s.seed}|${me}`)), pool = [...SPECIES_KEYS], hand = [];
+    while (hand.length < START_CHOICES && pool.length) hand.push(pool.splice(R.int(pool.length), 1)[0]);
+    return hand.map((k) => ({ key: k, label: SPECIES[k].name, g: starter(k), child: starter(k) }));
+  }
   const mine = s.mounts[me], out = [{ key: 'x', label: 'Keep', g: null, child: mine }];
   const add = (key, label, g, color) => out.push({ key, label, g, color, child: breed(mine, g, hashStr(`${s.seed}|${me}|${key}`)) });
   s.players.forEach((p, i) => { if (p.id !== me && s.mounts[p.id]) add('p' + i, p.name, s.mounts[p.id], p.color); });

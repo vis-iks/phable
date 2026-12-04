@@ -53,7 +53,7 @@ function paintMount(g, G, run, ph, bob) {
   const m = geom(G), C = G.c1, D = tone(C, -0.35), F = tone(C, -0.58), cy = m.cy + bob, TAU = 2 * Math.PI;
   const nod = run ? Math.sin(ph * TAU) * (0.4 + G.neck) : 0, hx = m.hx + nod, hy = m.hy + bob, hr = m.hr;
   const legC = G.feet === 'web' ? P.orange : D, legF = G.feet === 'web' ? tone(P.orange, -0.35) : F, hipY = cy - m.rb * 0.45;
-  const lo = { run, w: 1.8 + G.bulk * 1.3, foot: { web: 5, hoof: 3.4, pad: 4.4 }[G.feet], stride: Math.max(3.5, hipY * 0.9) };
+  const lo = { run, w: 1.8 + G.bulk * 1.3, foot: { web: 5, hoof: 3.4, pad: 4.4, crab: 2 }[G.feet], stride: Math.max(3.5, hipY * 0.9) };
   const hopper = G.hop > 0.45 && !m.slug, kick = run ? Math.sin(ph * TAU) : -0.6, hipX = G.quad || hopper ? -m.hl * 0.55 : -1;
   const hind = (col, off) => {                                           // the folded jumping leg
     const k = 0.7 + G.hop * 0.5, fx = hipX - 1 - kick * 5 * k + off, fy = Math.max(0, kick * 2.5);
@@ -62,6 +62,11 @@ function paintMount(g, G, run, ph, bob) {
   };
   const legs = (far) => {
     if (m.slug) return;
+    if (G.feet === 'crab') {                                               // three jointed legs a side, knees up, scuttling
+      g.strokeStyle = far ? F : D; g.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) { const bx = -m.hl * 0.7 + i * m.hl * 0.7 + (far ? 2 : 0), st = run ? Math.sin((ph + i / 3 + (far ? 0.5 : 0)) * TAU) * 1.6 : 0; g.beginPath(); g.moveTo(X(bx), Y(hipY)); g.lineTo(X(bx - 2.5 + st * 0.5), Y(hipY + 2)); g.lineTo(X(bx - 3 + st), Y(Math.max(0, st * 0.5))); g.stroke(); }
+      return;
+    }
     const col = far ? legF : legC, sh = far ? 0.5 : 0, off = far ? 2.5 : 0;
     if (hopper) hind(col, off); else leg(g, hipX + off, hipY, hipY, frac(ph + sh), col, lo);
     if (G.quad || hopper) leg(g, m.hl * 0.55 + off * 0.8, hipY, hipY, frac(ph + sh + 0.27), col, G.quad ? lo : { ...lo, w: 1.6, foot: 3 });
@@ -72,13 +77,15 @@ function paintMount(g, G, run, ph, bob) {
   else if (G.tail === 'feather') tri(g, tone(C, -0.18), tx + 2, ty - 1, tx - 4.5, ty + 5, tx + 3.5, ty + 3);
   else if (G.tail === 'curl') { g.strokeStyle = D; g.lineWidth = 1.5; g.beginPath(); g.arc(X(tx - 0.5), Y(ty + 1), 2, 0.5, 5.2); g.stroke(); }
   else if (G.tail === 'puff') { g.fillStyle = C; g.beginPath(); g.arc(X(tx), Y(ty + 2), 2.6, 0, 7); g.fill(); }
+  else if (G.tail === 'thick') skin(g, [[-m.hl, cy - 1, m.rb * 0.6], [-m.hl - m.rb - 2, cy * 0.5, 2.6], [-m.hl - m.rb - 8, 1.6, 1.3]], C);
   else if (G.tail === 'stub') tri(g, D, tx + 2.5, ty, tx - 1.5, ty + 3.5, tx + 3, ty + 2.5);
   const w = (i) => (run && m.slug ? Math.sin(ph * TAU - i * 1.3) * 0.7 : 0), belly = G.head === 'wide' || G.head === 'snout' ? { belly: G.head === 'wide' ? G.c2 : tone(C, 0.3), bellyY: cy - m.rb * 0.3 } : {};
   const body = m.slug ? [[-m.hl - 7, 2.3 + w(0), 2.2], [-m.hl * 0.4, cy * 0.9 + w(1), m.rb * 0.75], [m.hl * 0.5, cy + w(2), m.rb * 0.8], [m.nx - 1, cy + 1 + w(3), m.rb * 0.7]]
     : [[-m.hl, cy - m.sit * 0.15, m.rb * 0.88], [0, cy + m.sit * 0.25, m.rb], [m.hl * 0.8, cy + 0.6 + m.sit * 0.7, m.rb * 0.9]];
   const mx = (m.nx + hx) / 2 - G.neck * 2.2 + nod * 0.4, my = (m.ny + bob + hy) / 2 + G.neck * 1.5;                 // long necks rise first, then reach forward
   const neck = [[m.nx - 1.5, m.ny + bob - 1, Math.max(3.9, hr * 0.85)], [mx, my, Math.max(3, hr * 0.8 - G.neck * 2)], [hx - 0.5, hy - 1.5, Math.max(2.9, hr * 0.85)], [hx, hy, hr]];
-  skin(g, [body, neck], C, { ...belly, spots: G.spots ? tone(C, -0.14) : null });
+  skin(g, [body, neck], C, { ...belly, spots: G.spots ? tone(C, -0.22) : null });
+  if (G.spike > 0.12 && !m.slug) { const n = 4 + Math.round(G.len * 3), sh = 2 + G.spike * 4.5; for (let i = 0; i < n; i++) { const sx = -m.hl - 2 + (i / (n - 1)) * (m.hl * 1.5 + 2), sy = cy + m.rb * 0.8 - Math.abs(i - (n - 1) / 2) * 0.5; tri(g, i % 2 ? F : D, sx - 1.6, sy, sx - 0.6, sy + sh, sx + 1.6, sy); } }
   if (G.wing > 0.25) { g.fillStyle = tone(C, -0.2); g.beginPath(); g.ellipse(X(-1.5), Y(cy + 0.8), Math.min(m.hl + 1, 3 + G.wing * 4.5), 1.8 + G.wing * 2.2, 0.15, 0, 7); g.fill(); }
   if (G.shell > 0.12) {
     const r = 2.5 + G.shell * 6.3, sx = X(-m.hl * 0.35 - 2.5), sy = Y(cy + m.rb * 0.4 + r * 0.55), S = G.c2 === BONE || G.c2 === '#fff3dc' ? P.coral : G.c2;
@@ -87,7 +94,15 @@ function paintMount(g, G, run, ph, bob) {
     g.strokeStyle = tone(S, -0.45); g.lineWidth = 1.4; g.beginPath(); for (let a = 0; a < 9.5; a += 0.3) { const q = 0.6 + (a / 9.5) * (r - 2); if (a === 0) g.moveTo(sx + q, sy); else g.lineTo(sx + Math.cos(a) * q, sy + Math.sin(a) * q); } g.stroke();
   }
   // ears and horns sit on top of the head, whatever head it is
-  if (G.ears > 0.15) { const e = 2 + G.ears * 4.5; tri(g, D, hx - 3.4, hy + hr - 1.2, hx - 3, hy + hr + e, hx - 0.8, hy + hr - 0.4); tri(g, C, hx - 1.4, hy + hr - 0.8, hx - 0.4, hy + hr + e + 0.5, hx + 1, hy + hr - 0.6); }
+  if (G.antler > 0.1) {                                                   // a beam up and back, tines pointing up
+    const L = 4 + G.antler * 9, bx = hx - 0.5, by = hy + hr - 1;
+    for (const [off, col] of [[-1.8, tone(BONE, -0.35)], [0.6, BONE]]) {
+      g.strokeStyle = col; g.lineWidth = 1.3 + G.antler * 0.7; g.beginPath(); g.moveTo(X(bx + off), Y(by)); g.quadraticCurveTo(X(bx + off - L * 0.1), Y(by + L * 0.6), X(bx + off - L * 0.7), Y(by + L * 0.7)); g.stroke();
+      for (const t of [0.35, 0.65, 0.95]) { const px = bx + off - L * 0.7 * t * t, py = by + L * 0.7 * t; g.beginPath(); g.moveTo(X(px), Y(py)); g.lineTo(X(px + L * 0.12), Y(py + L * 0.38)); g.stroke(); }
+    }
+  }
+  if (G.trunk > 0.4 && G.ears > 0.15) { const e = 3 + G.ears * 3.5; g.fillStyle = D; g.beginPath(); g.ellipse(X(hx - hr * 0.5), Y(hy + 0.5), e * 0.75, e, -0.2, 0, 7); g.fill(); g.fillStyle = tone(C, -0.15); g.beginPath(); g.ellipse(X(hx - hr * 0.5 + 0.6), Y(hy + 0.5), e * 0.5, e * 0.72, -0.2, 0, 7); g.fill(); }
+  else if (G.ears > 0.15) { const e = 2 + G.ears * 4.5; tri(g, D, hx - 3.4, hy + hr - 1.2, hx - 3, hy + hr + e, hx - 0.8, hy + hr - 0.4); tri(g, C, hx - 1.4, hy + hr - 0.8, hx - 0.4, hy + hr + e + 0.5, hx + 1, hy + hr - 0.6); }
   if (G.horns > 0.1) {
     const L = 3 + G.horns * 7;
     for (const [off, col] of [[-1.4, tone(BONE, -0.3)], [0.8, BONE]]) {
@@ -95,6 +110,12 @@ function paintMount(g, G, run, ph, bob) {
     }
     if (G.head === 'muzzle' && G.horns > 0.45) tri(g, tone(C, -0.2), hx + hr - 2.6, hy - 2.8, hx + hr - 1, hy - 6.5, hx + hr + 0.4, hy - 2.6);
   }
+  if (G.trunk > 0.15) {                                                  // hangs from the face, curls forward at the tip, sways at a run
+    const L = 4 + G.trunk * 11, sw = run ? Math.sin(ph * TAU) * 1.5 : 0, bx = hx + hr - 1, by = hy - 1;
+    g.strokeStyle = C; g.lineWidth = 2.6; g.beginPath(); g.moveTo(X(bx), Y(by)); g.quadraticCurveTo(X(bx + 2.5 + sw * 0.5), Y(by - L * 0.6), X(bx + 1 + sw), Y(by - L * 0.85)); g.quadraticCurveTo(X(bx + 0.5 + sw), Y(by - L), X(bx + 3 + sw), Y(by - L)); g.stroke();
+  }
+  if (G.tusk > 0.12) { const L = 3 + G.tusk * 6; g.strokeStyle = BONE; g.lineWidth = 1.7; g.beginPath(); g.moveTo(X(hx + hr - 2.5), Y(hy - 2.2)); g.quadraticCurveTo(X(hx + hr + L * 0.5), Y(hy - 3.5), X(hx + hr + L * 0.9), Y(hy - 1)); g.stroke(); }
+  if (G.nose > 0.1) { const L = 2.5 + G.nose * 6; tri(g, BONE, hx + hr - 2.6, hy + 0.5, hx + hr + L * 0.25, hy + 1.5 + L, hx + hr + 0.4, hy - 1); }
   if (G.head === 'beak') { tri(g, P.orange, hx + hr - 1.4, hy + 1.6, hx + hr + 5.6, hy - 1, hx + hr - 1.4, hy - 2.4); eye(g, hx + 0.8, hy + 1, 1.9); }
   else if (G.head === 'snout') {
     g.fillStyle = tone(C, 0.35); g.beginPath(); g.ellipse(X(hx + hr - 0.2), Y(hy - 0.8), 2.7, 2.5, 0, 0, 7); g.fill();
@@ -107,6 +128,14 @@ function paintMount(g, G, run, ph, bob) {
     g.fillStyle = D; g.beginPath(); g.arc(X(hx + 2.4), Y(hy + hr - 0.2), 2.4, 0, 7); g.fill(); g.fillStyle = C; g.beginPath(); g.arc(X(hx - 0.6), Y(hy + hr - 0.6), 2.8, 0, 7); g.fill();
     eye(g, hx + 2.8, hy + hr, 1.7); eye(g, hx - 0.2, hy + hr - 0.4, 2.2);
     g.strokeStyle = P.ink; g.lineWidth = 1.1; g.beginPath(); g.moveTo(X(hx - 2), Y(hy - 0.6)); g.quadraticCurveTo(X(hx + 2), Y(hy - 2.4), X(hx + hr + 0.6), Y(hy - 0.2)); g.stroke();
+  } else if (G.head === 'point') {                                         // a cone of a nose with a dark tip
+    tri(g, C, hx + hr - 1.5, hy + 2, hx + hr + 3.8, hy - 1, hx + hr - 1.5, hy - 2.6); g.fillStyle = P.ink; g.fillRect(X(hx + hr + 2.6), Y(hy - 0.3), 1.6, 1.4); eye(g, hx + 0.6, hy + 1.1, 1.7);
+  } else if (G.head === 'jaw') {                                           // a long flat snout full of teeth
+    const J = 6 + G.len * 3; g.fillStyle = C; g.beginPath(); g.moveTo(X(hx + hr - 2), Y(hy + 1.6)); g.lineTo(X(hx + hr + J), Y(hy + 0.3)); g.lineTo(X(hx + hr + J), Y(hy - 2)); g.lineTo(X(hx + hr - 2), Y(hy - 2.6)); g.fill();
+    g.fillStyle = G.c2; g.fillRect(X(hx + hr - 1), Y(hy - 1.2), J + 0.5, 1.2); g.fillStyle = '#ffffff'; for (let i = 0; i < J - 1; i += 2) g.fillRect(X(hx + hr + i), Y(hy - 0.4), 1, 1.2);
+    g.fillStyle = C; g.beginPath(); g.arc(X(hx + 0.5), Y(hy + hr - 0.4), 2.2, 0, 7); g.fill(); eye(g, hx + 0.9, hy + hr - 0.2, 1.6); g.fillStyle = D; g.fillRect(X(hx + hr + J - 1.5), Y(hy + 1), 1, 1);
+  } else if (G.head === 'plain') {
+    eye(g, hx + 1.2, hy + 1, 1.6);
   } else {
     const sw = run ? Math.sin(ph * TAU) : 0.3;
     for (const [dx, hgt, r] of [[-1.2, 6.5, 1.7], [2.4, 6, 2]]) {
@@ -115,6 +144,11 @@ function paintMount(g, G, run, ph, bob) {
     g.strokeStyle = P.ink; g.lineWidth = 1; g.beginPath(); g.arc(X(hx + 1.5), Y(hy), 1.6, 0.3, 2.2); g.stroke();
   }
   legs(false);
+  if (G.claw > 0.12) {                                                   // a pincer held out in front
+    const k = 2.5 + G.claw * 3.5, ax = m.hl * 0.8 + m.rb * 0.5, ay = cy - m.rb * 0.2, tx = ax + 3 + k, ty = ay + 1.5 + (run ? Math.sin(ph * TAU) : 0);
+    g.strokeStyle = D; g.lineWidth = 1.8; g.beginPath(); g.moveTo(X(ax - 2), Y(ay)); g.lineTo(X(tx - k * 0.6), Y(ty)); g.stroke();
+    g.fillStyle = C; g.beginPath(); g.arc(X(tx), Y(ty), k * 0.75, 0, 7); g.fill(); tri(g, C, tx, ty + k * 0.75, tx + k * 1.3, ty + k * 0.9, tx + k * 0.5, ty + 0.2); tri(g, D, tx, ty - k * 0.75, tx + k * 1.2, ty - k * 0.5, tx + k * 0.5, ty - 0.1);
+  }
 }
 /** How much the saddle bobs with the mount in a frame, in art pixels (up is positive). Slugs glide and hoppers get their bounce from the stage. */
 export const mountBob = (G, frame) => (frame === 0 || G.legs < 0.06 || G.hop > 0.45 ? 0 : Math.abs(Math.sin(((frame - 1) / 4) * 2 * Math.PI)) * 1.1);

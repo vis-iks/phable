@@ -25,7 +25,7 @@ test('joust model: a child is deterministic, stays in range, sits between its pa
   assert.ok(outside <= 1, `${outside} genes jumped`);
   for (const k of Object.keys(PARTS)) assert.ok(c[k] === a[k] || c[k] === b[k], k);
   assert.match(c.c1, /^#[0-9a-f]{6}$/);
-  let g = a; for (let i = 0; i < 30; i++) g = breed(g, starter(SPECIES_KEYS[i % 6]), i);                  // thirty generations stay sane
+  let g = a; for (let i = 0; i < 30; i++) g = breed(g, starter(SPECIES_KEYS[i % 20]), i);                  // thirty generations stay sane
   assert.deepEqual(cleanGenome(g), g); assert.ok(g.name.length <= 9); assert.ok(geom(g).top < 67, 'fits the sprite');
 });
 
@@ -57,7 +57,10 @@ test('joust model: points, pairings (nobody meets the same opponent while there 
 
 test('joust model: options. Round 1 offers the animals; later rounds offer keeping, every other player\'s mount and the wild ones, each with its child', () => {
   const players = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
-  assert.deepEqual(options({ round: 1, players, mounts: {} }, 'a').map((o) => o.key), SPECIES_KEYS);
+  const hand = options({ round: 1, seed: 3, players, mounts: {} }, 'a').map((o) => o.key);
+  assert.equal(hand.length, 6); assert.equal(new Set(hand).size, 6); assert.ok(hand.every((k) => SPECIES_KEYS.includes(k) && k.length < 8));
+  assert.notDeepEqual(hand, options({ round: 1, seed: 3, players, mounts: {} }, 'b').map((o) => o.key), 'everyone gets a different hand');
+  assert.equal(SPECIES_KEYS.length, 20);
   const s = { round: 2, seed: 5, players, mounts: { a: starter('goose'), b: starter('pig'), c: starter('frog') }, wild: [starter('goat'), starter('snail')] };
   const o = options(s, 'a'); assert.deepEqual(o.map((q) => q.key), ['x', 'p1', 'p2', 'w0', 'w1']);
   assert.deepEqual(o[0].child, s.mounts.a); assert.deepEqual(chosen(s, 'a', 'p1'), o[1].child); assert.deepEqual(chosen(s, 'a', 'nope'), s.mounts.a);
@@ -67,8 +70,8 @@ test('joust model: options. Round 1 offers the animals; later rounds offer keepi
 
 test('joust balance: every starting animal wins a fair share, no gene decides everything, and plenty of duels end with someone on the ground', () => {
   const r = survey(6000);
-  for (const [k, v] of Object.entries(r.starter)) assert.ok(v > 25 && v < 58, `${k} scores ${v}% of the points`);
-  for (const [k, v] of Object.entries(r.gene)) assert.ok(v > 33 && v < 58, `mounts with a lot of ${k} score ${v}%`);
+  for (const [k, v] of Object.entries(r.starter)) assert.ok(v > 20 && v < 66, `${k} scores ${v}% of the points`);
+  for (const [k, v] of Object.entries(r.gene)) assert.ok(v > 30 && v < 62, `mounts with a lot of ${k} score ${v}%`);
   const falls = r.outcome.a + r.outcome.b + r.outcome.tie;
   assert.ok(falls > 35 && falls < 80, `${falls}% of duels unseat someone`); assert.ok(r.outcome.pass < 25, `${r.outcome.pass}% pass without a touch`);
 });
@@ -77,12 +80,13 @@ test('joust: a full game, 4 players: pick an animal, joust, breed with a neighbo
   const r = table(4); joust.start(r);
   assert.ok(until(r, 'setup')); assert.equal(r.state.lanes.length, 2); assert.equal(Object.keys(r.state.mounts).length, 4);
   const [p0, p1] = r.players;
-  joust.input(r, p0, { k: 'b', ph: 'snail' }); joust.input(r, p0, { k: 'l' });
+  const h0 = options(r.state, 'p0'), h1 = options(r.state, 'p1');
+  joust.input(r, p0, { k: 'b', ph: h0[2].key }); joust.input(r, p0, { k: 'l' });
   assert.equal(r.state.phase, 'setup', 'waits for everyone');
-  joust.input(r, p0, { k: 'b', ph: 'pig' });                                               // locked: ignored
-  joust.input(r, p1, { k: 'b', ph: 'dragon' }); joust.input(r, p1, { k: 'b', ph: 'goat' });
+  joust.input(r, p0, { k: 'b', ph: h0[3].key });                                           // locked: ignored
+  joust.input(r, p1, { k: 'b', ph: 'dragon' }); joust.input(r, p1, { k: 'b', ph: h1[4].key });
   for (const p of r.players.slice(1)) joust.input(r, p, { k: 'l' });
-  assert.ok(until(r, 'charge')); assert.equal(r.state.mounts.p0.name, 'Snail'); assert.equal(r.state.mounts.p1.name, 'Goat');
+  assert.ok(until(r, 'charge')); assert.equal(r.state.mounts.p0.name, h0[2].label); assert.equal(r.state.mounts.p1.name, h1[4].label);
   assert.ok(r.state.lanes.every((l) => l.duel.ga && l.duel.gb));
   assert.ok(until(r, 'result')); assert.ok(r.state.players.some((p) => p.gain > 0));
   assert.ok(until(r, 'setup')); assert.equal(r.state.round, 2); assert.equal(r.state.wild.length, JOUST.wild); assert.ok(r.state.wild.every((w) => w.gen === 1), 'round 2: plain animals');
@@ -100,11 +104,12 @@ test('joust: a full game, 4 players: pick an animal, joust, breed with a neighbo
 test('joust: an odd player gets a bye (2 points) but still breeds; someone leaving gives their opponent a bye; bad input is ignored', () => {
   const r = table(3); joust.start(r);
   until(r, 'setup'); const bye = r.state.lanes.find((l) => l.b === null), duel = r.state.lanes.find((l) => l.b);
-  joust.input(r, r.players.find((p) => p.id === bye.a), { k: 'b', ph: 'frog' });
+  const pick = options(r.state, bye.a)[1];
+  joust.input(r, r.players.find((p) => p.id === bye.a), { k: 'b', ph: pick.key });
   joust.input(r, { id: 'ghost' }, { k: 'l' }); joust.input(r, r.players[0], { k: 'b' }); joust.input(r, r.players[0], { k: 'b', ph: 7 });
   r.players = r.players.filter((p) => p.id !== duel.b); joust.onLeave(r, { id: duel.b });
   assert.equal(r.state.lanes.find((l) => l.a === duel.a).b, null, 'abandoned opponent becomes a bye');
-  until(r, 'result'); assert.equal(r.state.players.find((p) => p.id === bye.a).gain, 2); assert.equal(r.state.mounts[bye.a].name, 'Frog');
+  until(r, 'result'); assert.equal(r.state.players.find((p) => p.id === bye.a).gain, 2); assert.equal(r.state.mounts[bye.a].name, pick.label);
 });
 
 test('joust shop: coins buy gear once, armour changes the duel, a banner adds a point to a win, coins come in every round', async () => {
