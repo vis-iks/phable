@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "types": [],
+    "skipLibCheck": true
+  },
+  "include": [
+    "public/games/joust.art.js",
+    "public/games/joust-art/*.js",
+    "public/games/joust.ui.js",
+    "public/games/joust.js",
+    "public/games/joust.live.js",
+    "public/games/joust.stage.js",
+    "public/shared/joust-types.js",
+    "public/shared/joust-model.js",
+    "public/lib/dangle.js",
+    "src/games/joust.js"
+  ]
+}

@@ -1,0 +1,35 @@
+# Only Tiny Joust is formatted for now. Everything is ignored first, then the joust files are let back in
+# (a file can only be let back in if its folder is not ignored, hence the ladder).
+/*
+
+!/public
+/public/*
+!/public/joust-art.html
+!/public/games
+/public/games/*
+!/public/games/joust.js
+!/public/games/joust.*.js
+!/public/games/joust-art
+!/public/shared
+/public/shared/*
+!/public/shared/joust-model.js
+!/public/shared/joust-types.js
+!/public/lib
+/public/lib/*
+!/public/lib/dangle.js
+
+!/src
+/src/*
+!/src/games
+/src/games/*
+!/src/games/joust.js
+
+!/tools
+/tools/*
+!/tools/joust-sim.mjs
+!/tools/joust-art-hash.mjs
+
+!/test
+/test/*
+!/test/joust.test.js
+!/test/dangle.test.js

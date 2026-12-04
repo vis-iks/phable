@@ -22,7 +22,10 @@
     "dev": "node --watch server.js",
     "test": "node --test \"test/*.test.js\"",
     "lint": "eslint .",
-    "check": "npm run lint && npm test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
     "postinstall": "node scripts/vendor.mjs"
   },
   "dependencies": {
@@ -35,6 +38,8 @@
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
-    "globals": "^17.15.0"
+    "globals": "^17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2"
   }
 }

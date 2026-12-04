@@ -1,42 +1,177 @@
-import { ui, panel, pose, sync, preview, cellCount, pointer as ptr, hint as h } from './joust.ui.js';
-import { stats, starter, GEAR, LOOK, LOOK_KEYS, TRACK, SHOULDER } from '../shared/joust-model.js';
-export { stage } from './joust.stage.js';
-export const hint = h;
-export const pointer = ptr;
+// @ts-check
+// Tiny Joust on the phone: the Phaser stage, plus a Canvas 2D fallback that draws the same game plainly.
+import {
+  ui,
+  panel,
+  pose,
+  sync,
+  preview,
+  cellCount,
+  pointer as uiPointer,
+  hint as uiHint,
+} from './joust.ui.js';
+import { stats, starter, GEAR, LOOK, LOOK_KEYS, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
 
-/** Canvas 2D fallback: plain lanes, boxes for mounts and circles for knights; the same choices and the same playback. */
+/** @typedef {import('../shared/joust-types.js').Frame} Frame */
+/** @typedef {import('../shared/joust-types.js').Rect} Rect */
+/** @typedef {import('../shared/joust-types.js').Side} Side */
+
+export { stage } from './joust.stage.js';
+/** The one-line instruction the client shows for this game. */
+export const hint = uiHint;
+/** Taps in the fitting room (see joust.ui.js). */
+export const pointer = uiPointer;
+
+const INK = '#2e1f3e';
+const GRASS = '#b9e769';
+/** The track starts this many mm in from each edge of the table. */
+const TRACK_MARGIN = 12;
+/** Where the ground line of a lane is, as a share of the lane's height. */
+const GROUND_LINE = 0.66;
+/** Half the width of the box that stands for a mount, and the radius of the circle that stands for a knight, mm. */
+const MOUNT_HALF_WIDTH = 5;
+const KNIGHT_RADIUS = 3.2;
+/** End angle for a whole circle (anything past 2 pi will do). */
+const FULL_CIRCLE = 7;
+/** @type {Side[]} */
+const SIDES = ['a', 'b'];
+
+/**
+ * Canvas 2D fallback: plain lanes, boxes for mounts and circles for knights; the same choices and the same
+ * playback as the Phaser stage.
+ * @param {CanvasRenderingContext2D} ctx  scaled so that one unit is one mm of the table
+ * @param {Frame} f
+ */
 export function draw(ctx, f) {
   sync(f);
-  const { state: s, world: W, now, surface } = f, n = Math.max(1, s.lanes.length), lh = W.h / n, mm = (W.w - 24) / TRACK, INK = '#2e1f3e';
-  ctx.fillStyle = '#b9e769'; ctx.fillRect(0, 0, W.w, W.h);
-  const pl = (id) => s.players.find((p) => p.id === id) || {};
-  s.lanes.forEach((l, i) => {
-    const gy = i * lh + lh * 0.66, X = (u) => 12 + u * mm;
-    ctx.fillStyle = INK; ctx.fillRect(0, gy, W.w, 0.8);
-    for (const side of ['a', 'b']) {
-      const id = l[side]; if (!id) continue;
-      const g0 = s.mounts[id] || starter('goose'), h0 = stats(g0).h, x0 = side === 'a' ? 0 : TRACK;
-      const p = l.duel ? pose(l.duel, side, now) : { x: x0, g: g0, dir: side === 'a' ? 1 : -1, hop: 0, rider: { x: x0, y: h0 + 2 }, lance: { x: x0, y: h0 + SHOULDER, ang: 0, len: 12 } };
-      const hh = stats(p.g).h * mm;
-      ctx.fillStyle = p.g.c1; ctx.fillRect(X(p.x) - 5, gy - hh - p.hop * mm, 10, hh); ctx.strokeStyle = INK; ctx.strokeRect(X(p.x) - 5, gy - hh - p.hop * mm, 10, hh);
-      ctx.fillStyle = pl(id).color || '#999'; ctx.beginPath(); ctx.arc(X(p.rider.x), gy - (p.rider.y + p.hop) * mm, 3.2, 0, 7); ctx.fill(); ctx.stroke();
-      const a = (p.lance.ang * Math.PI) / 180, ly = gy - (p.lance.y + p.hop) * mm; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(X(p.lance.x), ly); ctx.lineTo(X(p.lance.x) + Math.cos(a) * p.lance.len * mm * p.dir, ly - Math.sin(a) * p.lance.len * mm); ctx.stroke(); ctx.lineWidth = 1;
-      ctx.fillStyle = INK; ctx.font = '3px system-ui'; ctx.textAlign = side === 'a' ? 'left' : 'right'; ctx.fillText(`${pl(id).name || ''} (${p.g.name})`, side === 'a' ? 3 : W.w - 3, i * lh + 5);
+  const { state: s, world, now, surface } = f;
+  const laneCount = Math.max(1, s.lanes.length);
+  const laneHeight = world.h / laneCount;
+  const mmPerUnit = (world.w - 2 * TRACK_MARGIN) / TRACK;
+  /** Track x to table x. @param {number} u */
+  const tableX = (u) => TRACK_MARGIN + u * mmPerUnit;
+  /** @param {string} id */
+  const playerOf = (id) => s.players.find((p) => p.id === id);
+
+  ctx.fillStyle = GRASS;
+  ctx.fillRect(0, 0, world.w, world.h);
+
+  s.lanes.forEach((lane, i) => {
+    const groundY = i * laneHeight + laneHeight * GROUND_LINE;
+    ctx.fillStyle = INK;
+    ctx.fillRect(0, groundY, world.w, 0.8);
+    for (const side of SIDES) {
+      const id = lane[side];
+      if (!id) continue;
+      const player = playerOf(id);
+      const p = lane.duel ? pose(lane.duel, side, now) : standing(s.mounts[id] || starter('goose'), side);
+
+      // the mount: a box as tall as its saddle
+      const mountHeight = stats(p.g).h * mmPerUnit;
+      const mountTop = groundY - mountHeight - p.hop * mmPerUnit;
+      ctx.fillStyle = p.g.c1;
+      ctx.fillRect(tableX(p.x) - MOUNT_HALF_WIDTH, mountTop, 2 * MOUNT_HALF_WIDTH, mountHeight);
+      ctx.strokeStyle = INK;
+      ctx.strokeRect(tableX(p.x) - MOUNT_HALF_WIDTH, mountTop, 2 * MOUNT_HALF_WIDTH, mountHeight);
+
+      // the knight: a circle in the player's colour
+      ctx.fillStyle = player?.color || '#999';
+      ctx.beginPath();
+      ctx.arc(tableX(p.rider.x), groundY - (p.rider.y + p.hop) * mmPerUnit, KNIGHT_RADIUS, 0, FULL_CIRCLE);
+      ctx.fill();
+      ctx.stroke();
+
+      // the lance: a white line
+      const angle = (p.lance.ang * Math.PI) / 180;
+      const lanceY = groundY - (p.lance.y + p.hop) * mmPerUnit;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(tableX(p.lance.x), lanceY);
+      ctx.lineTo(
+        tableX(p.lance.x) + Math.cos(angle) * p.lance.len * mmPerUnit * p.dir,
+        lanceY - Math.sin(angle) * p.lance.len * mmPerUnit,
+      );
+      ctx.stroke();
+      ctx.lineWidth = 1;
+
+      // who rides what, in the corner of the lane
+      ctx.fillStyle = INK;
+      ctx.font = '3px system-ui';
+      ctx.textAlign = side === 'a' ? 'left' : 'right';
+      ctx.fillText(`${player?.name || ''} (${p.g.name})`, side === 'a' ? 3 : world.w - 3, i * laneHeight + 5);
     }
   });
-  surface?.screen(ctx, (dev) => {
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 4px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(`ROUND ${s.round}/${s.rounds}  ${s.phase.toUpperCase()}`, 3, 3);
-    if (!ui.active) return;
-    const P = panel(dev.w, dev.h, cellCount()), kid = preview(f);
-    const btn = (r, label, on) => { ctx.fillStyle = on ? '#ffd84d' : '#000a'; ctx.fillRect(r.x + 0.5, r.y, r.w - 1, r.h); ctx.fillStyle = on ? INK : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '3px system-ui'; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2); };
-    P.tabs.forEach((t) => btn(t, t.k === 'knight' ? 'Knight' : 'Mount', ui.tab === t.k));
-    if (ui.tab === 'knight') LOOK_KEYS.forEach((k, i) => btn(P.cells[i], `${k}: ${LOOK[k][ui.look[k]]}`, false));
-    else ui.opts.forEach((o, i) => btn(P.cells[i], o.label, ui.sel === o.key));
-    P.shop.forEach((c) => btn(c, ui.gear.includes(c.k) ? GEAR[c.k].name : `${GEAR[c.k].name} ${GEAR[c.k].cost}`, ui.gear.includes(c.k)));
-    ctx.fillStyle = INK; ctx.fillText(`Shop: ${ui.coins} coins`, dev.w / 2, P.shopY - 2);
-    btn(P.lock, 'RIDE!', true);
-    if (kid) { ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(`${s.round <= 1 ? 'Start on' : 'You will ride'}: ${kid.name}`, dev.w / 2, P.top - 5); }
+
+  surface?.screen(ctx, (device) => drawControls(ctx, f, device));
+}
+
+/**
+ * A knight waiting at his end of the lane, before the charge. Only what draw() reads.
+ * @param {import('../shared/joust-types.js').Genome} g
+ * @param {Side} side
+ */
+function standing(g, side) {
+  const saddle = stats(g).h;
+  const x = side === 'a' ? 0 : TRACK;
+  return {
+    x,
+    g,
+    dir: side === 'a' ? 1 : -1,
+    hop: 0,
+    rider: { x, y: saddle + 2 },
+    lance: { x, y: saddle + SHOULDER, ang: 0, len: LANCE },
+  };
+}
+
+/**
+ * The heading and, while this phone is choosing, the fitting room as plain buttons. Drawn in the phone's own
+ * screen mm.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Frame} f
+ * @param {{ w: number, h: number }} device
+ */
+function drawControls(ctx, f, device) {
+  const s = f.state;
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 4px system-ui';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`ROUND ${s.round}/${s.rounds}  ${s.phase.toUpperCase()}`, 3, 3);
+  if (!ui.active) return;
+
+  /** @param {Rect} r @param {string} label @param {boolean} on */
+  const button = (r, label, on) => {
+    ctx.fillStyle = on ? '#ffd84d' : '#000a';
+    ctx.fillRect(r.x + 0.5, r.y, r.w - 1, r.h);
+    ctx.fillStyle = on ? INK : '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '3px system-ui';
+    ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
+  };
+  const controls = panel(device.w, device.h, cellCount());
+  const child = preview(f);
+  controls.tabs.forEach((tab) => button(tab, tab.k === 'knight' ? 'Knight' : 'Mount', ui.tab === tab.k));
+  if (ui.tab === 'knight') {
+    LOOK_KEYS.forEach((part, i) => button(controls.cells[i], `${part}: ${LOOK[part][ui.look[part]]}`, false));
+  } else {
+    ui.opts.forEach((option, i) => button(controls.cells[i], option.label, ui.sel === option.key));
+  }
+  controls.shop.forEach((item) => {
+    const owned = ui.gear.includes(item.k);
+    button(item, owned ? GEAR[item.k].name : `${GEAR[item.k].name} ${GEAR[item.k].cost}`, owned);
   });
+  ctx.fillStyle = INK;
+  ctx.fillText(`Shop: ${ui.coins} coins`, device.w / 2, controls.shopY - 2);
+  button(controls.lock, 'RIDE!', true);
+  if (child) {
+    ctx.fillStyle = INK;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${s.round <= 1 ? 'Start on' : 'You will ride'}: ${child.name}`,
+      device.w / 2,
+      controls.top - 5,
+    );
+  }
 }

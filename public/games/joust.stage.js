@@ -1,181 +1,890 @@
-// Tiny Joust on Phaser: the table is a stack of grassy lanes; every pair charges at once. Mount, saddle, knight and lance are
-// separate sprites from joust.art.js composed at one pixel scale, and the duel is played back from the server clock (joust.ui.js pose()).
+// @ts-check
+// Tiny Joust on Phaser: the table is a stack of grassy lanes; every pair charges at once. Mount, saddle,
+// knight and lance are separate sprites from joust.art.js composed at one pixel scale, and the duel is played
+// back from the server clock (joust.ui.js pose()).
+//
+// All lengths here are mm on the table (world) or mm on this phone's screen (the fitting room and the HUD).
 import { initKit, tickKit, word, burst, shout, pill, card, hex } from '../lib/kit.js';
 import { WORLDS, ACCENTS } from '../shared/palette.js';
 import { INK } from '../lib/pixel.js';
 import * as A from './joust.art.js';
-import { stats, bars, geom, starter, canBuy, GEAR, LOOK, LOOK_KEYS, TRACK, SHOULDER } from '../shared/joust-model.js';
+import {
+  stats,
+  bars,
+  geom,
+  starter,
+  canBuy,
+  GEAR,
+  LOOK,
+  LOOK_KEYS,
+  TRACK,
+  LANCE,
+  SHOULDER,
+} from '../shared/joust-model.js';
 import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.js';
 
+/** @typedef {import('../shared/joust-types.js').Frame} Frame */
+/** @typedef {import('../shared/joust-types.js').JoustState} JoustState */
+/** @typedef {import('../shared/joust-types.js').JoustPlayer} JoustPlayer */
+/** @typedef {import('../shared/joust-types.js').Genome} Genome */
+/** @typedef {import('../shared/joust-types.js').Pose} Pose */
+/** @typedef {import('../shared/joust-types.js').Side} Side */
+/** @typedef {import('../shared/joust-types.js').Rect} Rect */
+/** @typedef {import('../shared/joust-types.js').Panel} Panel */
+/** @typedef {import('../shared/joust-types.js').View} View */
+/** @typedef {import('phaser').GameObjects.Image} Image */
+/** @typedef {import('phaser').GameObjects.Graphics} Graphics */
+/** @typedef {import('phaser').GameObjects.Container} Container */
+/** @typedef {import('phaser').GameObjects.GameObject} GameObject */
+/**
+ * A word from the stage kit (lib/kit.js word()): a container of letter sprites.
+ * @typedef {Container & {
+ *   textWidth: number,
+ *   setText(text: string): Word,
+ *   setColor(color: string): Word,
+ *   setOrigin(x: number): Word,
+ * }} Word
+ */
+/**
+ * The sprites of one knight on the table, and what they showed last.
+ * @typedef {Object} Jouster
+ * @property {string} id  the player
+ * @property {Side} side
+ * @property {number} lane
+ * @property {Image} banner
+ * @property {Image} mount
+ * @property {Image} saddle
+ * @property {Image} rider
+ * @property {Image} lance
+ * @property {Word} label
+ * @property {string} color  the player's colour
+ * @property {string} accent  the player's second colour
+ * @property {boolean} fired  the clash effects of this duel have been shown
+ * @property {string} labelText
+ * @property {number} punch  how far the knight is knocked back by a blow he survived, fading
+ * @property {string} [mountKey]  texture key of the mount on show
+ * @property {string} [riderLook]  gear and look the rider texture was made for
+ * @property {string} [riderKey]  texture key of the rider on show
+ */
+/**
+ * The sprites of the fitting room: the mount I am about to ride, large.
+ * @typedef {{ banner: Image, mount: Image, saddle: Image, rider: Image, lance: Image }} Fitting
+ */
+/**
+ * Everything this stage keeps between frames.
+ * @typedef {Object} JoustStage
+ * @property {string} blank  texture key of the mount shown before anything is known
+ * @property {Graphics} laneGraphics  grass, track and tufts of every lane
+ * @property {Jouster[]} jousters
+ * @property {GameObject[]} decor  tilts and pennants
+ * @property {string} worldKey  the size of the table the lanes were drawn for
+ * @property {string} laneKey  the pairings the sprites were built for
+ * @property {string} cardKey  the title card on show
+ * @property {Graphics} panelGraphics  boxes and bars of the fitting room
+ * @property {Record<string, Word>} labels  the words of the fitting room, by name
+ * @property {Word[]} scoreRows
+ * @property {Image[]} icons  the small mounts in the grid of partners
+ * @property {{ set(label: string, color: string): void, hide(): void }} pill  my name and score
+ * @property {Fitting | null} fitting
+ * @property {string} fittingAccent
+ */
+/**
+ * The Phaser scene as lib/stage.js and the kit set it up, plus this game's own state.
+ * @typedef {import('phaser').Scene & {
+ *   world: Container,
+ *   ui: Container,
+ *   stuff: Container,
+ *   over: Container,
+ *   letters: Word[],
+ *   joust: JoustStage,
+ * }} JoustScene
+ */
+
 const WORLD = WORLDS.joust;
+/** The Phaser scene of the game: what the client asks to create and update. */
 export const stage = { background: WORLD.a, create, update };
 
-function create(scene, f) {
-  initKit(scene, f, WORLD);
-  const blank = A.mountTexture(scene, starter('goose')); scene.blank = blank;
-  A.tiltTexture(scene);
-  Object.assign(scene, { lanesG: scene.add.graphics(), objs: [], decor: [], laneKey: '', worldKey: '', bannerKey: '', pan: scene.add.graphics(), pw: {}, rows: [], icons: [] });
-  scene.world.addAt(scene.lanesG, 1);
-  scene.ui.add(scene.pan);
-  for (let i = 0; i < 9; i++) { scene.icons[i] = scene.add.image(0, 0, blank, 0).setOrigin(0.5, A.MG / A.MH).setVisible(false); scene.ui.add(scene.icons[i]); }
-  scene.pill = pill(scene);
+// ---------------------------------------------------------------- layout and colours
+/** The track starts this many mm in from each edge of the table. */
+const TRACK_MARGIN = 12;
+/** Where the ground line of a lane is, as a share of the lane's height. */
+const GROUND_LINE = 0.66;
+/** The tilt fence leaves this many track units free at each end. */
+const TILT_INSET = 18;
+/** The most partners the grid can show. */
+const MAX_ICONS = 9;
+/** A mount on the table breathes: this many ms per radian, this many track units up and down. */
+const BREATH_MS = 420;
+const BREATH_HEIGHT = 0.12;
+/** The banner waves faster at a run: ms per frame. */
+const BANNER_MS_RUNNING = 70;
+const BANNER_MS_STANDING = 150;
+/** The banner pole stands this many art pixels behind the saddle. */
+const BANNER_BEHIND = 6;
+/** The knight sits this many track units above the saddle; above this much more he is flying. */
+const SEAT_HEIGHT = 2;
+const AIRBORNE_HEIGHT = 3;
+/** How much a charging knight leans, radians. */
+const CHARGE_LEAN = 0.07;
+/** A knight who takes a blow and stays on is knocked back this far (track units), fading by PUNCH_FADE a frame. */
+const PUNCH = 2.2;
+const PUNCH_FADE = 0.86;
+const PUNCH_TILT = 0.12;
+/** The clash effects are only shown to phones that see the impact within this many seconds. */
+const CLASH_WINDOW = 1.2;
+/** The run cycle of the mount in the fitting room takes this long, ms. */
+const FITTING_CYCLE_MS = 620;
+/** The fitting room starts this far down this phone's screen, below the name pill. */
+const FITTING_TOP = 17;
+
+const SAND = 0xf6e3c0;
+const GRASS_TUFT = 0x58c98b;
+const DARK = 0x2e1f3e;
+const YELLOW = 0xffd84d;
+const GREEN = 0x58c98b;
+const CORAL = 0xff8a5c;
+const TEXT_DARK = '#2e1f3e';
+const TEXT_LIGHT = '#ffffff';
+const TEXT_CREAM = '#fff3dc';
+const TEXT_YELLOW = '#ffd84d';
+const TEXT_ON_GREEN = '#0b4d36';
+const TEXT_FADED = '#9a8fa8';
+
+/**
+ * Where things are on the table for this many lanes.
+ * @param {{ w: number, h: number }} world
+ * @param {number} laneCount
+ */
+function tableLayout(world, laneCount) {
+  const laneHeight = world.h / laneCount;
+  const mmPerUnit = (world.w - 2 * TRACK_MARGIN) / TRACK;
+  return {
+    laneHeight,
+    /** mm per track unit */
+    mmPerUnit,
+    /** mm per art pixel: the scale of every sprite */
+    scale: mmPerUnit / A.PX,
+    /** Track x to table x. @param {number} u */
+    x: (u) => TRACK_MARGIN + u * mmPerUnit,
+    /** The ground line of a lane. @param {number} lane */
+    groundY: (lane) => lane * laneHeight + laneHeight * GROUND_LINE,
+  };
 }
 
-const accentOf = (pl, s) => ACCENTS[Math.max(0, s.players.findIndex((p) => p.id === pl.id)) % ACCENTS.length];
+/**
+ * A player's second colour: the accent that goes with their place at the table, or cream if that happens to
+ * be their own colour.
+ * @param {JoustPlayer} player
+ * @param {JoustState} s
+ */
+function accentFor(player, s) {
+  const place = Math.max(
+    0,
+    s.players.findIndex((p) => p.id === player.id),
+  );
+  const accent = ACCENTS[place % ACCENTS.length];
+  return accent === player.color ? TEXT_CREAM : accent;
+}
 
-function drawLanes(scene, W, n) {
-  const g = scene.lanesG.clear(), lh = W.h / n;
-  for (let i = 0; i < n; i++) {
-    if (i % 2) g.fillStyle(hex(WORLD.b), 0.55).fillRect(0, i * lh, W.w, lh);
-    const gy = i * lh + lh * 0.66;
-    g.fillStyle(0xf6e3c0, 0.75).fillRoundedRect(4, gy - 1.2, W.w - 8, 4.2, 2);                      // the sandy track
-    for (let b = 0; b < 14; b++) g.fillStyle(0x58c98b, 0.9).fillRect(((b * 37 + i * 13) % 100) / 100 * W.w, gy + 4.5 + (b % 3) * 2, 0.8, 1.3);
+// ---------------------------------------------------------------- setting up
+/**
+ * Called once by lib/stage.js when the scene starts.
+ * @param {JoustScene} scene
+ * @param {Frame} f
+ */
+function create(scene, f) {
+  initKit(scene, f, WORLD);
+  const blank = A.mountTexture(scene, starter('goose'));
+  A.tiltTexture(scene);
+  const laneGraphics = scene.add.graphics();
+  const panelGraphics = scene.add.graphics();
+  scene.world.addAt(laneGraphics, 1);
+  scene.ui.add(panelGraphics);
+  /** @type {Image[]} */
+  const icons = [];
+  for (let i = 0; i < MAX_ICONS; i++) {
+    icons[i] = scene.add
+      .image(0, 0, blank, 0)
+      .setOrigin(0.5, A.MG / A.MH)
+      .setVisible(false);
+    scene.ui.add(icons[i]);
+  }
+  scene.joust = {
+    blank,
+    laneGraphics,
+    jousters: [],
+    decor: [],
+    worldKey: '',
+    laneKey: '',
+    cardKey: '',
+    panelGraphics,
+    labels: {},
+    scoreRows: [],
+    icons,
+    pill: pill(scene),
+    fitting: null,
+    fittingAccent: '',
+  };
+}
+
+/**
+ * Paint the lanes: every other one a shade darker, a sandy track and a few tufts of grass.
+ * @param {JoustScene} scene
+ * @param {{ w: number, h: number }} world
+ * @param {number} laneCount
+ */
+function drawLanes(scene, world, laneCount) {
+  const g = scene.joust.laneGraphics.clear();
+  const layout = tableLayout(world, laneCount);
+  for (let i = 0; i < laneCount; i++) {
+    if (i % 2) g.fillStyle(hex(WORLD.b), 0.55).fillRect(0, i * layout.laneHeight, world.w, layout.laneHeight);
+    const groundY = layout.groundY(i);
+    g.fillStyle(SAND, 0.75).fillRoundedRect(4, groundY - 1.2, world.w - 8, 4.2, 2);
+    for (let tuft = 0; tuft < 14; tuft++) {
+      // scattered, but the same on every phone
+      const x = (((tuft * 37 + i * 13) % 100) / 100) * world.w;
+      g.fillStyle(GRASS_TUFT, 0.9).fillRect(x, groundY + 4.5 + (tuft % 3) * 2, 0.8, 1.3);
+    }
   }
 }
 
-function build(scene, f, s, W, n) {
-  for (const o of scene.objs) for (const k of ['banner', 'mount', 'saddle', 'rider', 'lance', 'label']) o[k].destroy();
-  scene.decor.forEach((d) => d.destroy()); scene.decor = []; scene.objs = [];
-  const lh = W.h / n, mmU = (W.w - 24) / TRACK, sc = mmU / A.PX, img = (key, frame) => { const im = scene.add.image(0, 0, key, frame); scene.stuff.add(im); return im; };
-  s.lanes.forEach((l, i) => {
-    const gy = i * lh + lh * 0.66;
-    const tilt = scene.add.tileSprite(12 + 18 * mmU, gy, (TRACK - 36) * A.PX, A.TILT_H, 'j_tilt', 0).setOrigin(0, 1).setScale(sc); scene.stuff.add(tilt); scene.decor.push(tilt);
-    for (const side of ['a', 'b']) {
-      const id = l[side]; if (!id) continue;
-      const pl = s.players.find((p) => p.id === id); if (!pl) continue;
-      const acc = accentOf(pl, s) === pl.color ? '#fff3dc' : accentOf(pl, s);
-      const pen = img(A.pennantTexture(scene, pl.color), 0).setOrigin(0.2, 1).setScale(sc).setFlipX(side === 'b').setPosition(side === 'a' ? 5 : W.w - 5, gy); scene.decor.push(pen);
-      const banner = img(A.bannerTexture(scene, pl.color, acc), 0).setScale(sc).setVisible(false);
-      const lance = img(A.lanceTexture(scene, pl.color), 0).setScale(sc);                    // behind the mount: it passes the far side of the neck, so the animal stays in view
-      const mount = img(scene.blank, 0).setOrigin(0.5, A.MG / A.MH).setScale(sc);
-      const saddle = img(A.saddleTexture(scene, pl.color, acc), 0).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH).setScale(sc);
-      const rider = img(A.riderTexture(scene, pl.color, acc), 0).setOrigin(A.RCX / A.RW, A.RCY / A.RH).setScale(sc);
-      const label = word(scene, scene.stuff, 0, 0, pl.name, 3, '#ffffff');
-      scene.objs.push({ id, side, lane: i, banner, mount, saddle, rider, lance, label, color: pl.color, acc, fired: false, lastTxt: '', punch: 0 });
+/** @type {Side[]} */
+const SIDES = ['a', 'b'];
+
+/**
+ * Make the sprites for this round's pairings: a tilt per lane, and for every knight a pennant, banner, lance,
+ * mount, saddle, rider and name. Whatever was there before goes.
+ * @param {JoustScene} scene
+ * @param {JoustState} s
+ * @param {{ w: number, h: number }} world
+ * @param {number} laneCount
+ */
+function build(scene, s, world, laneCount) {
+  const stageState = scene.joust;
+  for (const jouster of stageState.jousters) {
+    jouster.banner.destroy();
+    jouster.mount.destroy();
+    jouster.saddle.destroy();
+    jouster.rider.destroy();
+    jouster.lance.destroy();
+    jouster.label.destroy();
+  }
+  stageState.decor.forEach((d) => d.destroy());
+  stageState.decor = [];
+  stageState.jousters = [];
+
+  const layout = tableLayout(world, laneCount);
+  const scale = layout.scale;
+  /** A sprite on the table. @param {string} key @param {number} frame */
+  const sprite = (key, frame) => {
+    const image = scene.add.image(0, 0, key, frame);
+    scene.stuff.add(image);
+    return image;
+  };
+
+  s.lanes.forEach((lane, i) => {
+    const groundY = layout.groundY(i);
+    const tilt = scene.add
+      .tileSprite(
+        TRACK_MARGIN + TILT_INSET * layout.mmPerUnit,
+        groundY,
+        (TRACK - 2 * TILT_INSET) * A.PX,
+        A.TILT_H,
+        'j_tilt',
+        0,
+      )
+      .setOrigin(0, 1)
+      .setScale(scale);
+    scene.stuff.add(tilt);
+    stageState.decor.push(tilt);
+
+    for (const side of SIDES) {
+      const id = lane[side];
+      if (!id) continue;
+      const player = s.players.find((p) => p.id === id);
+      if (!player) continue;
+      const color = player.color;
+      const accent = accentFor(player, s);
+      const pennant = sprite(A.pennantTexture(scene, color), 0)
+        .setOrigin(0.2, 1)
+        .setScale(scale)
+        .setFlipX(side === 'b')
+        .setPosition(side === 'a' ? 5 : world.w - 5, groundY);
+      stageState.decor.push(pennant);
+      const banner = sprite(A.bannerTexture(scene, color, accent), 0)
+        .setScale(scale)
+        .setVisible(false);
+      // the lance is made before the mount, so it passes the far side of the neck and the animal stays in view
+      const lance = sprite(A.lanceTexture(scene, color), 0).setScale(scale);
+      const mount = sprite(stageState.blank, 0)
+        .setOrigin(0.5, A.MG / A.MH)
+        .setScale(scale);
+      const saddle = sprite(A.saddleTexture(scene, color, accent), 0)
+        .setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH)
+        .setScale(scale);
+      const rider = sprite(A.riderTexture(scene, color, accent), 0)
+        .setOrigin(A.RCX / A.RW, A.RCY / A.RH)
+        .setScale(scale);
+      /** @type {Word} */
+      const label = word(scene, scene.stuff, 0, 0, player.name, 3, TEXT_LIGHT);
+      stageState.jousters.push({
+        id,
+        side,
+        lane: i,
+        banner,
+        mount,
+        saddle,
+        rider,
+        lance,
+        label,
+        color,
+        accent,
+        fired: false,
+        labelText: '',
+        punch: 0,
+      });
     }
   });
 }
 
+// ---------------------------------------------------------------- every frame
+/**
+ * Called every frame by lib/stage.js.
+ * @param {JoustScene} scene
+ * @param {Frame} f
+ */
 function update(scene, f) {
-  const s = f.state, W = f.world, v = f.surface.view; if (!v) return;
+  const s = f.state;
+  const world = f.world;
+  const view = f.surface?.view;
+  if (!view) return;
   sync(f);
-  const n = Math.max(1, s.lanes.length), lh = W.h / n, mmU = (W.w - 24) / TRACK, sc = mmU / A.PX, X = (u) => 12 + u * mmU;
-  const wk = `${Math.round(W.w)}x${Math.round(W.h)}x${n}`;
-  if (wk !== scene.worldKey) { scene.worldKey = wk; scene.laneKey = ''; drawLanes(scene, W, n); }
-  const lk = `${s.round}|${s.lanes.map((l) => l.a + '/' + l.b).join(',')}|${s.players.length}`;
-  if (lk !== scene.laneKey) { scene.laneKey = lk; build(scene, f, s, W, n); }
-  tickKit(scene, f);
-  for (const o of scene.objs) {
-    const lane = s.lanes[o.lane]; if (!lane) continue;
-    const gy = o.lane * lh + lh * 0.66, d = lane.duel;
-    const pl = s.players.find((p) => p.id === o.id);
-    const G0 = s.mounts[o.id] || starter('goose'), h0 = stats(G0).h, x0 = o.side === 'a' ? 0 : TRACK;
-    const idle = { x: x0, g: G0, dir: o.side === 'a' ? 1 : -1, impact: false, t: -1, hit: false, hop: 0, running: false, rider: { x: x0, y: h0 + 2, rot: 0, down: false }, lance: { x: x0, y: h0 + SHOULDER, ang: 0, len: 12, broken: false } };
-    const p = d ? pose(d, o.side, f.now) : idle, G = p.g, m = geom(G), M = { h: m.seatY / A.PX }, flip = p.dir < 0, hop = p.hop;
-    const travelled = Math.abs(p.x - x0), frame = p.running ? 1 + Math.floor(((travelled / A.stride(G)) % 1) * 4) : 0, bob = A.mountBob(G, frame) / A.PX;
-    const breathe = p.running ? 0 : Math.sin(f.now / 420 + o.lane) * 0.12, mk = A.mountKey(G);
-    if (mk !== o.mk) { o.mk = mk; A.mountTexture(scene, G); }
-    o.mount.setTexture(mk, frame).setFlipX(flip).setPosition(X(p.x), gy - hop * mmU);
-    const seat = [m.seatX], up = (y) => gy - (y + hop + bob) * mmU;
-    o.saddle.setFlipX(flip).setPosition(X(p.x) + p.dir * seat[0] * sc, up(M.h));
-    const res = d ? (o.side === 'a' ? d.a : d.b) : null, thrown = !!(d && p.impact && res.falls);
-    const mood = p.rider.down ? 'dead' : thrown || p.rider.y > M.h + 3 ? 'shock' : 'normal';
-    o.punch *= 0.86;
-    const gear = s.gear?.[o.id] || [], look = s.looks?.[o.id], gk = gear.join() + JSON.stringify(look || 0);
-    if (gk !== o.gk) { o.gk = gk; o.rkey = A.riderTexture(scene, o.color, o.acc, gear, look); }
-    o.banner.setVisible(gear.includes('banner') && !p.rider.down && !thrown).setFrame(Math.floor(f.now / (p.running ? 70 : 150)) % A.B_FRAMES).setFlipX(flip).setOrigin(flip ? 1 - A.B_OX / A.BW : A.B_OX / A.BW, 1)
-      .setPosition(X(p.rider.x) + p.dir * (seat[0] - 6) * sc, up(p.rider.y - 1.5));
-    o.rider.setTexture(o.rkey, A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood)).setFlipX(flip)
-      .setPosition(X(p.rider.x) + (thrown ? 0 : p.dir * seat[0] * sc) - p.dir * o.punch * mmU, thrown ? gy - (p.rider.y + hop) * mmU : up(p.rider.y + breathe))
-      .setRotation(-p.rider.rot * p.dir + (p.running ? 0.07 * p.dir : 0) - o.punch * 0.12 * p.dir);
-    const showLance = !p.rider.down || p.lance.broken, a = (p.lance.ang * Math.PI) / 180;
-    o.lance.setVisible(showLance).setFrame(p.lance.broken ? 1 : 0).setFlipX(flip).setOrigin(flip ? 1 - A.L_OX / A.LW : A.L_OX / A.LW, A.L_OY / A.LH)
-      .setPosition(X(p.lance.x) + (thrown ? 0 : p.dir * seat[0] * sc), thrown ? gy - (p.lance.y + hop) * mmU : up(p.lance.y + breathe)).setRotation(-a * p.dir);
-    // clash
-    if (d && !o.fired && p.impact) {
-      o.fired = true;
-      if (p.t - d.impactT < 1.2) {
-        const other = o.side === 'a' ? d.b : d.a;
-        if (res.hit || other.hit) burst(scene, X(p.rider.x), gy - (M.h + 3) * mmU, 0xffffff, 12, 22, 6);
-        if (other.hit && !res.falls) o.punch = 2.2;
-        if (o.side === 'a') shout(scene, X(p.x), gy - 14 * mmU, verdict(d), d.outcome === 'pass' ? '#ffffff' : '#ffd84d', 5.5);
-      }
-    }
-    const txt = s.phase === 'result' && pl ? `${pl.name} +${pl.gain}` : `${pl?.name || ''}${s.phase === 'setup' && (o.side === 'a' ? lane.la : lane.lb) ? ' LOCKED' : ''}`;
-    if (txt !== o.lastTxt) { o.lastTxt = txt; o.label.setText(txt); }
-    o.label.setPosition(o.side === 'a' ? 3 + o.label.textWidth / 2 : W.w - 3 - o.label.textWidth / 2, o.lane * lh + 4);
+  const stageState = scene.joust;
+  const laneCount = Math.max(1, s.lanes.length);
+
+  // the table changed size, or the pairings changed: start over
+  const worldKey = `${Math.round(world.w)}x${Math.round(world.h)}x${laneCount}`;
+  if (worldKey !== stageState.worldKey) {
+    stageState.worldKey = worldKey;
+    stageState.laneKey = '';
+    drawLanes(scene, world, laneCount);
   }
-  hud(scene, f, s, v);
+  const laneKey = `${s.round}|${s.lanes.map((lane) => lane.a + '/' + lane.b).join(',')}|${s.players.length}`;
+  if (laneKey !== stageState.laneKey) {
+    stageState.laneKey = laneKey;
+    build(scene, s, world, laneCount);
+  }
+
+  tickKit(scene, f);
+  for (const jouster of stageState.jousters) updateJouster(scene, f, jouster, laneCount);
+  updateHud(scene, f, view);
 }
 
-function hud(scene, f, s, v) {
-  const me = s.players.find((p) => p.id === f.me);
-  if (me) scene.pill.set(`${me.name} ${me.score}p  R${s.round}/${s.rounds}`, me.color); else scene.pill.hide();
-  const used = new Set(), P = ui.active ? panel(v.dw, v.dh, cellCount()) : null, knight = ui.tab === 'knight', G = scene.pan.clear();
-  const lab = (key, x, y, str, size, color = '#ffffff') => {
-    const w = scene.pw[key] || (scene.pw[key] = word(scene, scene.ui, 0, 0, ' ', size, color)); used.add(key);
-    w.setText(str).setVisible(true).setPosition(x, y); w.setColor(color); return w;
+/**
+ * A knight waiting at his end of the lane, before the charge.
+ * @param {Genome} g
+ * @param {Side} side
+ * @returns {Pose}
+ */
+function standing(g, side) {
+  const saddle = stats(g).h;
+  const x = side === 'a' ? 0 : TRACK;
+  return {
+    x,
+    g,
+    dir: side === 'a' ? 1 : -1,
+    impact: false,
+    t: -1,
+    hit: false,
+    hop: 0,
+    running: false,
+    rider: { x, y: saddle + SEAT_HEIGHT, rot: 0, down: false },
+    lance: { x, y: saddle + SHOULDER, ang: 0, len: LANCE, broken: false },
   };
-  if (scene.prev) for (const im of Object.values(scene.prev)) im.setVisible(!!P);
-  scene.icons.forEach((im, i) => im.setVisible(!!P && !knight && i < ui.opts.length));
-  if (P) {
-    const mine = s.mounts[f.me], kid = preview(f), top = P.top - 2, box = (r, on, c = 0xff8a5c) => { G.fillStyle(on ? c : 0x2e1f3e, on ? 1 : 0.8).fillRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4).lineStyle(0.6, hex(INK), 1).strokeRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4); };
-    // the fitting room: the mount you are about to ride, large, with what it is good at. Only this phone shows it.
-    G.fillStyle(hex(WORLD.a), 1).fillRect(0, 17, v.dw, v.dh - 17);
-    G.fillStyle(0xf6e3c0, 0.8).fillRoundedRect(3, top - 4.5, v.dw * 0.6, 5, 2.5);
-    if (!scene.prev && me) {
-      const acc = scene.prevAcc = accentOf(me, s) === me.color ? '#fff3dc' : accentOf(me, s), im = (key) => { const o = scene.add.image(0, 0, key, 0); scene.ui.add(o); return o; };
-      scene.prev = { banner: im(A.bannerTexture(scene, me.color, acc)).setOrigin(A.B_OX / A.BW, 1), mount: im(scene.blank).setOrigin(0.5, A.MG / A.MH), saddle: im(A.saddleTexture(scene, me.color, acc)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
-        rider: im(A.riderTexture(scene, me.color, acc)).setOrigin(A.RCX / A.RW, A.RCY / A.RH), lance: im(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH) };
+}
+
+/**
+ * Put the sprites of one knight where the duel has them right now.
+ * @param {JoustScene} scene
+ * @param {Frame} f
+ * @param {Jouster} jouster
+ * @param {number} laneCount
+ */
+function updateJouster(scene, f, jouster, laneCount) {
+  const s = f.state;
+  const lane = s.lanes[jouster.lane];
+  if (!lane) return;
+  const layout = tableLayout(f.world, laneCount);
+  const { mmPerUnit, scale } = layout;
+  const groundY = layout.groundY(jouster.lane);
+  const duel = lane.duel;
+  const side = jouster.side;
+  const player = s.players.find((p) => p.id === jouster.id);
+  const startX = side === 'a' ? 0 : TRACK;
+  const p = duel ? pose(duel, side, f.now) : standing(s.mounts[jouster.id] || starter('goose'), side);
+  const genome = p.g;
+  const shape = geom(genome);
+  const saddleHeight = shape.seatY / A.PX;
+  const flip = p.dir < 0;
+  const hop = p.hop;
+
+  // the mount: its run cycle follows the ground it has covered
+  let frame = 0;
+  if (p.running) {
+    const travelled = Math.abs(p.x - startX);
+    frame = 1 + Math.floor(((travelled / A.stride(genome)) % 1) * (A.MOUNT_FRAMES - 1));
+  }
+  const bob = A.mountBob(genome, frame) / A.PX;
+  const breath = p.running ? 0 : Math.sin(f.now / BREATH_MS + jouster.lane) * BREATH_HEIGHT;
+  const mountKey = A.mountKey(genome);
+  if (mountKey !== jouster.mountKey) {
+    jouster.mountKey = mountKey;
+    A.mountTexture(scene, genome);
+  }
+  jouster.mount
+    .setTexture(mountKey, frame)
+    .setFlipX(flip)
+    .setPosition(layout.x(p.x), groundY - hop * mmPerUnit);
+
+  /** Table y of a height above the ground, riding the mount's hop and bob. @param {number} y  track units */
+  const riding = (y) => groundY - (y + hop + bob) * mmPerUnit;
+  /** Table y of a height above the ground for a knight who has left the saddle. @param {number} y */
+  const flying = (y) => groundY - (y + hop) * mmPerUnit;
+  // the saddle sits behind the middle of a shelled mount; the rider and the lance go with it
+  const seatShift = p.dir * shape.seatX * scale;
+  jouster.saddle.setFlipX(flip).setPosition(layout.x(p.x) + seatShift, riding(saddleHeight));
+
+  // the knight
+  const result = duel ? (side === 'a' ? duel.a : duel.b) : null;
+  const thrown = !!(result && p.impact && result.falls);
+  let mood = 'normal';
+  if (p.rider.down) mood = 'dead';
+  else if (thrown || p.rider.y > saddleHeight + AIRBORNE_HEIGHT) mood = 'shock';
+  jouster.punch *= PUNCH_FADE;
+  const gear = s.gear?.[jouster.id] || [];
+  const look = s.looks?.[jouster.id];
+  const riderLook = gear.join() + JSON.stringify(look || 0);
+  if (riderLook !== jouster.riderLook) {
+    jouster.riderLook = riderLook;
+    jouster.riderKey = A.riderTexture(scene, jouster.color, jouster.accent, gear, look);
+  }
+  jouster.banner
+    .setVisible(gear.includes('banner') && !p.rider.down && !thrown)
+    .setFrame(Math.floor(f.now / (p.running ? BANNER_MS_RUNNING : BANNER_MS_STANDING)) % A.B_FRAMES)
+    .setFlipX(flip)
+    .setOrigin(flip ? 1 - A.B_OX / A.BW : A.B_OX / A.BW, 1)
+    .setPosition(
+      layout.x(p.rider.x) + p.dir * (shape.seatX - BANNER_BEHIND) * scale,
+      riding(p.rider.y - 1.5),
+    );
+  jouster.rider
+    .setTexture(
+      /** @type {string} */ (jouster.riderKey),
+      A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood),
+    )
+    .setFlipX(flip)
+    .setPosition(
+      layout.x(p.rider.x) + (thrown ? 0 : seatShift) - p.dir * jouster.punch * mmPerUnit,
+      thrown ? flying(p.rider.y) : riding(p.rider.y + breath),
+    )
+    .setRotation(
+      -p.rider.rot * p.dir + (p.running ? CHARGE_LEAN * p.dir : 0) - jouster.punch * PUNCH_TILT * p.dir,
+    );
+
+  // the lance: gone once the knight is down, unless what is left of it is lying there
+  const lanceAngle = (p.lance.ang * Math.PI) / 180;
+  jouster.lance
+    .setVisible(!p.rider.down || p.lance.broken)
+    .setFrame(p.lance.broken ? 1 : 0)
+    .setFlipX(flip)
+    .setOrigin(flip ? 1 - A.L_OX / A.LW : A.L_OX / A.LW, A.L_OY / A.LH)
+    .setPosition(
+      layout.x(p.lance.x) + (thrown ? 0 : seatShift),
+      thrown ? flying(p.lance.y) : riding(p.lance.y + breath),
+    )
+    .setRotation(-lanceAngle * p.dir);
+
+  // the clash, once: sparks, a knock for whoever took a blow and stayed on, and one word for the lane
+  if (duel && result && !jouster.fired && p.impact) {
+    jouster.fired = true;
+    if (p.t - duel.impactT < CLASH_WINDOW) {
+      const other = side === 'a' ? duel.b : duel.a;
+      if (result.hit || other.hit) {
+        burst(scene, layout.x(p.rider.x), groundY - (saddleHeight + 3) * mmPerUnit, 0xffffff, 12, 22, 6);
+      }
+      if (other.hit && !result.falls) jouster.punch = PUNCH;
+      if (side === 'a') {
+        const color = duel.outcome === 'pass' ? TEXT_LIGHT : TEXT_YELLOW;
+        shout(scene, layout.x(p.x), groundY - 14 * mmPerUnit, verdict(duel), color, 5.5);
+      }
     }
-    if (scene.prev && knight) {                                               // the knight editor: the rider alone, large
-      const ps = Math.min(1.5, (top - 28) / 34), cx = v.dw / 2;
-      for (const k of ['mount', 'saddle', 'lance', 'banner']) scene.prev[k].setVisible(false);
-      scene.prev.rider.setTexture(A.riderTexture(scene, me.color, scene.prevAcc, ui.gear, ui.look), A.riderFrame('up', 'normal')).setScale(ps).setPosition(cx, top - 4.5 - 11 * ps);
-      lab('kid', cx, 20, 'YOUR KNIGHT', 3.2, '#fff3dc');
-    } else if (scene.prev && kid) {
-      const m = geom(kid), cx = 3 + v.dw * 0.27, ps = Math.min(0.7, (top - 27) / (Math.max(m.top, m.seatY + 26) + 2), (v.dw * 0.64 - cx) / (m.hx + m.hr + 9)), u = ps * A.PX, gy = top - 3;
-      const frame = 1 + Math.floor(((f.now / 620) % 1) * 4), bob = A.mountBob(kid, frame) / A.PX, sx = cx + m.seatX * ps, h = m.seatY / A.PX, up = (y) => gy - (y + bob) * u;
-      scene.prev.mount.setTexture(A.mountTexture(scene, kid), frame).setScale(ps).setPosition(cx, gy);
-      scene.prev.saddle.setScale(ps).setPosition(sx, up(h));
-      scene.prev.rider.setTexture(A.riderTexture(scene, me.color, scene.prevAcc, ui.gear, ui.look), A.riderFrame('up', 'normal')).setScale(ps).setPosition(sx, up(h + 2));
-      scene.prev.banner.setVisible(ui.gear.includes('banner')).setFrame(Math.floor(f.now / 150) % A.B_FRAMES).setScale(ps).setPosition(sx - 6 * ps, up(h + 0.5));
-      scene.prev.lance.setVisible(false);                                              // the fitting room is for looking at the animal
-      lab('kid', 3 + v.dw * 0.3, 20, kid.name.toUpperCase(), 3.6, '#fff3dc'); if (s.round <= 1) lab('gen', 3 + v.dw * 0.3, 24.2, 'pick your animal', 2.2, '#2e1f3e');
-      const bx = v.dw * 0.66, bw = v.dw - bx - 3, was = mine && s.round > 1 ? bars(mine) : null, bh = Math.min(4.4, (top - 21) / 6 - 0.9);
-      bars(kid).forEach(([name, val], i) => {
-        const y = 19 + i * (bh + 0.9); G.fillStyle(0x2e1f3e, 0.8).fillRoundedRect(bx, y, bw, bh, 1.2); G.fillStyle(0xffd84d, 1).fillRoundedRect(bx, y, Math.max(1.6, bw * val), bh, 1.2);
-        if (was) G.fillStyle(0xffffff, 1).fillRect(bx + bw * was[i][1] - 0.3, y - 0.3, 0.6, bh + 0.6);                        // where your current mount stands
-        lab('bar' + i, bx + bw / 2, y + bh / 2 - 0.4, name, Math.min(2.1, bh * 0.55));
-      });
-    }
-    G.fillStyle(0x2e1f3e, 0.35).fillRoundedRect(1, P.top - 3, v.dw - 2, v.dh - P.top + 2, 2);
-    for (const t of P.tabs) { box(t, ui.tab === t.k, 0xffd84d); lab('t' + t.k, t.x + t.w / 2, t.y + t.h / 2 - 1.2, t.k === 'knight' ? 'KNIGHT' : s.round <= 1 ? 'ANIMAL' : 'BREED WITH', 2.4, ui.tab === t.k ? '#2e1f3e' : '#ffffff'); }
-    const cell = P.cells[0], is = Math.min((cell.w - 2) / 50, (cell.h - 4) / 48);
-    if (knight) LOOK_KEYS.forEach((k, i) => { const c = P.cells[i]; box(c, false); lab('lk' + i, c.x + c.w / 2, c.y + c.h * 0.3 - 1, k.toUpperCase(), 2, '#ffd84d'); lab('lv' + i, c.x + c.w / 2, c.y + c.h * 0.68 - 1, LOOK[k][ui.look[k]], 2.3); });
-    else ui.opts.forEach((o, i) => {
-      const c = P.cells[i], G1 = o.g || mine || o.child, m = geom(G1), k = Math.min(is, (c.h - 4.5) / (m.top + 1));
-      box(c, ui.sel === o.key);
-      scene.icons[i].setTexture(A.mountTexture(scene, G1), 0).setScale(k).setPosition(c.x + c.w / 2 - 3 * k, c.y + c.h - 3.6);
-      lab('o' + i, c.x + c.w / 2, c.y + c.h - 2.4, o.label.slice(0, 11), 2.1, o.color || '#ffffff');
-    });
-    lab('shop', v.dw / 2, P.shopY - 1.6, `SHOP  ${ui.coins} COIN${ui.coins === 1 ? '' : 'S'}`, 2.2, '#ffd84d');
-    P.shop.forEach((c) => {
-      const it = GEAR[c.k], own = ui.gear.includes(c.k), can = canBuy(ui.coins, ui.gear, c.k);
-      box(c, own, 0x58c98b); lab('g' + c.k, c.x + c.w / 2, c.y + c.h / 2 - 1.3, own ? it.name : `${it.name} ${it.cost}`, 2.4, own ? '#0b4d36' : can ? '#ffffff' : '#9a8fa8');
-    });
-    box(P.lock, true, 0x58c98b); lab('lock', P.lock.x + P.lock.w / 2, P.lock.y + P.lock.h / 2 - 1.8, 'RIDE!', 3.8, '#0b4d36');
-    lab('time', v.dw - 8, 12, `${Math.max(0, Math.ceil((s.endsAt - f.now) / 1000)) || ''}`, 4, '#ffd84d');
+  }
+
+  // the name in the corner of the lane, with what was just scored or whether the player has locked in
+  let text;
+  if (s.phase === 'result' && player) {
+    text = `${player.name} +${player.gain}`;
+  } else {
+    const locked = s.phase === 'setup' && (side === 'a' ? lane.la : lane.lb);
+    text = `${player?.name || ''}${locked ? ' LOCKED' : ''}`;
+  }
+  if (text !== jouster.labelText) {
+    jouster.labelText = text;
+    jouster.label.setText(text);
+  }
+  const halfWidth = jouster.label.textWidth / 2;
+  jouster.label.setPosition(
+    side === 'a' ? 3 + halfWidth : f.world.w - 3 - halfWidth,
+    jouster.lane * layout.laneHeight + 4,
+  );
+}
+
+// ---------------------------------------------------------------- the HUD and the fitting room (this phone only)
+/**
+ * What the pieces of the HUD share while one frame is drawn.
+ * @typedef {Object} Hud
+ * @property {JoustScene} scene
+ * @property {Frame} f
+ * @property {View} view
+ * @property {Graphics} g  the panel graphics, cleared for this frame
+ * @property {(name: string, x: number, y: number, text: string, size: number, color?: string) => Word} label
+ *   show a word (made on first use, then kept by name) at a place
+ * @property {(r: Rect, on: boolean, color?: number) => void} box  a button: filled when `on`, dark when not
+ */
+
+/**
+ * My name and score, the fitting room while I am choosing, the scoreboard, and the title cards.
+ * @param {JoustScene} scene
+ * @param {Frame} f
+ * @param {View} view
+ */
+function updateHud(scene, f, view) {
+  const s = f.state;
+  const stageState = scene.joust;
+  const me = s.players.find((p) => p.id === f.me);
+  if (me) stageState.pill.set(`${me.name} ${me.score}p  R${s.round}/${s.rounds}`, me.color);
+  else stageState.pill.hide();
+
+  const controls = ui.active ? panel(view.dw, view.dh, cellCount()) : null;
+  const knightTab = ui.tab === 'knight';
+  const g = stageState.panelGraphics.clear();
+  /** The labels shown this frame; the others are hidden at the end. @type {Set<string>} */
+  const shown = new Set();
+  /** @type {Hud} */
+  const hud = {
+    scene,
+    f,
+    view,
+    g,
+    label(name, x, y, text, size, color = TEXT_LIGHT) {
+      const labels = stageState.labels;
+      /** @type {Word} */
+      const w = labels[name] || (labels[name] = word(scene, scene.ui, 0, 0, ' ', size, color));
+      shown.add(name);
+      w.setText(text).setVisible(true).setPosition(x, y);
+      w.setColor(color);
+      return w;
+    },
+    box(r, on, color = CORAL) {
+      g.fillStyle(on ? color : DARK, on ? 1 : 0.8)
+        .fillRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4)
+        .lineStyle(0.6, hex(INK), 1)
+        .strokeRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4);
+    },
+  };
+
+  if (stageState.fitting) {
+    for (const image of Object.values(stageState.fitting)) image.setVisible(!!controls);
+  }
+  stageState.icons.forEach((icon, i) => icon.setVisible(!!controls && !knightTab && i < ui.opts.length));
+
+  if (controls) {
+    drawFittingRoom(hud, controls, me);
   } else if (s.phase === 'setup') {
-    lab('wait', v.dw / 2, v.dh - 20, s.mounts[f.me] ? 'Waiting for the others...' : 'Spectating', 3.6, '#fff3dc');
+    const waiting = s.mounts[f.me] ? 'Waiting for the others...' : 'Spectating';
+    hud.label('wait', view.dw / 2, view.dh - 20, waiting, 3.6, TEXT_CREAM);
   }
-  for (const [key, w] of Object.entries(scene.pw)) if (!used.has(key)) w.setVisible(false);
-  scene.rows.forEach((r) => r.destroy()); scene.rows = [];
-  if (!P && s.phase !== 'setup') [...s.players].sort((a, b) => b.score - a.score).slice(0, 8).forEach((p, i) => scene.rows.push(word(scene, scene.ui, v.dw - 4, v.dh - 6 - i * 5, `${p.name} ${p.score}`, 3.6, p.color).setOrigin(1)));
-  const bk = s.phase === 'intro' ? `R${s.round}` : s.phase === 'done' ? 'done' : '';
-  if (bk !== scene.bannerKey) {
-    scene.bannerKey = bk; scene.over.removeAll(true); scene.letters = [];
-    if (bk === 'done') { const w = s.players.filter((p) => s.winners?.includes(p.id)).map((p) => p.name).join(' & '); card(scene, v, { title: `${w} WINS`, top: 'TINY JOUST', color: '#9b7bf0', hold: 0 }); }
-    else if (bk) card(scene, v, { title: `ROUND ${s.round}`, top: 'TINY JOUST', sub: s.round <= 1 ? 'pick your animal' : 'time to breed', color: '#f25c6e', hold: 1500 });
+  for (const [name, w] of Object.entries(stageState.labels)) {
+    if (!shown.has(name)) w.setVisible(false);
   }
+
+  // the scoreboard, when the fitting room is not in the way
+  stageState.scoreRows.forEach((row) => row.destroy());
+  stageState.scoreRows = [];
+  if (!controls && s.phase !== 'setup') {
+    const leaders = [...s.players].sort((a, b) => b.score - a.score).slice(0, 8);
+    leaders.forEach((p, i) => {
+      /** @type {Word} */
+      const row = word(
+        scene,
+        scene.ui,
+        view.dw - 4,
+        view.dh - 6 - i * 5,
+        `${p.name} ${p.score}`,
+        3.6,
+        p.color,
+      );
+      stageState.scoreRows.push(row.setOrigin(1));
+    });
+  }
+
+  updateTitleCard(scene, s, view);
+}
+
+/**
+ * The title card: one for the start of every round, one for the champion.
+ * @param {JoustScene} scene
+ * @param {JoustState} s
+ * @param {View} view
+ */
+function updateTitleCard(scene, s, view) {
+  let cardKey = '';
+  if (s.phase === 'intro') cardKey = `R${s.round}`;
+  else if (s.phase === 'done') cardKey = 'done';
+  if (cardKey === scene.joust.cardKey) return;
+  scene.joust.cardKey = cardKey;
+  scene.over.removeAll(true);
+  scene.letters = [];
+  if (cardKey === 'done') {
+    const winners = s.players
+      .filter((p) => s.winners?.includes(p.id))
+      .map((p) => p.name)
+      .join(' & ');
+    card(scene, view, { title: `${winners} WINS`, top: 'TINY JOUST', color: '#9b7bf0', hold: 0 });
+  } else if (cardKey) {
+    card(scene, view, {
+      title: `ROUND ${s.round}`,
+      top: 'TINY JOUST',
+      sub: s.round <= 1 ? 'pick your animal' : 'time to breed',
+      color: '#f25c6e',
+      hold: 1500,
+    });
+  }
+}
+
+/**
+ * The fitting room: the mount you are about to ride, large, with what it is good at; below it the grid of
+ * partners (or knight parts), the shop and the RIDE button. Only this phone shows it.
+ * @param {Hud} hud
+ * @param {Panel} controls
+ * @param {JoustPlayer | undefined} me
+ */
+function drawFittingRoom(hud, controls, me) {
+  const { scene, f, view, g } = hud;
+  const s = f.state;
+  const stageState = scene.joust;
+  const child = preview(f);
+  const floor = controls.top - 2; // the bottom of the preview
+  // a backdrop over the table, and a strip of sand for the mount to stand on
+  g.fillStyle(hex(WORLD.a), 1).fillRect(0, FITTING_TOP, view.dw, view.dh - FITTING_TOP);
+  g.fillStyle(SAND, 0.8).fillRoundedRect(3, floor - 4.5, view.dw * 0.6, 5, 2.5);
+
+  if (!stageState.fitting && me) {
+    const accent = accentFor(me, s);
+    stageState.fittingAccent = accent;
+    /** A sprite on this phone's screen. @param {string} key */
+    const sprite = (key) => {
+      const image = scene.add.image(0, 0, key, 0);
+      scene.ui.add(image);
+      return image;
+    };
+    stageState.fitting = {
+      banner: sprite(A.bannerTexture(scene, me.color, accent)).setOrigin(A.B_OX / A.BW, 1),
+      mount: sprite(stageState.blank).setOrigin(0.5, A.MG / A.MH),
+      saddle: sprite(A.saddleTexture(scene, me.color, accent)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
+      rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(A.RCX / A.RW, A.RCY / A.RH),
+      lance: sprite(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH),
+    };
+  }
+  const fitting = stageState.fitting;
+  if (fitting && me && ui.tab === 'knight') showKnight(hud, fitting, me, floor);
+  else if (fitting && me && child) showMount(hud, fitting, me, child, floor);
+
+  g.fillStyle(DARK, 0.35).fillRoundedRect(1, controls.top - 3, view.dw - 2, view.dh - controls.top + 2, 2);
+  for (const tab of controls.tabs) {
+    const on = ui.tab === tab.k;
+    let title = 'KNIGHT';
+    if (tab.k !== 'knight') title = s.round <= 1 ? 'ANIMAL' : 'BREED WITH';
+    hud.box(tab, on, YELLOW);
+    hud.label(
+      't' + tab.k,
+      tab.x + tab.w / 2,
+      tab.y + tab.h / 2 - 1.2,
+      title,
+      2.4,
+      on ? TEXT_DARK : TEXT_LIGHT,
+    );
+  }
+  if (ui.tab === 'knight') drawKnightParts(hud, controls);
+  else drawPartners(hud, controls);
+  drawShop(hud, controls);
+
+  const lock = controls.lock;
+  hud.box(lock, true, GREEN);
+  hud.label('lock', lock.x + lock.w / 2, lock.y + lock.h / 2 - 1.8, 'RIDE!', 3.8, TEXT_ON_GREEN);
+  const secondsLeft = Math.max(0, Math.ceil((s.endsAt - f.now) / 1000));
+  hud.label('time', view.dw - 8, 12, `${secondsLeft || ''}`, 4, TEXT_YELLOW);
+}
+
+/**
+ * The knight editor: the rider alone, large.
+ * @param {Hud} hud
+ * @param {Fitting} fitting
+ * @param {JoustPlayer} me
+ * @param {number} floor
+ */
+function showKnight(hud, fitting, me, floor) {
+  const { scene, view } = hud;
+  const zoom = Math.min(1.5, (floor - 28) / 34);
+  const centreX = view.dw / 2;
+  fitting.mount.setVisible(false);
+  fitting.saddle.setVisible(false);
+  fitting.lance.setVisible(false);
+  fitting.banner.setVisible(false);
+  fitting.rider
+    .setTexture(
+      A.riderTexture(scene, me.color, scene.joust.fittingAccent, ui.gear, ui.look),
+      A.riderFrame('up', 'normal'),
+    )
+    .setScale(zoom)
+    .setPosition(centreX, floor - 4.5 - 11 * zoom);
+  hud.label('kid', centreX, 20, 'YOUR KNIGHT', 3.2, TEXT_CREAM);
+}
+
+/**
+ * The mount I am about to ride, trotting on the spot under my knight, and its six bars.
+ * @param {Hud} hud
+ * @param {Fitting} fitting
+ * @param {JoustPlayer} me
+ * @param {Genome} child
+ * @param {number} floor
+ */
+function showMount(hud, fitting, me, child, floor) {
+  const { scene, f, view, g } = hud;
+  const s = f.state;
+  const mine = s.mounts[f.me];
+  const shape = geom(child);
+  const centreX = 3 + view.dw * 0.27;
+  // as large as fits: under the heading, and left of the bars
+  const zoom = Math.min(
+    0.7,
+    (floor - 27) / (Math.max(shape.top, shape.seatY + 26) + 2),
+    (view.dw * 0.64 - centreX) / (shape.hx + shape.hr + 9),
+  );
+  const mmPerUnit = zoom * A.PX;
+  const groundY = floor - 3;
+  const frame = 1 + Math.floor(((f.now / FITTING_CYCLE_MS) % 1) * (A.MOUNT_FRAMES - 1));
+  const bob = A.mountBob(child, frame) / A.PX;
+  const seatX = centreX + shape.seatX * zoom;
+  const saddleHeight = shape.seatY / A.PX;
+  /** Screen y of a height above the ground. @param {number} y  track units */
+  const riding = (y) => groundY - (y + bob) * mmPerUnit;
+  fitting.mount.setTexture(A.mountTexture(scene, child), frame).setScale(zoom).setPosition(centreX, groundY);
+  fitting.saddle.setScale(zoom).setPosition(seatX, riding(saddleHeight));
+  fitting.rider
+    .setTexture(
+      A.riderTexture(scene, me.color, scene.joust.fittingAccent, ui.gear, ui.look),
+      A.riderFrame('up', 'normal'),
+    )
+    .setScale(zoom)
+    .setPosition(seatX, riding(saddleHeight + SEAT_HEIGHT));
+  fitting.banner
+    .setVisible(ui.gear.includes('banner'))
+    .setFrame(Math.floor(f.now / BANNER_MS_STANDING) % A.B_FRAMES)
+    .setScale(zoom)
+    .setPosition(seatX - BANNER_BEHIND * zoom, riding(saddleHeight + 0.5));
+  // no lance: the fitting room is for looking at the animal
+  fitting.lance.setVisible(false);
+
+  hud.label('kid', 3 + view.dw * 0.3, 20, child.name.toUpperCase(), 3.6, TEXT_CREAM);
+  if (s.round <= 1) hud.label('gen', 3 + view.dw * 0.3, 24.2, 'pick your animal', 2.2, TEXT_DARK);
+
+  const barX = view.dw * 0.66;
+  const barWidth = view.dw - barX - 3;
+  const barHeight = Math.min(4.4, (floor - 21) / 6 - 0.9);
+  const current = mine && s.round > 1 ? bars(mine) : null;
+  bars(child).forEach(([name, value], i) => {
+    const y = 19 + i * (barHeight + 0.9);
+    g.fillStyle(DARK, 0.8).fillRoundedRect(barX, y, barWidth, barHeight, 1.2);
+    g.fillStyle(YELLOW, 1).fillRoundedRect(barX, y, Math.max(1.6, barWidth * value), barHeight, 1.2);
+    // a white tick where the mount I have now stands
+    if (current) {
+      g.fillStyle(0xffffff, 1).fillRect(barX + barWidth * current[i][1] - 0.3, y - 0.3, 0.6, barHeight + 0.6);
+    }
+    hud.label('bar' + i, barX + barWidth / 2, y + barHeight / 2 - 0.4, name, Math.min(2.1, barHeight * 0.55));
+  });
+}
+
+/**
+ * The grid on the knight tab: one cell per part of the look, showing the shape it has now.
+ * @param {Hud} hud
+ * @param {Panel} controls
+ */
+function drawKnightParts(hud, controls) {
+  LOOK_KEYS.forEach((part, i) => {
+    const cell = controls.cells[i];
+    const centreX = cell.x + cell.w / 2;
+    hud.box(cell, false);
+    hud.label('lk' + i, centreX, cell.y + cell.h * 0.3 - 1, part.toUpperCase(), 2, TEXT_YELLOW);
+    hud.label('lv' + i, centreX, cell.y + cell.h * 0.68 - 1, LOOK[part][ui.look[part]], 2.3);
+  });
+}
+
+/**
+ * The grid on the mount tab: one cell per animal to start on or partner to breed with.
+ * @param {Hud} hud
+ * @param {Panel} controls
+ */
+function drawPartners(hud, controls) {
+  const { scene, f } = hud;
+  const mine = f.state.mounts[f.me];
+  const first = controls.cells[0];
+  const iconZoom = Math.min((first.w - 2) / 50, (first.h - 4) / 48);
+  ui.opts.forEach((option, i) => {
+    const cell = controls.cells[i];
+    // the partner; for "keep", the mount I have
+    const shown = option.g || mine || option.child;
+    const zoom = Math.min(iconZoom, (cell.h - 4.5) / (geom(shown).top + 1));
+    const centreX = cell.x + cell.w / 2;
+    hud.box(cell, ui.sel === option.key);
+    scene.joust.icons[i]
+      .setTexture(A.mountTexture(scene, shown), 0)
+      .setScale(zoom)
+      .setPosition(centreX - 3 * zoom, cell.y + cell.h - 3.6);
+    hud.label(
+      'o' + i,
+      centreX,
+      cell.y + cell.h - 2.4,
+      option.label.slice(0, 11),
+      2.1,
+      option.color || TEXT_LIGHT,
+    );
+  });
+}
+
+/**
+ * The shop: what I own in green, what I can afford in white, the rest faded.
+ * @param {Hud} hud
+ * @param {Panel} controls
+ */
+function drawShop(hud, controls) {
+  const heading = `SHOP  ${ui.coins} COIN${ui.coins === 1 ? '' : 'S'}`;
+  hud.label('shop', hud.view.dw / 2, controls.shopY - 1.6, heading, 2.2, TEXT_YELLOW);
+  controls.shop.forEach((cell) => {
+    const item = GEAR[cell.k];
+    const owned = ui.gear.includes(cell.k);
+    const affordable = canBuy(ui.coins, ui.gear, cell.k);
+    let color = TEXT_FADED;
+    if (owned) color = TEXT_ON_GREEN;
+    else if (affordable) color = TEXT_LIGHT;
+    hud.box(cell, owned, GREEN);
+    hud.label(
+      'g' + cell.k,
+      cell.x + cell.w / 2,
+      cell.y + cell.h / 2 - 1.3,
+      owned ? item.name : `${item.name} ${item.cost}`,
+      2.4,
+      color,
+    );
+  });
 }
