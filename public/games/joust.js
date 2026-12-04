@@ -11,10 +11,27 @@ import {
   statTrend,
   carriedChips,
   carryAngle,
+  trackLayout,
+  lanePlaces,
+  meetOf,
+  cueOf,
+  verdict,
+  STRIKE_WORDS,
   pointer as uiPointer,
   hint as uiHint,
 } from './joust.ui.js';
-import { stats, starter, GEAR, LOOK, LOOK_KEYS, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
+import {
+  stats,
+  starter,
+  GEAR,
+  LOOK,
+  LOOK_KEYS,
+  TRACK,
+  LANCE,
+  SHOULDER,
+  COUCH,
+} from '../shared/joust-model.js';
+import { stains, bloodColour } from './joust.blood.js';
 import { MW, MH, MG, mountTexture, handHeight } from './joust.art.js';
 import { drawIcon } from './joust-art/icons.js';
 import { canvasHost } from './joust-art/sheet.js';
@@ -32,10 +49,6 @@ export const pointer = uiPointer;
 
 const INK = '#2e1f3e';
 const GRASS = '#b9e769';
-/** The track starts this many mm in from each edge of the table. */
-const TRACK_MARGIN = 12;
-/** Where the ground line of a lane is, as a share of the lane's height. */
-const GROUND_LINE = 0.66;
 /** Half the width of the box that stands for a mount, and the radius of the circle that stands for a knight, mm. */
 const MOUNT_HALF_WIDTH = 5;
 const KNIGHT_RADIUS = 3.2;
@@ -55,30 +68,45 @@ const SIDES = ['a', 'b'];
 export function draw(ctx, f) {
   sync(f);
   const { state: s, world, now, surface } = f;
-  const laneCount = Math.max(1, s.lanes.length);
-  const laneHeight = world.h / laneCount;
-  const mmPerUnit = (world.w - 2 * TRACK_MARGIN) / TRACK;
-  /** Track x to table x. @param {number} u */
-  const tableX = (u) => TRACK_MARGIN + u * mmPerUnit;
+  const layout = trackLayout(world, Math.max(1, s.lanes.length), s.need);
+  const { laneHeight, unit: mmPerUnit } = layout;
   /** @param {string} id */
   const playerOf = (id) => s.players.find((p) => p.id === id);
 
   ctx.fillStyle = GRASS;
   ctx.fillRect(0, 0, world.w, world.h);
+  // what the duels so far have left on the field: plain blots (a duel's own appear once its knights fly)
+  const settled = (s.marks || []).filter((mark) => {
+    const duel = mark[0] === s.round ? s.lanes[mark[1]]?.duel : undefined;
+    return !duel || now >= duel.t0 + duel.impactT * 1000 + COUCH.stopMs;
+  });
+  for (const stain of stains(settled, world, s.round)) {
+    ctx.fillStyle = bloodColour(stain.tone, stain.age);
+    ctx.fillRect(stain.x - stain.size / 2, stain.y - stain.size / 2, stain.size, stain.size);
+  }
 
   s.lanes.forEach((lane, i) => {
-    const groundY = i * laneHeight + laneHeight * GROUND_LINE;
+    const groundY = layout.groundY(i);
+    const places = lanePlaces(layout, lane.duel ? meetOf(lane.duel) : null);
     ctx.fillStyle = INK;
     ctx.fillRect(0, groundY, world.w, 0.8);
+    if (lane.duel?.outcome && now >= lane.duel.t0 + lane.duel.impactT * 1000) {
+      ctx.font = 'bold 4px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(verdict(lane.duel), world.w / 2, i * laneHeight + 5);
+    }
     for (const side of SIDES) {
       const id = lane[side];
       if (!id) continue;
       const player = playerOf(id);
-      const ridden = lane.duel ? lane.duel[side === 'a' ? 'ga' : 'gb'] : s.mounts[id] || starter('goose');
+      const ridden = lane.duel?.[side === 'a' ? 'ga' : 'gb'] || s.mounts[id] || starter('goose');
       // the lance is carried as upright as the lane allows
-      const room = (laneHeight * GROUND_LINE) / mmPerUnit - LANE_HEADROOM;
-      const carry = carryAngle(handHeight(ridden) + stats(ridden).hop, room);
-      const p = lane.duel ? pose(lane.duel, side, now, carry) : standing(ridden, side, carry);
+      const carry = carryAngle(handHeight(ridden) + stats(ridden).hop, layout.room - LANE_HEADROOM);
+      const own = lane.duel && id === f.me && ui.hold.key === lane.duel.t0 ? ui.hold.events : undefined;
+      const p = lane.duel ? pose(lane.duel, side, now, carry, own) : standing(ridden, side, carry);
+      /** Track x to table x: on the mount, or true to scale from the meet once thrown. @param {number} u */
+      const tableX = (u) =>
+        u === p.x ? places.x(side, u) : places.x(side, p.meetX) + (u - p.meetX) * mmPerUnit;
 
       // the mount: a box as tall as its saddle
       const mountHeight = stats(p.g).h * mmPerUnit;
@@ -134,6 +162,7 @@ function standing(g, side, carry) {
   const x = side === 'a' ? 0 : TRACK;
   return {
     x,
+    meetX: x,
     g,
     dir: side === 'a' ? 1 : -1,
     hop: 0,
@@ -176,6 +205,33 @@ function drawControls(ctx, f, device) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillText(`ROUND ${s.round}/${s.rounds}  ${s.phase.toUpperCase()}`, 3, 3);
+  if (s.phase === 'charge' && ui.duel) {
+    // the charge: when to hold, as a bar that runs out, with the good stretch marked
+    const cue = cueOf(f.now, ui.duel.meet);
+    const bar = { x: 6, y: device.h * 0.7, w: device.w - 12, h: 5 };
+    ctx.fillStyle = INK;
+    ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+    ctx.fillStyle = '#58c98b';
+    ctx.fillRect(bar.x + bar.w * cue.good[1], bar.y, bar.w * (cue.good[0] - cue.good[1]), bar.h);
+    ctx.fillStyle = '#ffd84d';
+    ctx.fillRect(bar.x + bar.w * cue.perfect[1], bar.y, bar.w * (cue.perfect[0] - cue.perfect[1]), bar.h);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(bar.x + bar.w * cue.ring - 0.6, bar.y - 2, 1.2, bar.h + 4);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 7px monospace';
+    const duel = s.lanes.find((lane) => lane.a === f.me || lane.b === f.me)?.duel;
+    const mine = duel?.outcome ? duel[ui.duel.side] : undefined;
+    const word = mine?.q ? STRIKE_WORDS[mine.q] : cue.left > 0 ? 'HOLD!' : '';
+    ctx.fillText(word, device.w / 2, bar.y - 14);
+    return;
+  }
+  if (s.phase === 'howto' || s.phase === 'done') {
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 5px monospace';
+    const text = s.phase === 'howto' ? 'PICK, BREED, HOLD TO COUCH. TAP!' : 'TAP TO PLAY AGAIN';
+    ctx.fillText(text, device.w / 2, device.h * 0.7);
+    return;
+  }
   if (!ui.active) return;
 
   const controls = panel(device.w, device.h, ui.tab);

@@ -73,5 +73,6 @@ export class Stage {
     const sc = this.scene; if (sc) for (const c of [sc.cameras.main, sc.uiCam]) c.setSize(w, h);
   }
 
-  destroy() { try { this.game.destroy(true); } finally { this.canvas.remove(); } }
+  /** A game's spec may have a `destroy()` of its own: called first, for what Phaser does not own (loops of sound, say). */
+  destroy() { try { this.spec.destroy?.(); this.game.destroy(true); } finally { this.canvas.remove(); } }
 }

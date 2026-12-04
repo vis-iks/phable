@@ -108,8 +108,9 @@ const FULL_SHAKE_POWER = 110;
 
 /**
  * The bot knight that keeps a lone player company. It picks and locks in a few seconds into the fitting
- * room, and lowers its lance like a person would: aiming for the perfect moment (`lead` ms before the
- * meet) and missing it by `spread` ms either way, more often than not.
+ * room, and lowers its lance like an average player would: aiming a little early (`lead` ms before
+ * the meet) and off by about `spread` / 2 ms either way, so it is perfect now and then, good most of the
+ * time and sometimes late.
  */
 const BOT = {
   id: 'bot1',
@@ -117,8 +118,8 @@ const BOT = {
   color: '#8d97ae',
   pickMs: [900, 1800],
   lockMs: [2600, 5200],
-  lead: COUCH.swingMs + 80,
-  spread: 260,
+  lead: COUCH.swingMs + 180,
+  spread: 520,
 };
 
 /**
@@ -442,7 +443,9 @@ export default defineGame({
           lastImpact = Math.max(lastImpact, run.impactT);
           for (const id of [lane.a, lane.b]) {
             const plan = id && g.data.plans[id];
-            if (plan) plan.pressAt = t0 + run.impactT * 1000 - BOT.lead + (spread(g) * BOT.spread) / 2;
+            if (plan)
+              plan.pressAt =
+                t0 + run.impactT * 1000 - BOT.lead + (Math.max(-2, Math.min(2, spread(g))) * BOT.spread) / 2;
           }
         }
         g.data.endAt = t0 + lastImpact * 1000 + COUCH.stopMs + JOUST.flightMs;

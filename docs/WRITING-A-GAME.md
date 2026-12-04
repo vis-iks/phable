@@ -107,4 +107,4 @@ Examples: `src/games/course.js`, `public/games/course.js`, `public/games/bumper.
 Honest limit: "first to tap" games (Sports Day reflex) are decided by server arrival time, so network latency matters.
 
 
-Example of a game with secret inputs and closed-form playback: `joust` (server resolves the duel when both are locked in; clients only replay it).
+Example of a game with secret inputs, closed-form playback and one timed input: `joust` (the server fixes the approach of every duel when the charge starts and decides the duel at the moment the knights meet, from the hold and release times it has; a phone stamps its touches with the synced clock, `{k:'h', down, t}`, and the server credits a stamp at most 120 ms back; clients only replay the result).

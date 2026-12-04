@@ -1,19 +1,45 @@
 // @ts-check
+/* global Phaser */
 // Tiny Joust on Phaser: the table is a stack of grassy lanes; every pair charges at once. Mount, saddle,
 // knight and lance are separate sprites from joust.art.js put together by the rig (joust-art/rig.js), and the duel is played
 // back from the server clock (joust.ui.js pose()). Over every mount lies its live layer (joust.live.js): trunk,
 // tail, ears, horns, wings and the like, moved by this phone alone and told here what the mount is doing.
 //
-// The fitting room, which only this phone shows, is drawn by joust.room.js.
+// The fitting room, which only this phone shows, is drawn by joust.room.js, and the other beats of the game
+// (the how-to, who rides against whom, the timing cue of the charge, the result, the ceremony) by joust.hud.js.
+// What a hit leaves behind (droplets in the air, stains on the field) comes from joust.blood.js.
 //
 // All lengths here are mm on the table (world) or mm on this phone's screen (the HUD).
 import { initKit, tickKit, word, burst, shout, pill, card, hex } from '../lib/kit.js';
 import { WORLDS } from '../shared/palette.js';
 import * as A from './joust.art.js';
 import { makeLive } from './joust.live.js';
-import { stats, geom, starter, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
-import { pose, sync, verdict, carryAngle } from './joust.ui.js';
+import {
+  stats,
+  geom,
+  starter,
+  bloodLevel,
+  TRACK,
+  LANCE,
+  SHOULDER,
+  COUCH,
+  QUINTAIN,
+} from '../shared/joust-model.js';
+import {
+  ui,
+  pose,
+  sync,
+  verdict,
+  carryAngle,
+  trackLayout,
+  lanePlaces,
+  meetOf,
+  TRACK_MARGIN,
+} from './joust.ui.js';
 import { makeRoom, drawRoom } from './joust.room.js';
+import { drawBeats, playBeats, shownScore } from './joust.hud.js';
+import { spatter, stains, markPlaces, dropAt, bloodColour, SETTLE_SECONDS } from './joust.blood.js';
+import { toggleMute, silence } from './joust.sound.js';
 import { PIXEL_FONT, accentFor, originOf, scaleOf, secondsSince, showLiveMount } from './joust.sprites.js';
 
 /** @typedef {import('../shared/joust-types.js').Frame} Frame */
@@ -26,6 +52,8 @@ import { PIXEL_FONT, accentFor, originOf, scaleOf, secondsSince, showLiveMount }
 /** @typedef {import('../shared/joust-types.js').Panel} Panel */
 /** @typedef {import('../shared/joust-types.js').View} View */
 /** @typedef {import('../shared/joust-types.js').Duel} Duel */
+/** @typedef {import('../shared/joust-types.js').Lane} Lane */
+/** @typedef {import('./joust.blood.js').Drop} Drop */
 /** @typedef {import('./joust.live.js').LiveLayer} LiveLayer */
 /** @typedef {import('./joust.live.js').LiveStep} LiveStep */
 /** @typedef {import('phaser').GameObjects.Image} Image */
@@ -51,6 +79,8 @@ import { PIXEL_FONT, accentFor, originOf, scaleOf, secondsSince, showLiveMount }
  * @property {string} color  the player's colour
  * @property {string} accent  the player's second colour
  * @property {boolean} fired  the clash effects of this duel have been shown
+ * @property {boolean} met  the dust of the meet has been shown
+ * @property {number} flashUntil  the knight is drawn white until then (he was just hit), ms
  * @property {string} labelText
  * @property {number} punch  how far the knight is knocked back by a blow he survived, fading
  * @property {number} seenAt  when this knight was last drawn, ms
@@ -72,7 +102,12 @@ import { PIXEL_FONT, accentFor, originOf, scaleOf, secondsSince, showLiveMount }
  * @property {string} blank  texture key of the mount shown before anything is known
  * @property {Graphics} laneGraphics  grass, track and tufts of every lane
  * @property {Jouster[]} jousters
- * @property {GameObject[]} decor  tilts and pennants
+ * @property {GameObject[]} decor  tilts, pennants and quintains
+ * @property {Record<number, Image>} quintains  the quintain of each practice lane, by lane
+ * @property {Image | null} stainImage  the stains of the field, baked into one picture under the mounts
+ * @property {string} stainKey  what that picture was baked from
+ * @property {Map<number, { seed: number, drops: Drop[], sprites: Image[] }>} flying  the droplets in the
+ *   air right now, by lane
  * @property {string} worldKey  the size of the table the lanes were drawn for
  * @property {string} laneKey  the pairings the sprites were built for
  * @property {string} cardKey  the title card on show
@@ -95,13 +130,9 @@ import { PIXEL_FONT, accentFor, originOf, scaleOf, secondsSince, showLiveMount }
 
 const WORLD = WORLDS.joust;
 /** The Phaser scene of the game: what the client asks to create and update. */
-export const stage = { background: WORLD.a, create, update };
+export const stage = { background: WORLD.a, create, update, destroy: silence };
 
 // ---------------------------------------------------------------- layout and colours
-/** The track starts this many mm in from each edge of the table. */
-const TRACK_MARGIN = 12;
-/** Where the ground line of a lane is, as a share of the lane's height. */
-const GROUND_LINE = 0.66;
 /** The tip of a lance carried upright stays this many track units below the top of its lane. */
 const LANE_HEADROOM = 1;
 /** The tilt fence leaves this many track units free at each end. */
@@ -126,6 +157,20 @@ const PUNCH_FADE = 0.86;
 const PUNCH_TILT = 0.12;
 /** The clash effects are only shown to phones that see the impact within this many seconds. */
 const CLASH_WINDOW = 1.2;
+/** In a top lane higher than `lane` mm the names are `y` mm down, under the buttons of the phone. */
+const LABEL_CLEAR = { lane: 36, y: 12.5 };
+/** While the knights hold still at the meet they tremble by this much, track units. */
+const STOP_TREMBLE = 0.18;
+/** A knight who has just been hit is drawn white for this long, ms. */
+const FLASH_MS = 90;
+/** Sparks, splinters and dust at the meet: how many pieces, by how hard the hit was (bloodLevel). */
+const SPARKS = [0, 6, 12, 20];
+const SPLINTERS = [0, 4, 8, 12];
+const DUST = 7;
+/** The stains are baked at this many canvas pixels per mm, on a canvas of at most this many pixels a side. */
+const STAIN_RES = 3;
+const STAIN_CANVAS_MAX = 2048;
+const STAIN_TEXTURE = 'j_stains';
 /** How a duel ended for each side, as far as the mounts show it: both lose a tie, nobody wins a pass. */
 const FORTUNES = /** @type {Record<string, Record<Side, 'win' | 'loss' | null>>} */ ({
   a: { a: 'win', b: 'loss' },
@@ -134,33 +179,14 @@ const FORTUNES = /** @type {Record<string, Record<Side, 'win' | 'loss' | null>>}
   clashB: { a: 'loss', b: 'win' },
   tie: { a: 'loss', b: 'loss' },
   pass: { a: null, b: null },
+  practice: { a: null, b: null },
 });
 
 const SAND = 0xf6e3c0;
+const WOOD_SPLINTER = 0xc89a6a;
 const GRASS_TUFT = 0x58c98b;
 const TEXT_LIGHT = '#ffffff';
 const TEXT_YELLOW = '#ffd84d';
-
-/**
- * Where things are on the table for this many lanes.
- * @param {{ w: number, h: number }} world
- * @param {number} laneCount
- */
-function tableLayout(world, laneCount) {
-  const laneHeight = world.h / laneCount;
-  const mmPerUnit = (world.w - 2 * TRACK_MARGIN) / TRACK;
-  return {
-    laneHeight,
-    /** mm per track unit */
-    mmPerUnit,
-    /** mm per art pixel: the scale of every sprite */
-    scale: mmPerUnit / A.PX,
-    /** Track x to table x. @param {number} u */
-    x: (u) => TRACK_MARGIN + u * mmPerUnit,
-    /** The ground line of a lane. @param {number} lane */
-    groundY: (lane) => lane * laneHeight + laneHeight * GROUND_LINE,
-  };
-}
 
 // ---------------------------------------------------------------- setting up
 /**
@@ -174,6 +200,8 @@ function create(scene, f) {
   initKit(scene, f, WORLD);
   const blank = A.mountTexture(scene, starter('goose'));
   A.tiltTexture(scene);
+  A.quintainTexture(scene);
+  ui.onMute = toggleMute;
   const laneGraphics = scene.add.graphics();
   scene.world.addAt(laneGraphics, 1);
   // the fitting room first, so that the name pill and the scoreboard lie over it
@@ -183,6 +211,10 @@ function create(scene, f) {
     laneGraphics,
     jousters: [],
     decor: [],
+    quintains: {},
+    stainImage: null,
+    stainKey: '',
+    flying: new Map(),
     worldKey: '',
     laneKey: '',
     cardKey: '',
@@ -197,18 +229,21 @@ function create(scene, f) {
  * @param {JoustScene} scene
  * @param {{ w: number, h: number }} world
  * @param {number} laneCount
+ * @param {number} need  how high the lanes have to be for this round's mounts, track units
  */
-function drawLanes(scene, world, laneCount) {
+function drawLanes(scene, world, laneCount, need) {
   const g = scene.joust.laneGraphics.clear();
-  const layout = tableLayout(world, laneCount);
+  const layout = trackLayout(world, laneCount, need);
   for (let i = 0; i < laneCount; i++) {
     if (i % 2) g.fillStyle(hex(WORLD.b), 0.55).fillRect(0, i * layout.laneHeight, world.w, layout.laneHeight);
     const groundY = layout.groundY(i);
-    g.fillStyle(SAND, 0.75).fillRoundedRect(4, groundY - 1.2, world.w - 8, 4.2, 2);
+    const sand = Math.min(4.2, layout.bottomY(i) - groundY + 0.8);
+    g.fillStyle(SAND, 0.75).fillRoundedRect(4, groundY - 1.2, world.w - 8, sand, sand / 2.1);
     for (let tuft = 0; tuft < 14; tuft++) {
       // scattered, but the same on every phone
       const x = (((tuft * 37 + i * 13) % 100) / 100) * world.w;
-      g.fillStyle(GRASS_TUFT, 0.9).fillRect(x, groundY + 4.5 + (tuft % 3) * 2, 0.8, 1.3);
+      const y = Math.min(groundY + 4.5 + (tuft % 3) * 2, layout.bottomY(i) - 1.4);
+      g.fillStyle(GRASS_TUFT, 0.9).fillRect(x, y, 0.8, 1.3);
     }
   }
 }
@@ -237,9 +272,10 @@ function build(scene, s, world, laneCount) {
   }
   stageState.decor.forEach((d) => d.destroy());
   stageState.decor = [];
+  stageState.quintains = {};
   stageState.jousters = [];
 
-  const layout = tableLayout(world, laneCount);
+  const layout = trackLayout(world, laneCount, s.need);
   const scale = layout.scale;
   /** A sprite on the table. @param {string} key @param {number} frame */
   const sprite = (key, frame) => {
@@ -250,19 +286,30 @@ function build(scene, s, world, laneCount) {
 
   s.lanes.forEach((lane, i) => {
     const groundY = layout.groundY(i);
-    const tilt = scene.add
-      .tileSprite(
-        TRACK_MARGIN + TILT_INSET * layout.mmPerUnit,
-        groundY,
-        (TRACK - 2 * TILT_INSET) * A.PX,
-        A.TILT_H,
-        'j_tilt',
-        0,
-      )
-      .setOrigin(0, 1)
-      .setScale(scale);
-    scene.stuff.add(tilt);
-    stageState.decor.push(tilt);
+    if (lane.b === null) {
+      // a bye: no tilt, but a quintain to ride at
+      const quintain = sprite('j_quintain', 0)
+        .setOrigin(0.5, 1)
+        .setScale(scale)
+        .setPosition(TRACK_MARGIN + QUINTAIN.x * layout.full, groundY);
+      stageState.decor.push(quintain);
+      stageState.quintains[i] = quintain;
+    } else {
+      // the tilt runs the length of the table, however small the knights are drawn
+      const tilt = scene.add
+        .tileSprite(
+          TRACK_MARGIN + TILT_INSET * layout.full,
+          groundY,
+          ((TRACK - 2 * TILT_INSET) * layout.full) / scale,
+          A.TILT_H,
+          'j_tilt',
+          0,
+        )
+        .setOrigin(0, 1)
+        .setScale(scale);
+      scene.stuff.add(tilt);
+      stageState.decor.push(tilt);
+    }
 
     for (const side of SIDES) {
       const id = lane[side];
@@ -309,6 +356,8 @@ function build(scene, s, world, laneCount) {
         color,
         accent,
         fired: false,
+        met: false,
+        flashUntil: 0,
         labelText: '',
         punch: 0,
         seenAt: 0,
@@ -334,11 +383,11 @@ function update(scene, f) {
   const laneCount = Math.max(1, s.lanes.length);
 
   // the table changed size, or the pairings or somebody's colour changed: start over
-  const worldKey = `${Math.round(world.w)}x${Math.round(world.h)}x${laneCount}`;
+  const worldKey = `${Math.round(world.w)}x${Math.round(world.h)}x${laneCount}x${s.need}`;
   if (worldKey !== stageState.worldKey) {
     stageState.worldKey = worldKey;
     stageState.laneKey = '';
-    drawLanes(scene, world, laneCount);
+    drawLanes(scene, world, laneCount, s.need);
   }
   const pairs = s.lanes.map((lane) => lane.a + '/' + lane.b).join(',');
   const colours = s.players.map((p) => p.color).join(',');
@@ -349,8 +398,113 @@ function update(scene, f) {
   }
 
   tickKit(scene, f);
+  updateStains(scene, f);
   for (const jouster of stageState.jousters) updateJouster(scene, f, jouster, laneCount);
+  const layout = trackLayout(world, laneCount, s.need);
+  for (const [lane, quintain] of Object.entries(stageState.quintains)) {
+    // the quintain stands where the lance will reach it; once hit, it is knocked round
+    const duel = s.lanes[+lane]?.duel;
+    if (duel) quintain.setX(lanePlaces(layout, meetOf(duel)).x('b', QUINTAIN.x));
+    quintain.setFrame(duel?.a?.hit && f.now >= hitTime(duel) ? 1 : 0);
+  }
   updateHud(scene, f, view);
+}
+
+/**
+ * When the hit stop of a duel ends and everything flies: ms on the server clock.
+ * @param {Duel | undefined} duel
+ */
+const hitTime = (duel) => (duel ? duel.t0 + duel.impactT * 1000 + COUCH.stopMs : Infinity);
+
+// ---------------------------------------------------------------- blood: droplets in the air, stains on the field
+/**
+ * The duel of the round being played that a mark belongs to, if its droplets may still be in the air.
+ * @param {JoustState} s
+ * @param {number[]} mark
+ */
+function duelOfMark(s, mark) {
+  if (mark[0] !== s.round) return undefined;
+  const duel = s.lanes[mark[1]]?.duel;
+  return duel && duel.seed === mark[4] ? duel : undefined;
+}
+
+/**
+ * Keep the field as the marks of the duels say: the droplets of a duel just decided fly as sprites, and
+ * once they have come to rest they are stains, baked with all the older ones into one picture that lies on
+ * the ground under the mounts. The picture is only painted again when the stains change (a new duel has
+ * settled, a new round has dried the old ones, the table changed), so five rounds of stains cost nothing
+ * per frame. Everything follows from the marks in the state and the server clock: every phone shows the
+ * same field, also one that has only just joined.
+ * @param {JoustScene} scene
+ * @param {Frame} f
+ */
+function updateStains(scene, f) {
+  const s = f.state;
+  const stageState = scene.joust;
+  const world = f.world;
+  const marks = s.marks || [];
+  /** The marks whose droplets have come to rest. @type {number[][]} */
+  const settled = [];
+  const inAir = new Set();
+  for (const mark of marks) {
+    const seconds = (f.now - hitTime(duelOfMark(s, mark))) / 1000;
+    if (seconds >= SETTLE_SECONDS || !duelOfMark(s, mark)) {
+      settled.push(mark);
+      continue;
+    }
+    inAir.add(mark[1]);
+    if (seconds < 0) continue;
+    let flight = stageState.flying.get(mark[1]);
+    if (!flight || flight.seed !== mark[4]) {
+      flight?.sprites.forEach((sprite) => sprite.destroy());
+      const drops = spatter(mark);
+      const sprites = drops.map((drop) => {
+        const sprite = scene.add.image(0, 0, 'px').setTint(hex(bloodColour(drop.tone, 0)));
+        scene.stuff.add(sprite);
+        return sprite;
+      });
+      flight = { seed: mark[4], drops, sprites };
+      stageState.flying.set(mark[1], flight);
+    }
+    const places = markPlaces(mark, world);
+    flight.drops.forEach((drop, i) => {
+      const at = dropAt(drop, places, seconds);
+      const size = Math.max(0.5, drop.size * places.unit);
+      flight.sprites[i].setVisible(!!at).setDisplaySize(size, size);
+      if (at) flight.sprites[i].setPosition(at.x, at.y);
+    });
+  }
+  for (const [lane, flight] of stageState.flying) {
+    if (inAir.has(lane)) continue;
+    flight.sprites.forEach((sprite) => sprite.destroy());
+    stageState.flying.delete(lane);
+  }
+
+  const key = `${Math.round(world.w)}x${Math.round(world.h)}|${s.round}|${settled.map((mark) => mark[4]).join()}`;
+  if (key === stageState.stainKey) return;
+  stageState.stainKey = key;
+  const res = Math.min(STAIN_RES, STAIN_CANVAS_MAX / Math.max(world.w, world.h));
+  const width = Math.max(1, Math.ceil(world.w * res));
+  const height = Math.max(1, Math.ceil(world.h * res));
+  if (scene.textures.exists(STAIN_TEXTURE)) scene.textures.remove(STAIN_TEXTURE);
+  const texture = scene.textures.createCanvas(STAIN_TEXTURE, width, height);
+  stageState.stainImage?.destroy();
+  stageState.stainImage = null;
+  if (!texture) return;
+  const g = texture.context;
+  for (const stain of stains(settled, world, s.round)) {
+    // hard pixels: every blot is a whole number of canvas pixels
+    const size = Math.max(1, Math.round(stain.size * res));
+    g.fillStyle = bloodColour(stain.tone, stain.age);
+    g.fillRect(Math.round(stain.x * res - size / 2), Math.round(stain.y * res - size / 2), size, size);
+  }
+  texture.refresh();
+  // over the lanes, under everything that stands on them
+  stageState.stainImage = scene.add
+    .image(0, 0, STAIN_TEXTURE)
+    .setOrigin(0)
+    .setScale(1 / res);
+  scene.world.addAt(stageState.stainImage, 2);
 }
 
 /**
@@ -365,13 +519,16 @@ function standing(g, side, carry) {
   const x = side === 'a' ? 0 : TRACK;
   return {
     x,
+    meetX: x,
     g,
     dir: side === 'a' ? 1 : -1,
     impact: false,
+    stopped: false,
     t: -1,
     hit: false,
     hop: 0,
     running: false,
+    couch: 0,
     rider: { x, y: saddle + A.SEAT_HEIGHT, rot: 0, down: false },
     lance: { x, y: saddle + SHOULDER, ang: carry, len: LANCE, broken: false },
   };
@@ -388,18 +545,27 @@ function updateJouster(scene, f, jouster, laneCount) {
   const s = f.state;
   const lane = s.lanes[jouster.lane];
   if (!lane) return;
-  const layout = tableLayout(f.world, laneCount);
-  const { mmPerUnit, scale } = layout;
+  const layout = trackLayout(f.world, laneCount, s.need);
+  const { unit: mmPerUnit, scale } = layout;
   const groundY = layout.groundY(jouster.lane);
   const duel = lane.duel;
   const side = jouster.side;
   const player = s.players.find((p) => p.id === jouster.id);
   const startX = side === 'a' ? 0 : TRACK;
-  const ridden = duel ? duel[side === 'a' ? 'ga' : 'gb'] : s.mounts[jouster.id] || starter('goose');
+  const ridden = (duel && duel[side === 'a' ? 'ga' : 'gb']) || s.mounts[jouster.id] || starter('goose');
   // the lance is carried as upright as the lane allows: its tip stays out of the lane above
-  const room = (layout.laneHeight * GROUND_LINE) / mmPerUnit - LANE_HEADROOM;
-  const carry = carryAngle(A.handHeight(ridden) + stats(ridden).hop, room);
-  const p = duel ? pose(duel, side, f.now, carry) : standing(ridden, side, carry);
+  const carry = carryAngle(A.handHeight(ridden) + stats(ridden).hop, layout.room - LANE_HEADROOM);
+  // my own lance answers my finger at once: it follows the touches this phone has, not the server's echo
+  const own = duel && jouster.id === f.me && ui.hold.key === duel.t0 ? ui.hold.events : undefined;
+  const p = duel ? pose(duel, side, f.now, carry, own) : standing(ridden, side, carry);
+  // where the lane has its knights: the run is stretched to the table, the meet is drawn true to scale
+  const places = lanePlaces(layout, duel ? meetOf(duel) : null);
+  /** Table x of this knight's mount when it is at track x `u`. @param {number} u */
+  const tableX = (u) => places.x(side, u);
+  /** Table x of something that has left the mount, at track x `u`: true to scale from where they met. @param {number} u */
+  const looseX = (u) => tableX(p.meetX) + (u - p.meetX) * mmPerUnit;
+  // holding still at the meet, trembling
+  const tremble = p.stopped ? Math.sin(f.now / 11) * STOP_TREMBLE * mmPerUnit : 0;
   const genome = p.g;
   const saddleHeight = geom(genome).seatY / A.PX;
   const stance = p.rider.down || !p.running ? 'up' : 'lean';
@@ -416,9 +582,9 @@ function updateJouster(scene, f, jouster, laneCount) {
   }
   const bob = A.mountBob(genome, frame) / A.PX;
   const breath = p.running ? 0 : Math.sin(f.now / BREATH_MS + jouster.lane) * BREATH_HEIGHT;
-  const result = duel ? (side === 'a' ? duel.a : duel.b) : null;
-  // the moment the lances meet, once, and only for phones that see it happen
-  const clash = !!duel && !jouster.fired && p.impact && p.t - duel.impactT < CLASH_WINDOW;
+  const result = (duel && duel.outcome && (side === 'a' ? duel.a : duel.b)) || null;
+  // the moment the duel is decided, once, and only for phones that see it happen
+  const clash = !!duel && !!result && !jouster.fired && p.impact && p.t - duel.impactT < CLASH_WINDOW;
 
   // the live parts feel how fast the mount is going, its hop, the hit, and how the duel ended
   const dt = secondsSince(f.now, jouster.seenAt);
@@ -430,16 +596,16 @@ function updateJouster(scene, f, jouster, laneCount) {
     running: p.running,
     lift: hop * A.PX,
     shock: clash,
-    outcome: duel && p.impact ? FORTUNES[duel.outcome][side] : null,
+    outcome: duel && duel.outcome && p.impact && !p.stopped ? FORTUNES[duel.outcome][side] : null,
   });
   jouster.seenAt = f.now;
   jouster.seenX = p.x;
   for (const image of [jouster.mount, jouster.live]) {
-    image.setFlipX(flip).setPosition(layout.x(p.x), groundY - hop * mmPerUnit);
+    image.setFlipX(flip).setPosition(tableX(p.x) + tremble, groundY - hop * mmPerUnit);
   }
 
   /** Table x of a place in the rig, for a piece that is at track x `u`. @param {number} u @param {number[]} at */
-  const rigX = (u, at) => layout.x(u) + p.dir * at[0] * scale;
+  const rigX = (u, at) => tableX(u) + tremble + p.dir * at[0] * scale;
   /** Table y of a place in the rig, riding the mount's hop and bob. @param {number[]} at @param {number} [lift] */
   const riding = (at, lift = 0) => groundY - at[1] * scale - (hop + bob + lift) * mmPerUnit;
   /** Table y of a height above the ground for a knight who has left the saddle. @param {number} y  track units */
@@ -468,12 +634,16 @@ function updateJouster(scene, f, jouster, laneCount) {
     .setFlipX(flip)
     .setScale(...scaleOf(genome, 'rider', scale))
     .setPosition(
-      (thrown ? layout.x(p.rider.x) : rigX(p.rider.x, rig.rider)) - p.dir * jouster.punch * mmPerUnit,
+      (thrown ? looseX(p.rider.x) : rigX(p.rider.x, rig.rider)) - p.dir * jouster.punch * mmPerUnit,
       thrown ? flying(p.rider.y) : riding(rig.rider, breath),
     )
     .setRotation(
       -p.rider.rot * p.dir + (p.running ? CHARGE_LEAN * p.dir : 0) - jouster.punch * PUNCH_TILT * p.dir,
     );
+
+  // a knight who has just been hit is white for a few frames
+  if (f.now < jouster.flashUntil) jouster.rider.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+  else jouster.rider.clearTint();
 
   // the lance: gone once the knight is down, unless what is left of it is lying there. A knight who bought
   // the pennant flies it behind the tip
@@ -500,25 +670,47 @@ function updateJouster(scene, f, jouster, laneCount) {
       .setFlipX(flip)
       .setScale(...scaleOf(genome, piece, scale))
       .setOrigin(...originOf(piece, flip))
-      .setPosition(
-        thrown ? layout.x(p.lance.x) : handX,
-        thrown ? flying(p.lance.y) : riding(rig.lance, breath),
-      )
+      .setPosition(thrown ? looseX(p.lance.x) : handX, thrown ? flying(p.lance.y) : riding(rig.lance, breath))
       .setRotation(-lanceAngle * p.dir);
   }
 
-  // the clash, once: sparks, a knock for whoever took a blow and stayed on, and one word for the lane
+  // the meet, once: dust from under the hooves, whatever comes of it
+  if (duel && p.impact && !jouster.met) {
+    jouster.met = true;
+    if (p.t - duel.impactT < CLASH_WINDOW) burst(scene, tableX(p.x), groundY, SAND, DUST, 14 * scale * 2, 3);
+  }
+  // the outcome, once: sparks and splinters by how hard the hit was, a white flash and a knock for whoever
+  // took a blow, and one word for the lane. A miss has none of it.
   if (duel && result && !jouster.fired && p.impact) {
     jouster.fired = true;
-    if (clash) {
-      const other = side === 'a' ? duel.b : duel.a;
-      if (result.hit || other.hit) {
-        burst(scene, layout.x(p.rider.x), groundY - (saddleHeight + 3) * mmPerUnit, 0xffffff, 12, 22, 6);
+    const other = side === 'a' ? duel.b : duel.a;
+    if (clash && other) {
+      const taken = bloodLevel(other, result);
+      const chestY = groundY - (saddleHeight + 3) * mmPerUnit;
+      if (taken) {
+        burst(scene, tableX(p.x), chestY, 0xffffff, SPARKS[taken], 9 * mmPerUnit, 2.5 * mmPerUnit);
+        jouster.flashUntil = f.now + FLASH_MS * (taken > 1 ? 1.5 : 1);
       }
-      if (other.hit && !result.falls) jouster.punch = PUNCH;
+      // my lance broke on him: splinters fly on from its tip, the way it was going
+      if (result.hit) {
+        const given = bloodLevel(result, other);
+        const tipX = tableX(p.x) + p.dir * (LANCE + 1) * mmPerUnit;
+        burst(scene, tipX, chestY, WOOD_SPLINTER, SPLINTERS[given], 7 * mmPerUnit, 3 * mmPerUnit);
+      }
+      if ((other.hit || other.gored) && !result.falls) jouster.punch = PUNCH;
       if (side === 'a') {
-        const color = duel.outcome === 'pass' ? TEXT_LIGHT : TEXT_YELLOW;
-        shout(scene, layout.x(p.x), groundY - 14 * mmPerUnit, verdict(duel), color, 5.5);
+        const color =
+          duel.outcome === 'pass' || (duel.outcome === 'practice' && !result.hit) ? TEXT_LIGHT : TEXT_YELLOW;
+        const middle = duel.gb ? (places.x('a', p.meetX) + places.x('b', meetOf(duel).b)) / 2 : tableX(p.x);
+        const size = Math.max(3.2, Math.min(5.5, layout.laneHeight / 6));
+        shout(
+          scene,
+          middle,
+          Math.max(groundY - 14 * mmPerUnit, jouster.lane * layout.laneHeight + size),
+          verdict(duel),
+          color,
+          size,
+        );
       }
     }
   }
@@ -529,7 +721,7 @@ function updateJouster(scene, f, jouster, laneCount) {
     text = `${player.name} +${player.gain}`;
   } else {
     const locked = s.phase === 'setup' && (side === 'a' ? lane.la : lane.lb);
-    text = `${player?.name || ''}${locked ? ' LOCKED' : ''}`;
+    text = `${player?.name || ''}${locked ? ' READY' : ''}`;
   }
   if (text !== jouster.labelText) {
     jouster.labelText = text;
@@ -538,7 +730,11 @@ function updateJouster(scene, f, jouster, laneCount) {
   const halfWidth = jouster.label.textWidth / 2;
   jouster.label.setPosition(
     side === 'a' ? 3 + halfWidth : f.world.w - 3 - halfWidth,
-    jouster.lane * layout.laneHeight + 4,
+    // the top lane keeps its names clear of the buttons every phone has along its top edge
+    jouster.lane * layout.laneHeight +
+      (jouster.lane === 0 && layout.laneHeight > LABEL_CLEAR.lane
+        ? LABEL_CLEAR.y
+        : Math.min(4, layout.laneHeight * 0.12 + 1)),
   );
 }
 
@@ -553,11 +749,14 @@ function updateHud(scene, f, view) {
   const s = f.state;
   const stageState = scene.joust;
   const me = s.players.find((p) => p.id === f.me);
-  if (me) stageState.pill.set(`${me.name} ${me.score}p  R${s.round}/${s.rounds}`, me.color);
+  const room = stageState.room;
+  const round = Math.max(1, s.round);
+  if (me) stageState.pill.set(`${me.name} ${shownScore(room, f, me)}p  R${round}/${s.rounds}`, me.color);
   else stageState.pill.hide();
-  const covered = drawRoom(scene, stageState.room, f, view, me);
-  // the scoreboard, when the fitting room is not in the way
-  updateScoreboard(scene, f, view, !covered && s.phase !== 'setup');
+  const covered = drawRoom(scene, room, f, view, me, drawBeats);
+  playBeats(room, f);
+  // the scoreboard, when nothing else needs the corner
+  updateScoreboard(scene, f, view, !covered && (s.phase === 'intro' || s.phase === 'result'));
   updateTitleCard(scene, s, view);
 }
 
@@ -593,26 +792,18 @@ function updateScoreboard(scene, f, view, show) {
 }
 
 /**
- * The title card: one for the start of every round, one for the champion.
+ * The title card for the start of every round. (The champion gets a whole ceremony: joust.hud.js.)
  * @param {JoustScene} scene
  * @param {JoustState} s
  * @param {View} view
  */
 function updateTitleCard(scene, s, view) {
-  let cardKey = '';
-  if (s.phase === 'intro') cardKey = `R${s.round}`;
-  else if (s.phase === 'done') cardKey = 'done';
+  const cardKey = s.phase === 'intro' ? `R${s.round}` : '';
   if (cardKey === scene.joust.cardKey) return;
   scene.joust.cardKey = cardKey;
   scene.over.removeAll(true);
   scene.letters = [];
-  if (cardKey === 'done') {
-    const winners = s.players
-      .filter((p) => s.winners?.includes(p.id))
-      .map((p) => p.name)
-      .join(' & ');
-    card(scene, view, { title: `${winners} WINS`, top: 'TINY JOUST', color: '#9b7bf0', hold: 0 });
-  } else if (cardKey) {
+  if (cardKey) {
     card(scene, view, {
       title: `ROUND ${s.round}`,
       top: 'TINY JOUST',

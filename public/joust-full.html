@@ -147,7 +147,9 @@
     section.append('swing: the lance over the last half second of a charge', document.createElement('br'));
     for (const key of SWING_ANIMALS) {
       for (const moment of SWING_MOMENTS) {
-        const lance = lanceAngle(0, moment, SWING_IMPACT);
+        // a lance couched half a second before the meet: how far down it is at this moment
+        const c = Math.max(0, Math.min(1, 1 - (SWING_IMPACT - moment) / 0.5));
+        const lance = lanceAngle(0, { c, down: true, auto: false, touched: true, setFor: 0 }, 0);
         const figure = document.createElement('figure');
         figure.append(fullPicture(host, starter(key), { gear: ALL_GEAR, lance }));
         const caption = document.createElement('figcaption');

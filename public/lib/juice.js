@@ -10,13 +10,13 @@ export const wobble = (seed, t, speed = 1) => (Math.sin(t * speed * 3.1 + hash(s
 
 /**
  * Screen shake, as a pure function of the server-timestamped events: every phone gets the same offset at the same time,
- * so the whole table shakes together. Strength comes from `hits` (impacts) and `fx` events of kind boom/goal/splat/smash.
+ * so the whole table shakes together. Strength comes from `hits` (impacts) and `fx` events of kind boom/goal/splat/smash/clash (clash: a shake with no sound of its own).
  */
 export function shakeOffset(state, now, maxMm = 2.4) {
   let amp = 0;
   const add = (t, s, life = 260) => { const age = now - t; if (age >= 0 && age < life) amp += s * (1 - age / life) ** 2; };
   for (const h of state?.hits || []) if (h.s > 0.45) add(h.t, h.s * 0.6);
-  for (const e of state?.fx || []) if (e.k === 'boom' || e.k === 'goal' || e.k === 'smash' || e.k === 'splat') add(e.t, e.s * 1.1, 380);
+  for (const e of state?.fx || []) if (e.k === 'boom' || e.k === 'goal' || e.k === 'smash' || e.k === 'splat' || e.k === 'clash') add(e.t, e.s * 1.1, 380);
   amp = Math.min(1, amp) * maxMm;
   if (amp < 0.02) return null;
   return { x: Math.sin(now * 0.12) * amp, y: Math.cos(now * 0.17 + 1.3) * amp };

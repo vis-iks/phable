@@ -311,17 +311,21 @@ test('lance: carried as upright as the lane allows, its tip never above the lane
   }
 });
 
-test('lance: carried upright, swung down to the aim just before the lances meet', () => {
-  const impact = 3;
+test('lance: carried upright until it is couched, at the aim once it is, and an arm that is tired wobbles', () => {
+  const still = { c: 0, down: false, auto: false, touched: false, setFor: -500 };
+  const set = { c: 1, down: true, auto: false, touched: true, setFor: 100 };
   assert.ok(LANCE_CARRY > 60 && LANCE_CARRY < 90, 'upright, tipped forward');
   for (const aim of [-14, 0, 14]) {
-    assert.equal(lanceAngle(aim, -1, impact), LANCE_CARRY, 'waiting');
-    assert.equal(lanceAngle(aim, 0, impact), LANCE_CARRY, 'at the start');
-    assert.equal(lanceAngle(aim, impact - 1, impact), LANCE_CARRY, 'for most of the charge');
-    assert.equal(lanceAngle(aim, impact, impact), aim, 'down when they meet');
-    // it only ever comes down
-    for (let t = impact - 1; t < impact; t += 0.02) {
-      assert.ok(lanceAngle(aim, t + 0.02, impact) <= lanceAngle(aim, t, impact) + 1e-9);
+    assert.equal(lanceAngle(aim, still, 0), LANCE_CARRY, 'waiting');
+    assert.equal(lanceAngle(aim, set, 0), aim, 'down when it is couched');
+    // it only ever comes down while it is being lowered
+    for (let c = 0; c < 1; c += 0.02) {
+      const now = lanceAngle(aim, { ...still, c }, 0);
+      assert.ok(lanceAngle(aim, { ...still, c: c + 0.02 }, 0) <= now + 1e-9);
     }
+    // held too long, the tip starts to wander
+    const tired = [0, 40, 80, 120, 160].map((now) => lanceAngle(aim, { ...set, setFor: 2400 }, now));
+    assert.ok(Math.max(...tired) - Math.min(...tired) > 1);
+    assert.ok(tired.every((angle) => Math.abs(angle - aim) < 8));
   }
 });

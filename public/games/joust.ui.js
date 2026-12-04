@@ -664,6 +664,12 @@ export const expectedStrike = () => (ui.duel ? strikeOf(ui.hold.events, ui.duel.
 // ------------------------------------------------------------------ the table: lanes and scale
 /** The track starts this many mm in from each edge of the table. */
 export const TRACK_MARGIN = 12;
+/** Two knights at their meeting, mounts and all, are about this many track units across. */
+export const MEET_WIDTH = 34;
+/** The art is only made bigger than the length of the table allows up to this many mm per track unit. */
+export const READABLE_UNIT = 1.15;
+/** A knight rides at least this many track units of table (in drawn size) before the meet, however narrow the table. */
+const LEAST_RUN = 1;
 /**
  * Where the ground line of a lane is, as a share of the lane's height: lower in a low lane, which needs
  * all the height it has for the mounts.
@@ -688,6 +694,11 @@ export function groundShare(laneHeight) {
  * of the lane. `unit`, the mm per track unit everything is drawn at, is the smaller of the two; on a long
  * row of phones the lane height decides, and the mounts are smaller than the length of the table would
  * allow. The run is then stretched to the length of the table (see lanePlaces).
+ *
+ * On a narrow table (one phone alone, phones in a column) a table-long track would make the knights a few
+ * mm small while the lanes are much higher than they need. There the art may be bigger than `full`, up
+ * to READABLE_UNIT and as long as the two knights at their meeting still fit across the table
+ * (MEET_WIDTH), and the run is squeezed instead of stretched.
  * @param {{ w: number, h: number }} world  the table, mm
  * @param {number} laneCount
  * @param {number} [need]  track units; 0 or nothing: the length of the table alone decides
@@ -696,7 +707,8 @@ export function trackLayout(world, laneCount, need = 0) {
   const laneHeight = world.h / Math.max(1, laneCount);
   const full = (world.w - 2 * TRACK_MARGIN) / TRACK;
   const share = groundShare(laneHeight);
-  const unit = need > 0 ? Math.min(full, (laneHeight * share) / need) : full;
+  const wide = Math.max(full, Math.min(READABLE_UNIT, (world.w - 2 * TRACK_MARGIN) / MEET_WIDTH));
+  const unit = need > 0 ? Math.min(wide, (laneHeight * share) / need) : full;
   return {
     world,
     laneHeight,
@@ -731,8 +743,11 @@ export function lanePlaces(layout, meet) {
   /** @param {number} u */
   const along = (u) => TRACK_MARGIN + u * full;
   if (!meet) return { x: (/** @type {Side} */ side, /** @type {number} */ u) => along(u), meet: null };
-  const middle = along((meet.a + meet.b) / 2);
   const half = ((meet.b - meet.a) / 2) * unit;
+  // where they meet on the table: where they meet on the track, but with room for both runs before it
+  const least = along(0) + half + LEAST_RUN * unit;
+  const most = along(TRACK) - half - LEAST_RUN * unit;
+  const middle = least < most ? clamp(along((meet.a + meet.b) / 2), least, most) : along(TRACK / 2);
   const at = { a: middle - half, b: middle + half };
   // mm per track unit of each knight's own run
   const rate = {

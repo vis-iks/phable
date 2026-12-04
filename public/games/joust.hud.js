@@ -141,7 +141,7 @@ function drawHowto(hud) {
     const textX = r.x + 9 + size + (r.w - 12 - size) / 2;
     label(hud, 'howA' + i, textX, midY - 2.4, panel.lines[0], 3.5, P.ink);
     label(hud, 'howB' + i, textX, midY + 2.6, panel.lines[1], 3.5, P.ink);
-    if (panel.icon === 'hold') drawMiniCue(hud, r.x + r.w - 9, r.y + 6.5, 4.6, (age % 1600) / 1600);
+    if (panel.icon === 'hold') drawMiniCue(hud, r.x + r.w - 5.5, r.y + r.h - 5.2, 3, (age % 1600) / 1600);
   });
   // the time left, and what a tap does
   const left = Math.max(0, s.endsAt - f.now);
@@ -184,7 +184,7 @@ function drawVs(hud) {
   if (!seat) return;
   const age = since(room, `vs${s.round}`, f.now);
   const slide = 1 - backOut(Math.max(0, Math.min(1, age / 380)));
-  g.fillStyle(INK, 0.5).fillRect(0, 0, view.dw, view.dh);
+  g.fillStyle(INK, 0.82).fillRect(0, 0, view.dw, view.dh);
   const boxHeight = (view.dh - 46) / 2;
   const rows = [
     { id: seat.lane[seat.side], y: 12, flip: false, from: -1 },
@@ -205,7 +205,7 @@ function drawVs(hud) {
         zoom: fit.zoom,
         flip: row.flip,
       });
-      const name = player.bot ? `${player.name} (BOT)` : player.name;
+      const name = player.name;
       label(hud, 'vsName' + i, r.x + r.w / 2, r.y + r.h - 3.4, name.toUpperCase(), 3.8, P.white);
     } else {
       // nobody to ride against: a practice run at the quintain
@@ -218,8 +218,12 @@ function drawVs(hud) {
 }
 
 // ---------------------------------------------------------------- the charge
-/** The cue is this far above the bottom of the phone, and this big at most (its radius, mm). */
-const CUE = { rise: 30, radius: 21, share: 0.34 };
+/**
+ * The cue is `rise` mm above the bottom of the phone; its radius is at most `radius` mm, `share` of the
+ * width of the phone and `lane` of the height of a lane, but at least `least` mm. Its word is `word` of the
+ * way down the phone.
+ */
+const CUE = { rise: 19, radius: 15, least: 9, lane: 0.42, share: 0.3, word: 0.3 };
 /** The word for my strike stays this long after the knights have met, ms. */
 const WORD_MS = 1700;
 
@@ -245,7 +249,7 @@ function drawCharge(hud) {
     label(hud, 'count', view.dw / 2, view.dh * 0.3, 'GO!', 15, P.green);
   }
   const meet = duel.t0 + duel.impactT * 1000;
-  if (f.now < meet) drawCue(hud, meet);
+  if (f.now < meet) drawCue(hud, meet, untilStart > -700);
   else drawStrikeWord(hud, duel, seat.side, f.now - meet);
 }
 
@@ -254,11 +258,18 @@ function drawCharge(hud) {
  * yellow band for a good strike, in the green one for a perfect one. Over it, the prompt.
  * @param {Hud} hud
  * @param {number} meet  when the knights meet, ms
+ * @param {boolean} quiet  the countdown is showing: only say what matters
  */
-function drawCue(hud, meet) {
+function drawCue(hud, meet, quiet) {
   const { g, view, f } = hud;
   const state = cueOf(f.now, meet);
-  const radius = Math.min(CUE.radius, view.dw * CUE.share);
+  // smaller where the lanes are low, so that it hides less of them; it is see-through anyway
+  const lanes = Math.max(1, f.state.lanes.length);
+  const radius = Math.min(
+    CUE.radius,
+    view.dw * CUE.share,
+    Math.max(CUE.least, (f.world.h / lanes) * CUE.lane),
+  );
   const x = view.dw / 2;
   const y = view.dh - CUE.rise;
   /** A band of the cue. @param {number[]} band @param {number} colour @param {number} alpha */
@@ -267,11 +278,11 @@ function drawCue(hud, meet) {
     const inner = band[1] * radius;
     g.lineStyle(outer - inner, colour, alpha).strokeCircle(x, y, (outer + inner) / 2);
   };
-  g.fillStyle(INK, 0.45).fillCircle(x, y, radius + 1.5);
-  band(state.good, YELLOW, state.zone === 'good' ? 1 : 0.6);
-  band(state.perfect, GREEN, state.zone === 'perfect' ? 1 : 0.75);
+  g.fillStyle(INK, 0.22).fillCircle(x, y, radius + 1.5);
+  band(state.good, YELLOW, state.zone === 'good' ? 0.9 : 0.45);
+  band(state.perfect, GREEN, state.zone === 'perfect' ? 0.95 : 0.55);
   // inside the green band it is too late
-  g.fillStyle(ROSE, state.zone === 'late' ? 0.9 : 0.45).fillCircle(x, y, state.perfect[1] * radius);
+  g.fillStyle(ROSE, state.zone === 'late' ? 0.8 : 0.3).fillCircle(x, y, state.perfect[1] * radius);
   g.lineStyle(0.5, INK, 1).strokeCircle(x, y, radius + 1.5);
 
   // what my touches so far will give, and so what to do
@@ -293,8 +304,10 @@ function drawCue(hud, meet) {
     colour = P.rose;
     size = 5;
   }
-  label(hud, 'cueWord', x, y - radius - 7, word, size, colour);
-  icon(hud, 'cueHand', 'hold', x, y, Math.min(7, radius * 0.4), held ? 1 : 0.75);
+  // the countdown has that place while it runs, unless there is something to say
+  if (!quiet || word !== 'GET READY')
+    label(hud, 'cueWord', x, view.dh * CUE.word + (quiet ? 16 : 0), word, size, colour);
+  icon(hud, 'cueHand', 'hold', x, y, Math.min(7, radius * 0.4), held ? 1 : 0.6);
   // the closing ring, on top; it waits at the rim until the cue starts
   const pulse = state.ring >= 1 ? 0.6 + Math.sin(hud.clock / 160) * 0.3 : 1;
   g.lineStyle(1.9, INK, pulse).strokeCircle(x, y, Math.max(0.6, state.ring * radius));
@@ -349,6 +362,9 @@ export function fortuneOf(duel, side) {
   return (o === 'a' || o === 'clashA') === (side === 'a') ? 'win' : 'loss';
 }
 
+/** A knight's row on the result card is this high, mm. The card stays in the sky, clear of the field. */
+const RESULT_ROW = 14.5;
+
 /**
  * The result of my duel: who won, and for both knights how the strike was timed, whether the lance hit,
  * whether he stayed on, and the points and coins it brought. Then my points and coins fly to my score.
@@ -363,17 +379,17 @@ function drawResult(hud) {
   const age = since(room, `result${s.round}`, f.now);
   const drop = (1 - backOut(Math.max(0, Math.min(1, age / 320)))) * -30;
   const sides = duel.gb ? [seat.side, seat.other] : [seat.side];
-  const card = { x: 4, y: 13 + drop, w: view.dw - 8, h: 15 + sides.length * 21 };
+  const card = { x: 4, y: 13 + drop, w: view.dw - 8, h: 13.5 + sides.length * RESULT_ROW };
   plate(hud, card, CREAM);
   const fortune = FORTUNE[fortuneOf(duel, seat.side)];
-  label(hud, 'resTitle', view.dw / 2, card.y + 7, fortune.word, 6.4, fortune.colour);
+  label(hud, 'resTitle', view.dw / 2, card.y + 6.4, fortune.word, 6, fortune.colour);
   sides.forEach((side, i) => {
     const id = seat.lane[side];
     const player = s.players.find((p) => p.id === id);
     const blow = duel[side];
     if (!player || !blow) return;
-    const y = card.y + 16 + i * 21;
-    const row = { x: card.x + 2, y, w: card.w - 4, h: 19 };
+    const y = card.y + 12.5 + i * RESULT_ROW;
+    const row = { x: card.x + 2, y, w: card.w - 4, h: RESULT_ROW - 1.5 };
     g.fillStyle(hex(player.color), 1).fillRoundedRect(row.x, row.y, row.w, row.h, 1.6);
     g.lineStyle(0.4, INK, 1).strokeRoundedRect(row.x, row.y, row.w, row.h, 1.6);
     label(hud, 'resName' + i, row.x + 2.5, y + 4.4, player.name.toUpperCase(), 3.6, P.white, 0);
@@ -393,37 +409,22 @@ function drawResult(hud) {
     icon(hud, 'resCoin' + i, 'coin', right - width - 7 - coins - 2.6, y + 4.4, 4);
     // why: the timing of the strike, the lance, the saddle
     const q = blow.q || 'plain';
-    label(
-      hud,
-      'resQ' + i,
-      row.x + 2.5,
-      y + 10.2,
-      STRIKE_WORDS[q].replace('!', ''),
-      3.4,
-      STRIKE_COLOURS[q],
-      0,
-    );
-    const signY = y + 15.4;
-    icon(hud, 'resLance' + i, 'lance', row.x + 5, signY, 5);
-    icon(hud, 'resHit' + i, blow.hit ? 'check' : 'cross', row.x + 10.5, signY, 4.2);
-    if (blow.gored) {
-      icon(hud, 'resHorn' + i, 'weapons', row.x + 18, signY, 5);
-      icon(hud, 'resGore' + i, 'check', row.x + 23.5, signY, 4.2);
-    }
+    label(hud, 'resQ' + i, row.x + 2.5, y + 10, STRIKE_WORDS[q].replace('!', ''), 3, STRIKE_COLOURS[q], 0);
+    // in symbols, right to left: did he keep his seat, did his mount's weapons land, did his lance
+    const signY = y + 10;
+    let x = right - 1.5;
     if (duel.gb) {
-      const fell = right - 2;
-      label(
-        hud,
-        'resSeat' + i,
-        fell - 5,
-        signY,
-        blow.falls ? 'FELL' : 'STAYED ON',
-        2.8,
-        blow.falls ? P.ink : P.white,
-        1,
-      );
-      icon(hud, 'resFell' + i, blow.falls ? 'down' : 'check', fell, signY, 4.2);
+      icon(hud, 'resFell' + i, blow.falls ? 'down' : 'check', x, signY, 4.2);
+      icon(hud, 'resSeat' + i, 'grip', x - 5, signY, 4.6);
+      x -= 12.5;
     }
+    if (blow.gored) {
+      icon(hud, 'resGore' + i, 'check', x, signY, 4.2);
+      icon(hud, 'resHorn' + i, 'weapons', x - 5, signY, 4.6);
+      x -= 12.5;
+    }
+    icon(hud, 'resHit' + i, blow.hit ? 'check' : 'cross', x, signY, 4.2);
+    icon(hud, 'resLance' + i, 'lance', x - 5, signY, 4.6);
   });
 
   // my points and coins fly to my score in the corner
@@ -431,7 +432,7 @@ function drawResult(hud) {
   const fly = (age - FLY.from) / FLY.ms;
   if (me && fly > 0 && fly < 1 && (me.gain || me.coin)) {
     const eased = fly * fly * (3 - 2 * fly);
-    const from = { x: card.x + card.w - 10, y: card.y + 20 };
+    const from = { x: card.x + card.w - 10, y: card.y + 16.5 };
     const x = from.x + (16 - from.x) * eased;
     const y = from.y + (5 - from.y) * eased - Math.sin(fly * Math.PI) * 8;
     label(hud, 'flyPts', x, y, `+${me.gain || 0}`, 5.5, P.white);

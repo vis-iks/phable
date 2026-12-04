@@ -47,7 +47,7 @@ const DROPS = [0, 5, 12, 22];
 const SPEED = { least: 7, most: 24, perLevel: 0.22 };
 const ELEVATION = { least: -8, most: 68 };
 /** A stain is this many track units across, by how often each size is drawn. */
-const SIZES = [0.9, 0.9, 1.2, 1.2, 1.6, 2.2];
+const SIZES = [0.6, 0.6, 0.8, 0.8, 1.1, 1.5];
 /** A stain lies up to this far in front of the ground line and this far behind it, track units. */
 const DEPTH = { front: 1.5, back: 0.5 };
 /** A droplet lands at most this far along the track from where it left. */

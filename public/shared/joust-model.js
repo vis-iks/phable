@@ -1089,8 +1089,9 @@ export function couchAt(events, at, meet) {
  */
 export function strikeOf(events, meet) {
   const { c, auto, touched, setFor } = couchAt(events, meet, meet);
-  if (setFor < COUCH.perfect[0]) {
-    // not set: a glancing blow, weaker the further the lance still has to go
+  if (auto || setFor < COUCH.perfect[0]) {
+    // not set, or only lowered by the knight himself (also after the player let go): a glancing blow,
+    // weaker the further the lance still has to go
     const autoC = COUCH.autoMs / COUCH.swingMs;
     const share = clamp((c - COUCH_MISS) / (autoC - COUCH_MISS));
     return {
