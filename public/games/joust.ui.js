@@ -1,13 +1,15 @@
 // Tiny Joust, client side without Phaser: this phone's choice (which animal to start on, later which partner to breed with) and the
 // duel playback, so the Phaser stage and the Canvas fallback draw exactly the same thing from the same closed form.
-import { options, kitOf, trackX, runV, hopY, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
+import { options, canBuy, GEAR_KEYS, kitOf, trackX, runV, hopY, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
 
-export const ui = { sel: null, view: null, active: false, locked: false, round: -1, opts: [] };
+export const ui = { sel: null, view: null, active: false, locked: false, round: -1, opts: [], coins: 0, gear: [] };
 
-/** Control rectangles in this phone's own screen mm: a grid of choices along the bottom and the lock button under it. */
+/** Control rectangles in this phone's own screen mm, bottom up: the lock button, two rows of shop, and above that the grid of partners. */
 export function panel(dw, dh, n) {
-  const cols = 3, rows = Math.ceil(n / cols), x = 3, w = dw - 6, ch = Math.min(17, (dh * 0.5 - 12) / rows), y = dh - rows * (ch + 1) - 13, cw = w / cols;
-  return { top: y, cells: Array.from({ length: n }, (_, i) => ({ x: x + (i % cols) * cw, y: y + Math.floor(i / cols) * (ch + 1), w: cw, h: ch })), lock: { x, w, y: dh - 12, h: 10 } };
+  const cols = 3, rows = Math.ceil(n / cols), x = 3, w = dw - 6, cw = w / cols, sh = 7.5, shopY = dh - 13 - 2 * (sh + 0.8);
+  const ch = Math.min(15, (dh * 0.5 - 30) / rows), y = shopY - 4 - rows * (ch + 1);
+  return { top: y, shopY, cells: Array.from({ length: n }, (_, i) => ({ x: x + (i % cols) * cw, y: y + Math.floor(i / cols) * (ch + 1), w: cw, h: ch })),
+    shop: GEAR_KEYS.map((k, i) => ({ k, x: x + (i % cols) * cw, y: shopY + Math.floor(i / cols) * (sh + 0.8), w: cw, h: sh })), lock: { x, w, y: dh - 12, h: 10 } };
 }
 const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
@@ -17,18 +19,21 @@ export function sync(f) {
   const playing = !!s.mounts?.[f.me];
   if (s.phase === 'setup' && ui.round !== s.round) { ui.round = s.round; ui.locked = false; ui.sel = null; }
   ui.active = !!v && s.phase === 'setup' && playing && !ui.locked;
+  ui.coins = s.coins?.[f.me] || 0; ui.gear = s.gear?.[f.me] || [];
   ui.opts = ui.active ? options(s, f.me) : [];
   if (ui.active && !ui.opts.some((o) => o.key === ui.sel)) ui.sel = s.picks?.[f.me] || null;
 }
 /** The mount I will ride if nothing changes: the child of my current pick, or the mount I have. */
 export const preview = (f) => ui.opts.find((o) => o.key === ui.sel)?.child || f.state.mounts?.[f.me];
 
-export const hint = 'Pick a partner for your mount, then RIDE';
+export const hint = 'Pick a partner for your mount, spend coins on your knight, then RIDE';
 export function pointer(e) {
   if (!ui.active || !ui.view || e.lx === undefined || e.type !== 'down') return null;
   const P = panel(ui.view.dw, ui.view.dh, ui.opts.length);
   const i = P.cells.findIndex((c) => inside(c, e.lx, e.ly));
   if (i >= 0) { ui.sel = ui.opts[i].key; return { k: 'b', ph: ui.sel }; }
+  const buy = P.shop.find((c) => inside(c, e.lx, e.ly));
+  if (buy) return canBuy(ui.coins, ui.gear, buy.k) ? { k: 'g', ph: buy.k } : null;
   if (inside(P.lock, e.lx, e.ly)) { ui.locked = true; ui.active = false; return { k: 'l' }; }
   return null;
 }

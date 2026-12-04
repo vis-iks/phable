@@ -1,5 +1,5 @@
 import { ui, panel, pose, sync, preview, pointer as ptr, hint as h } from './joust.ui.js';
-import { stats, starter, TRACK, SHOULDER } from '../shared/joust-model.js';
+import { stats, starter, GEAR, TRACK, SHOULDER } from '../shared/joust-model.js';
 export { stage } from './joust.stage.js';
 export const hint = h;
 export const pointer = ptr;
@@ -32,6 +32,8 @@ export function draw(ctx, f) {
     const P = panel(dev.w, dev.h, ui.opts.length), kid = preview(f);
     const btn = (r, label, on) => { ctx.fillStyle = on ? '#ffd84d' : '#000a'; ctx.fillRect(r.x + 0.5, r.y, r.w - 1, r.h); ctx.fillStyle = on ? INK : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '3px system-ui'; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2); };
     ui.opts.forEach((o, i) => btn(P.cells[i], o.label, ui.sel === o.key));
+    P.shop.forEach((c) => btn(c, ui.gear.includes(c.k) ? GEAR[c.k].name : `${GEAR[c.k].name} ${GEAR[c.k].cost}`, ui.gear.includes(c.k)));
+    ctx.fillStyle = INK; ctx.fillText(`Shop: ${ui.coins} coins`, dev.w / 2, P.shopY - 2);
     btn(P.lock, 'RIDE!', true);
     if (kid) { ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(`${s.round <= 1 ? 'Start on' : 'You will ride'}: ${kid.name}`, dev.w / 2, P.top - 5); }
   });

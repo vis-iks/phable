@@ -106,3 +106,21 @@ test('joust: an odd player gets a bye (2 points) but still breeds; someone leavi
   assert.equal(r.state.lanes.find((l) => l.a === duel.a).b, null, 'abandoned opponent becomes a bye');
   until(r, 'result'); assert.equal(r.state.players.find((p) => p.id === bye.a).gain, 2); assert.equal(r.state.mounts[bye.a].name, 'Frog');
 });
+
+test('joust shop: coins buy gear once, armour changes the duel, a banner adds a point to a win, coins come in every round', async () => {
+  const { GEAR, canBuy, COINS } = await import('../public/shared/joust-model.js');
+  assert.ok(canBuy(3, [], 'helm')); assert.ok(!canBuy(2, [], 'helm')); assert.ok(!canBuy(9, ['helm'], 'helm')); assert.ok(!canBuy(9, [], 'crown'));
+  let bare = 0, clad = 0;
+  for (let s = 1; s <= 300; s++) { if (resolveDuel(starter('goat'), starter('goose'), s).b.falls) bare++; if (resolveDuel(starter('goat'), starter('goose'), s, [], ['helm', 'plate', 'shield']).b.falls) clad++; }
+  assert.ok(clad < bare * 0.85, `armoured goose fell ${clad} times, bare ${bare}`);
+  const r = table(2); joust.start(r); until(r, 'setup');
+  const [p0, p1] = r.players; assert.equal(r.state.coins.p0, COINS.start);
+  joust.input(r, p0, { k: 'g', ph: 'plume' }); joust.input(r, p0, { k: 'g', ph: 'plume' }); joust.input(r, p0, { k: 'g', ph: 'plate' }); joust.input(r, p0, { k: 'g', ph: 'crown' });
+  assert.deepEqual(r.state.gear.p0, ['plume']); assert.equal(r.state.coins.p0, COINS.start - GEAR.plume.cost);
+  joust.input(r, p0, { k: 'l' }); joust.input(r, p0, { k: 'g', ph: 'cape' }); assert.deepEqual(r.state.gear.p0, ['plume'], 'locked in: the shop is closed');
+  r.state.gear.p1 = ['banner']; joust.input(r, p1, { k: 'l' });
+  until(r, 'result');
+  const out = r.state.lanes[0].duel.outcome, base = duelPoints(out)[1], g1 = r.state.players.find((p) => p.id === 'p1').gain;
+  assert.equal(g1, base >= 2 ? base + 1 : base, `outcome ${out}`);
+  assert.equal(r.state.coins.p1, COINS.start + COINS.round + g1);
+});

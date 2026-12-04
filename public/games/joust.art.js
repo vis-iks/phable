@@ -133,25 +133,49 @@ export function mountTexture(scene, G) {
 }
 
 // ---------------------------------------------------------------- the knight
-export const RW = 26, RH = 28, RCX = 13, RCY = 16;         // rider canvas; (RCX, RCY) is the middle of the body
+export const RW = 30, RH = 36, RCX = 15, RCY = 21;         // rider canvas; (RCX, RCY) is the middle of the body
 export const RIDER_STANCES = ['lean', 'up', 'duck'], RIDER_MOODS = ['normal', 'shock', 'dead'];
 export const riderFrame = (stance, mood) => RIDER_STANCES.indexOf(stance) * 3 + RIDER_MOODS.indexOf(mood);
-/** A round knight in the player's colour: steel helmet with a visor and a plume, a shield with their second colour, one boot. */
-export function riderTexture(scene, color, accent) {
-  return sheet(scene, `jr_${color}${accent}`, RW, RH, 9, (g, i) => {
-    const stance = RIDER_STANCES[Math.floor(i / 3)], mood = RIDER_MOODS[i % 3];
-    g.translate(RCX, RCY + 4); if (stance === 'lean') g.rotate(0.42); if (stance === 'duck') { g.translate(0, 1.5); g.scale(1.12, 0.74); } g.translate(-RCX, -RCY - 4);
-    g.strokeStyle = tone(color, -0.5); g.lineWidth = 2.6; g.beginPath(); g.moveTo(12, 19); g.lineTo(13.5, 24); g.stroke(); g.fillStyle = P.plum; g.fillRect(12, 23.4, 4.6, 2.4);   // leg and boot
-    g.fillStyle = color; g.beginPath(); g.ellipse(RCX - 0.5, RCY + 1, 5.6, 5.2, 0, 0, 7); g.fill();
-    g.fillStyle = 'rgba(80,30,120,0.22)'; g.beginPath(); g.ellipse(RCX - 0.5, RCY + 3.2, 5.2, 3, 0, 0, Math.PI); g.fill();
-    g.strokeStyle = accent; g.lineWidth = 2.2; g.beginPath(); g.moveTo(10, 4.5); g.quadraticCurveTo(6, 0.5, 2.5, 3.5); g.stroke();                               // plume
-    g.fillStyle = STEEL; g.beginPath(); g.arc(RCX, 9, 5.2, 0, 7); g.fill(); g.fillRect(RCX - 5.2, 9, 10.4, 3);
-    g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(RCX - 3, 4.6, 3, 1.4);
-    g.fillStyle = P.ink; g.fillRect(RCX - 1.5, 7.6, 6.8, mood === 'shock' ? 3.4 : 2.6);                                                                         // visor slit
-    if (mood === 'dead') { g.strokeStyle = '#ffffff'; g.lineWidth = 0.9; for (const x of [RCX + 0.4, RCX + 3.4]) { g.beginPath(); g.moveTo(x - 0.9, 8); g.lineTo(x + 0.9, 9.8); g.moveTo(x + 0.9, 8); g.lineTo(x - 0.9, 9.8); g.stroke(); } }
-    else { g.fillStyle = '#ffffff'; const r = mood === 'shock' ? 1.5 : 1; for (const x of [RCX + 0.6, RCX + 3.6]) { g.beginPath(); g.arc(x, 8.9 + (mood === 'shock' ? 0.4 : 0), r, 0, 7); g.fill(); } }
-    g.fillStyle = accent; g.beginPath(); g.arc(RCX + 5, RCY + 1.5, 4.2, 0, 7); g.fill();                                                                         // shield
-    g.fillStyle = P.cream; g.fillRect(RCX + 4.3, RCY - 1.6, 1.4, 6.2); g.fillRect(RCX + 2, RCY + 0.8, 6, 1.4);
+const SKIN = ['#f6c9a0', '#e0a878', '#b9774f', '#8a5a3c'], HAIR = ['#3a2a4a', '#7a4a2c', '#f2c14e', '#c8553d', '#e8e4f0'];
+/**
+ * A small human in the player's colour with a big head, so the face reads at phone size: hair, one large eye, a blush, a mouth; a plain
+ * tunic, one arm, a leg and a boot. Drawn in whole pixels, never rotated (leaning is a row-by-row shear), so edges stay crisp.
+ * Everything bought in the shop is drawn on top: helm, plate, shield, plume, cape (the banner is its own sprite, it waves).
+ */
+export function riderTexture(scene, color, accent, gear = []) {
+  const has = (k) => gear.includes(k), h = hashStr(color), skin = SKIN[h % SKIN.length], hair = HAIR[(h >>> 3) % HAIR.length];
+  return sheet(scene, `jr3_${color}${accent}${[...gear].sort().join('')}`, RW, RH, 9, (g, i) => {
+    const stance = RIDER_STANCES[Math.floor(i / 3)], mood = RIDER_MOODS[i % 3], r = (c, x, y, w, hh) => { g.fillStyle = c; g.fillRect(x, y, w, hh); };
+    if (stance === 'lean') g.transform(1, 0, -0.22, 1, 6, 0); if (stance === 'duck') g.translate(0, 3);
+    if (has('cape')) { g.fillStyle = accent; g.beginPath(); g.moveTo(12, 13); g.lineTo(3, 26); g.lineTo(9, 26); g.lineTo(13, 20); g.fill(); r(tone(accent, -0.3), 6, 22, 1, 4); }
+    r(P.plum, 12, 22, 5, 4); r(WOOD, 13, 26, 7, 3); r(tone(WOOD, -0.35), 13, 28, 7, 1);                                      // leg and boot
+    r(color, 11, 13, 8, 9); r(tone(color, -0.3), 11, 13, 2, 9); r(P.ink, 11, 20, 8, 1);                                      // tunic, its shaded back, belt
+    if (has('plate')) { r(STEEL, 11, 13, 8, 7); r('#ffffff', 15, 14, 2, 3); r(tone(STEEL, -0.3), 11, 13, 2, 7); r(STEEL, 10, 12, 5, 2); }
+    r(skin, 10, 4, 10, 8); r(skin, 11, 3, 8, 10); r(skin, 20, 8, 1, 2);                                                      // big head, nose
+    r(hair, 10, 2, 9, 3); r(hair, 9, 3, 3, 8); r(hair, 18, 3, 2, 2);                                                         // hair: top, back, fringe
+    r(P.pink, 14, 9, 2, 1);                                                                                                // blush
+    if (mood === 'dead') { r(P.ink, 15, 6, 1, 1); r(P.ink, 17, 6, 1, 1); r(P.ink, 16, 7, 1, 1); r(P.ink, 15, 8, 1, 1); r(P.ink, 17, 8, 1, 1); r(P.ink, 16, 11, 3, 1); }
+    else if (mood === 'shock') { r('#ffffff', 15, 5, 4, 4); r(P.ink, 17, 6, 2, 2); r(P.ink, 16, 10, 2, 2); }
+    else { r(P.ink, 16, 6, 2, 3); r('#ffffff', 16, 6, 1, 1); r(tone(skin, -0.5), 16, 11, 3, 1); }
+    if (has('helm')) { r(STEEL, 9, 1, 11, 4); r(STEEL, 10, 0, 9, 1); r('#ffffff', 13, 1, 4, 1); r(tone(STEEL, -0.3), 9, 4, 12, 1); r(STEEL, 9, 5, 3, 7); r(tone(STEEL, -0.3), 9, 10, 3, 2); r(STEEL, 20, 5, 1, 3); }
+    if (has('plume')) { r(accent, 8, 0, 6, 2); r(accent, 5, 1, 5, 2); r(accent, 3, 3, 4, 3); r(tone(accent, -0.3), 6, 3, 3, 1); if (!has('helm')) r(accent, 9, 4, 11, 1); }
+    r(tone(color, 0.25), 13, 15, 5, 3); r(skin, 18, 15, 2, 3);                                                               // the lance arm and its hand
+    if (has('shield')) {
+      g.fillStyle = accent; g.beginPath(); g.moveTo(17, 13); g.lineTo(25, 13); g.lineTo(25, 20); g.lineTo(21, 25); g.lineTo(17, 20); g.fill();
+      r(P.cream, 20, 14, 2, 9); r(P.cream, 18, 16, 6, 2); r(tone(accent, -0.3), 17, 13, 1, 7);
+    }
+  });
+}
+export const BW = 20, BH = 28, B_OX = 17, B_FRAMES = 4;     // banner canvas; the pole stands at x = B_OX, its foot at the bottom edge
+/** The banner: a pole with a swallow-tailed flag in the player's colours, four frames of waving. It trails behind the knight. */
+export function bannerTexture(scene, color, accent) {
+  return sheet(scene, `jb_${color}${accent}`, BW, BH, B_FRAMES, (g, f) => {
+    for (let x = 0; x < 15; x++) {                                           // x counts away from the pole
+      const dy = Math.round(Math.sin(x * 0.55 - (f / B_FRAMES) * 2 * Math.PI) * (0.4 + x * 0.12)), cut = x > 10 ? x - 10 : 0;
+      g.fillStyle = color; g.fillRect(B_OX - 2 - x, 3 + dy, 1, 5 - cut); g.fillRect(B_OX - 2 - x, 8 + dy + cut, 1, 5 - cut);
+      g.fillStyle = accent; g.fillRect(B_OX - 2 - x, 7 + dy, 1, 2 - Math.min(2, cut));
+    }
+    g.fillStyle = P.cream; g.fillRect(B_OX - 1, 2, 2, BH - 2); g.fillStyle = P.yellow; g.fillRect(B_OX - 2, 0, 4, 3);
   });
 }
 
@@ -159,13 +183,13 @@ export function riderTexture(scene, color, accent) {
 export const SDW = 22, SDH = 16, SD_OX = 11, SD_OY = 4;    // saddle canvas; (SD_OX, SD_OY) is where it rests on the mount's back
 /** Saddle: a blanket in the player's colour with a cream hem and tassels, a leather seat with pommel and cantle, a stirrup. */
 export function saddleTexture(scene, color, accent) {
-  return sheet(scene, `js_${color}${accent}`, SDW, SDH, 1, (g) => {
-    g.fillStyle = color; g.beginPath(); g.roundRect(3, 3.5, 16, 8.5, 2.5); g.fill();
-    g.fillStyle = P.cream; g.fillRect(3, 9.6, 16, 1.6);
-    g.fillStyle = accent; for (let x = 4.5; x < 18; x += 3.4) { g.beginPath(); g.moveTo(x, 12); g.lineTo(x + 2.2, 12); g.lineTo(x + 1.1, 14.4); g.fill(); }
+  return sheet(scene, `js2_${color}${accent}`, SDW, SDH, 1, (g) => {
+    g.fillStyle = color; g.beginPath(); g.roundRect(5, 3.5, 12, 5.5, 2); g.fill();
+    g.fillStyle = P.cream; g.fillRect(5, 7.2, 12, 1.2);
+    g.fillStyle = accent; for (let x = 6.5; x < 16; x += 3.4) { g.beginPath(); g.moveTo(x, 9); g.lineTo(x + 2.2, 9); g.lineTo(x + 1.1, 11); g.fill(); }
     g.fillStyle = WOOD; g.beginPath(); g.ellipse(11, 3.6, 6.4, 2.3, 0, 0, 7); g.fill(); g.beginPath(); g.arc(16.4, 2.6, 1.9, 0, 7); g.fill(); g.beginPath(); g.arc(5.4, 2.4, 2.1, 0, 7); g.fill();
     g.fillStyle = tone(WOOD, 0.3); g.fillRect(8, 2.4, 5, 1);
-    g.strokeStyle = P.plum; g.lineWidth = 1; g.beginPath(); g.moveTo(12.5, 5.5); g.lineTo(12.5, 11); g.stroke(); g.fillStyle = STEEL; g.fillRect(11, 10.6, 3.4, 2);
+    g.strokeStyle = P.plum; g.lineWidth = 1; g.beginPath(); g.moveTo(12.5, 5.5); g.lineTo(12.5, 9.5); g.stroke(); g.fillStyle = STEEL; g.fillRect(11, 9.2, 3.4, 2);
   });
 }
 export const LW = 48, LH = 11, L_OX = 6, L_OY = 5.5;       // lance canvas; (L_OX, L_OY) is the grip. Tip at 12 track units from it.

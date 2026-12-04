@@ -6,7 +6,7 @@
 // The whole duel is resolved at the charge (public/shared/joust-model.js) and sent as a closed-form description; phones play it back
 // from the server clock. Nothing is sent per frame. Mounts are public: the phones lie on one table anyway.
 import { defineGame } from '../engine/index.js';
-import { SPECIES_KEYS, starter, options, chosen, resolveDuel, duelPoints, pairings, BYE_POINTS } from '../../public/shared/joust-model.js';
+import { SPECIES_KEYS, starter, options, chosen, resolveDuel, duelPoints, pairings, canBuy, GEAR, COINS, BYE_POINTS } from '../../public/shared/joust-model.js';
 
 export const JOUST = { rounds: 5, introMs: 2200, setupMs: 20000, preMs: 900, flightMs: 3400, resultMs: 3600, doneMs: 9000, wild: 2 };
 
@@ -19,7 +19,7 @@ export default defineGame({
   hz: 20,
   first: 'intro',
 
-  setup(g) { Object.assign(g.state, { round: 0, rounds: JOUST.rounds, lanes: [], mounts: {}, picks: {}, wild: [], seed: 1 }); Object.assign(g.data, { round: 0, locked: new Set() }); },
+  setup(g) { Object.assign(g.state, { round: 0, rounds: JOUST.rounds, lanes: [], mounts: {}, picks: {}, wild: [], seed: 1, coins: {}, gear: {} }); Object.assign(g.data, { round: 0, locked: new Set() }); },
 
   phases: {
     intro: {
@@ -32,6 +32,7 @@ export default defineGame({
         s.lanes = pairings(g.players.map((p) => p.id), d.round - 1).map((l) => ({ a: l.a, b: l.b, la: false, lb: l.b === null }));        // lb: nobody to wait for
         d.locked = new Set();
         for (const p of g.players) s.mounts[p.id] ||= starter(g.rand.pick(SPECIES_KEYS));
+        for (const p of g.players) { s.coins[p.id] ??= COINS.start; s.gear[p.id] ||= []; }
         for (const id of Object.keys(s.mounts)) if (!g.players.some((p) => p.id === id)) delete s.mounts[id];
       },
     },
@@ -53,7 +54,7 @@ export default defineGame({
         for (const l of s.lanes) {
           l.la = l.lb = true;
           if (l.b === null) continue;
-          const ga = s.mounts[l.a], gb = s.mounts[l.b], r = resolveDuel(ga, gb, g.rand.int(2 ** 30));
+          const ga = s.mounts[l.a], gb = s.mounts[l.b], r = resolveDuel(ga, gb, g.rand.int(2 ** 30), s.gear[l.a], s.gear[l.b]);
           l.duel = { ga, gb, t0, ...r };
           last = Math.max(last, r.impactT);
         }
@@ -65,10 +66,11 @@ export default defineGame({
       ms: JOUST.resultMs, next: (g) => (g.data.round >= JOUST.rounds ? 'done' : 'intro'),
       enter(g) {
         for (const l of g.state.lanes) {
-          if (l.b === null) { award(g, l.a, BYE_POINTS); continue; }
+          if (l.b === null) { award(g, l.a, BYE_POINTS, false); continue; }
           const [pa, pb] = duelPoints(l.duel.outcome);
           award(g, l.a, pa); award(g, l.b, pb);
         }
+        for (const p of g.state.players) g.state.coins[p.id] = (g.state.coins[p.id] || 0) + COINS.round + (p.gain || 0);
       },
     },
     done: {
@@ -84,7 +86,8 @@ export default defineGame({
   input(g, player, m) {
     const s = g.state, d = g.data;
     if (s.phase !== 'setup' || d.locked.has(player.id) || !s.mounts[player.id]) return;
-    if (m.k === 'b' && typeof m.ph === 'string' && options(s, player.id).some((o) => o.key === m.ph)) s.picks[player.id] = m.ph;      // everyone breeds, also on a bye
+    if (m.k === 'g' && canBuy(s.coins[player.id], s.gear[player.id], m.ph)) { s.coins[player.id] -= GEAR[m.ph].cost; s.gear[player.id] = [...s.gear[player.id], m.ph]; }      // no refunds
+    else if (m.k === 'b' && typeof m.ph === 'string' && options(s, player.id).some((o) => o.key === m.ph)) s.picks[player.id] = m.ph;      // everyone breeds, also on a bye
     else if (m.k === 'l') {
       d.locked.add(player.id);
       for (const l of s.lanes) { if (l.a === player.id) l.la = true; if (l.b === player.id) l.lb = true; }
@@ -104,8 +107,9 @@ export default defineGame({
   },
 });
 
-function award(g, id, n) {
+function award(g, id, n, duel = true) {
   if (!id || !n) return;
+  if (duel && n >= 2 && g.state.gear[id]?.includes('banner')) n += 1;                                // the crowd loves a banner
   g.score(id, n);
   const p = g.state.players.find((q) => q.id === id); if (p) p.gain = n;
 }

@@ -15,6 +15,23 @@ export const PX = 3.2;                                               // art pixe
 export const SHOULDER = 2.6, TORSO = 2.2, TARGET = 2.4;              // the knight: lance height and target centre above the saddle, target half height
 export const AIM_MAX = 14;                                           // degrees the knight can tip the lance to follow a taller or shorter opponent
 
+/**
+ * What a knight can buy between rounds with coins (you earn some every round, more for winning). Armour changes the duel; flair is for show,
+ * except the banner: the crowd gives a point extra for every duel you win under it.
+ */
+export const GEAR = {
+  helm:   { name: 'Helm', cost: 3, kind: 'armour', blurb: 'harder to unseat' },
+  plate:  { name: 'Plate', cost: 5, kind: 'armour', blurb: 'every blow hurts less' },
+  shield: { name: 'Shield', cost: 4, kind: 'armour', blurb: 'turns lances aside' },
+  plume:  { name: 'Plume', cost: 1, kind: 'flair', blurb: 'looks splendid' },
+  cape:   { name: 'Cape', cost: 2, kind: 'flair', blurb: 'looks splendid, flaps' },
+  banner: { name: 'Banner', cost: 4, kind: 'flair', blurb: '+1 point per win' },
+};
+export const GEAR_KEYS = Object.keys(GEAR);
+export const COINS = { start: 3, round: 2 };                        // coins at the start, and per round on top of the points you just scored
+/** Whether a knight with these coins and this gear can buy `key`. */
+export const canBuy = (coins, gear, key) => Object.hasOwn(GEAR, key) && !gear.includes(key) && coins >= GEAR[key].cost;
+
 /** Numeric genes, all 0..1. */
 export const GENES = ['legs', 'neck', 'bulk', 'len', 'horns', 'hop', 'shell', 'wing', 'ears'];
 /** Either/or genes and their values. */
@@ -116,8 +133,10 @@ const rad = (d) => (d * Math.PI) / 180;
  * hit and how hard, whether its horns connected, who falls (with launch velocities), and the outcome: 'a' | 'b' (someone unseated),
  * 'tie' (both), 'clashA' | 'clashB' (nobody fell, the harder blow wins), 'pass' (nothing landed).
  */
-export function resolveDuel(ga, gb, seed = 1) {
+export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = []) {
   const R = rng(seed), ka = kitOf(ga, r2(R.range(0, 6.28))), kb = kitOf(gb, r2(R.range(0, 6.28)));
+  const armour = (k, gear) => { k.shield = gear.includes('shield') ? 0.85 : 1; k.plate = gear.includes('plate') ? 0.88 : 1; if (gear.includes('helm')) k.stab *= 1.1; };
+  armour(ka, gearA); armour(kb, gearB);
   const contact = (t) => runX(ka, t) + runX(kb, t) >= TRACK - 2 * BODY - LANCE;
   let t = 0; while (t < 16 && !contact(t)) t += 0.004;
   const va = Math.max(4, runV(ka, t)), vb = Math.max(4, runV(kb, t)), ya = ka.h + hopY(ka, t), yb = kb.h + hopY(kb, t), jitA = 0.85 + 0.3 * R(), jitB = 0.85 + 0.3 * R();
@@ -126,9 +145,9 @@ export function resolveDuel(ga, gb, seed = 1) {
     // the knight tips the lance toward where the opponent's saddle normally is; a hop at the wrong moment is what makes it miss
     const aim = clamp((Math.atan2(def.h + TORSO - att.h - SHOULDER, LANCE) * 180) / Math.PI, -AIM_MAX, AIM_MAX);
     const dh = att.h + (yAtt - att.h) * 0.4 + SHOULDER + LANCE * Math.sin(rad(aim)) + R.range(-1, 1) * 0.9 - (yDef + TORSO), edge = TARGET + 1.6, hit = Math.abs(dh) <= edge;
-    const lance = hit ? KP * close ** 2 * Math.sqrt(att.mass) * (1 - 0.5 * Math.abs(dh) / edge) * (1 - def.guard) * (1 - def.armour * 0.55) : 0;
+    const lance = hit ? KP * close ** 2 * Math.sqrt(att.mass) * (1 - 0.5 * Math.abs(dh) / edge) * (1 - def.guard) * (1 - def.armour * 0.55) * def.shield : 0;
     const horn = att.gore > 0.12 ? KG * close ** 2 * Math.sqrt(att.mass) * att.gore * (1 - def.armour) : 0;
-    return { aim: Math.round(aim), hit, dh: Math.round(dh * 10) / 10, gored: horn > 0, power: r2(lance + horn) };
+    return { aim: Math.round(aim), hit, dh: Math.round(dh * 10) / 10, gored: horn > 0, power: r2((lance + horn) * def.plate) };
   };
   const sa = strike(ka, kb, ya, yb, va, vb), sb = strike(kb, ka, yb, ya, vb, va);                 // sa: a's blow on b
   const stabA = KS * ka.stab * ka.mass ** 0.4 * jitA, stabB = KS * kb.stab * kb.mass ** 0.4 * jitB;

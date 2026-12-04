@@ -4,7 +4,7 @@ import { initKit, tickKit, word, burst, shout, pill, card, hex } from '../lib/ki
 import { WORLDS, ACCENTS } from '../shared/palette.js';
 import { INK } from '../lib/pixel.js';
 import * as A from './joust.art.js';
-import { stats, bars, geom, starter, TRACK, SHOULDER } from '../shared/joust-model.js';
+import { stats, bars, geom, starter, canBuy, GEAR, TRACK, SHOULDER } from '../shared/joust-model.js';
 import { ui, panel, pose, sync, preview, verdict } from './joust.ui.js';
 
 const WORLD = WORLDS.joust;
@@ -34,7 +34,7 @@ function drawLanes(scene, W, n) {
 }
 
 function build(scene, f, s, W, n) {
-  for (const o of scene.objs) for (const k of ['mount', 'saddle', 'rider', 'lance', 'label']) o[k].destroy();
+  for (const o of scene.objs) for (const k of ['banner', 'mount', 'saddle', 'rider', 'lance', 'label']) o[k].destroy();
   scene.decor.forEach((d) => d.destroy()); scene.decor = []; scene.objs = [];
   const lh = W.h / n, mmU = (W.w - 24) / TRACK, sc = mmU / A.PX, img = (key, frame) => { const im = scene.add.image(0, 0, key, frame); scene.stuff.add(im); return im; };
   s.lanes.forEach((l, i) => {
@@ -45,12 +45,13 @@ function build(scene, f, s, W, n) {
       const pl = s.players.find((p) => p.id === id); if (!pl) continue;
       const acc = accentOf(pl, s) === pl.color ? '#fff3dc' : accentOf(pl, s);
       const pen = img(A.pennantTexture(scene, pl.color), 0).setOrigin(0.2, 1).setScale(sc).setFlipX(side === 'b').setPosition(side === 'a' ? 5 : W.w - 5, gy); scene.decor.push(pen);
+      const banner = img(A.bannerTexture(scene, pl.color, acc), 0).setScale(sc).setVisible(false);
+      const lance = img(A.lanceTexture(scene, pl.color), 0).setScale(sc);                    // behind the mount: it passes the far side of the neck, so the animal stays in view
       const mount = img(scene.blank, 0).setOrigin(0.5, A.MG / A.MH).setScale(sc);
       const saddle = img(A.saddleTexture(scene, pl.color, acc), 0).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH).setScale(sc);
       const rider = img(A.riderTexture(scene, pl.color, acc), 0).setOrigin(A.RCX / A.RW, A.RCY / A.RH).setScale(sc);
-      const lance = img(A.lanceTexture(scene, pl.color), 0).setScale(sc);
       const label = word(scene, scene.stuff, 0, 0, pl.name, 3, '#ffffff');
-      scene.objs.push({ id, side, lane: i, mount, saddle, rider, lance, label, fired: false, lastTxt: '', punch: 0 });
+      scene.objs.push({ id, side, lane: i, banner, mount, saddle, rider, lance, label, color: pl.color, acc, fired: false, lastTxt: '', punch: 0 });
     }
   });
 }
@@ -80,7 +81,11 @@ function update(scene, f) {
     const res = d ? (o.side === 'a' ? d.a : d.b) : null, thrown = !!(d && p.impact && res.falls);
     const mood = p.rider.down ? 'dead' : thrown || p.rider.y > M.h + 3 ? 'shock' : 'normal';
     o.punch *= 0.86;
-    o.rider.setFrame(A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood)).setFlipX(flip)
+    const gear = s.gear?.[o.id] || [], gk = gear.join();
+    if (gk !== o.gk) { o.gk = gk; o.rkey = A.riderTexture(scene, o.color, o.acc, gear); }
+    o.banner.setVisible(gear.includes('banner') && !p.rider.down && !thrown).setFrame(Math.floor(f.now / (p.running ? 70 : 150)) % A.B_FRAMES).setFlipX(flip).setOrigin(flip ? 1 - A.B_OX / A.BW : A.B_OX / A.BW, 1)
+      .setPosition(X(p.rider.x) + p.dir * (seat[0] - 6) * sc, up(p.rider.y - 1.5));
+    o.rider.setTexture(o.rkey, A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood)).setFlipX(flip)
       .setPosition(X(p.rider.x) + (thrown ? 0 : p.dir * seat[0] * sc) - p.dir * o.punch * mmU, thrown ? gy - (p.rider.y + hop) * mmU : up(p.rider.y + breathe))
       .setRotation(-p.rider.rot * p.dir + (p.running ? 0.07 * p.dir : 0) - o.punch * 0.12 * p.dir);
     const showLance = !p.rider.down || p.lance.broken, a = (p.lance.ang * Math.PI) / 180;
@@ -119,23 +124,24 @@ function hud(scene, f, s, v) {
     G.fillStyle(hex(WORLD.a), 1).fillRect(0, 17, v.dw, v.dh - 17);
     G.fillStyle(0xf6e3c0, 0.8).fillRoundedRect(3, top - 4.5, v.dw * 0.6, 5, 2.5);
     if (!scene.prev && me) {
-      const acc = accentOf(me, s) === me.color ? '#fff3dc' : accentOf(me, s), im = (key) => { const o = scene.add.image(0, 0, key, 0); scene.ui.add(o); return o; };
-      scene.prev = { mount: im(scene.blank).setOrigin(0.5, A.MG / A.MH), saddle: im(A.saddleTexture(scene, me.color, acc)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
+      const acc = scene.prevAcc = accentOf(me, s) === me.color ? '#fff3dc' : accentOf(me, s), im = (key) => { const o = scene.add.image(0, 0, key, 0); scene.ui.add(o); return o; };
+      scene.prev = { banner: im(A.bannerTexture(scene, me.color, acc)).setOrigin(A.B_OX / A.BW, 1), mount: im(scene.blank).setOrigin(0.5, A.MG / A.MH), saddle: im(A.saddleTexture(scene, me.color, acc)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
         rider: im(A.riderTexture(scene, me.color, acc)).setOrigin(A.RCX / A.RW, A.RCY / A.RH), lance: im(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH) };
     }
     if (scene.prev && kid) {
-      const m = geom(kid), cx = 3 + v.dw * 0.2, ps = Math.min(0.62, (top - 27) / (m.top + 8), (v.dw * 0.64 - cx) / (m.seatX + 44)), u = ps * A.PX, gy = top - 3;
+      const m = geom(kid), cx = 3 + v.dw * 0.27, ps = Math.min(0.7, (top - 33) / (Math.max(m.top, m.seatY + 26) + 2), (v.dw * 0.64 - cx) / (m.hx + m.hr + 9)), u = ps * A.PX, gy = top - 3;
       const frame = 1 + Math.floor(((f.now / 620) % 1) * 4), bob = A.mountBob(kid, frame) / A.PX, sx = cx + m.seatX * ps, h = m.seatY / A.PX, up = (y) => gy - (y + bob) * u;
       scene.prev.mount.setTexture(A.mountTexture(scene, kid), frame).setScale(ps).setPosition(cx, gy);
       scene.prev.saddle.setScale(ps).setPosition(sx, up(h));
-      scene.prev.rider.setFrame(A.riderFrame('up', 'normal')).setScale(ps).setPosition(sx, up(h + 2));
-      scene.prev.lance.setScale(ps).setPosition(sx, up(h + SHOULDER));
+      scene.prev.rider.setTexture(A.riderTexture(scene, me.color, scene.prevAcc, ui.gear), A.riderFrame('up', 'normal')).setScale(ps).setPosition(sx, up(h + 2));
+      scene.prev.banner.setVisible(ui.gear.includes('banner')).setFrame(Math.floor(f.now / 150) % A.B_FRAMES).setScale(ps).setPosition(sx - 6 * ps, up(h + 0.5));
+      scene.prev.lance.setVisible(false);                                              // the fitting room is for looking at the animal
       lab('kid', 3 + v.dw * 0.3, 20, kid.name.toUpperCase(), 3.6, '#fff3dc'); lab('gen', 3 + v.dw * 0.3, 24.2, s.round <= 1 ? 'pick your animal' : ui.sel && ui.sel !== 'x' ? 'the child' : 'your mount', 2.2, '#2e1f3e');
-      const bx = v.dw * 0.66, bw = v.dw - bx - 3, was = mine && s.round > 1 ? bars(mine) : null;
+      const bx = v.dw * 0.66, bw = v.dw - bx - 3, was = mine && s.round > 1 ? bars(mine) : null, bh = Math.min(4.4, (top - 21) / 6 - 0.9);
       bars(kid).forEach(([name, val], i) => {
-        const y = 19 + i * 5.4; G.fillStyle(0x2e1f3e, 0.8).fillRoundedRect(bx, y, bw, 4.4, 1.2); G.fillStyle(0xffd84d, 1).fillRoundedRect(bx, y, Math.max(1.6, bw * val), 4.4, 1.2);
-        if (was) G.fillStyle(0xffffff, 1).fillRect(bx + bw * was[i][1] - 0.3, y - 0.4, 0.6, 5.2);                        // where your current mount stands
-        lab('bar' + i, bx + bw / 2, y + 1.9, name, 2.1);
+        const y = 19 + i * (bh + 0.9); G.fillStyle(0x2e1f3e, 0.8).fillRoundedRect(bx, y, bw, bh, 1.2); G.fillStyle(0xffd84d, 1).fillRoundedRect(bx, y, Math.max(1.6, bw * val), bh, 1.2);
+        if (was) G.fillStyle(0xffffff, 1).fillRect(bx + bw * was[i][1] - 0.3, y - 0.3, 0.6, bh + 0.6);                        // where your current mount stands
+        lab('bar' + i, bx + bw / 2, y + bh / 2 - 0.4, name, Math.min(2.1, bh * 0.55));
       });
     }
     G.fillStyle(0x2e1f3e, 0.35).fillRoundedRect(1, P.top - 3, v.dw - 2, v.dh - P.top + 2, 2);
@@ -147,6 +153,11 @@ function hud(scene, f, s, v) {
       lab('o' + i, c.x + c.w / 2, c.y + c.h - 2.4, o.label.slice(0, 11), 2.1, o.color || '#ffffff');
     });
     lab('ask', v.dw / 2, P.top - 1.2, s.round <= 1 ? 'START ON' : 'BREED WITH', 2.2, '#fff3dc');
+    lab('shop', v.dw / 2, P.shopY - 1.6, `SHOP  ${ui.coins} COIN${ui.coins === 1 ? '' : 'S'}`, 2.2, '#ffd84d');
+    P.shop.forEach((c) => {
+      const it = GEAR[c.k], own = ui.gear.includes(c.k), can = canBuy(ui.coins, ui.gear, c.k);
+      box(c, own, 0x58c98b); lab('g' + c.k, c.x + c.w / 2, c.y + c.h / 2 - 1.3, own ? it.name : `${it.name} ${it.cost}`, 2.4, own ? '#0b4d36' : can ? '#ffffff' : '#9a8fa8');
+    });
     box(P.lock, true, 0x58c98b); lab('lock', P.lock.x + P.lock.w / 2, P.lock.y + P.lock.h / 2 - 1.8, 'RIDE!', 3.8, '#0b4d36');
     lab('time', v.dw - 8, 12, `${Math.max(0, Math.ceil((s.endsAt - f.now) / 1000)) || ''}`, 4, '#ffd84d');
   } else if (s.phase === 'setup') {
