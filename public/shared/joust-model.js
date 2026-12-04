@@ -72,8 +72,11 @@ export function cleanGenome(g = {}) {
 export function geom(g) {
   const slug = g.legs < 0.06, leg = slug ? 0 : 1.5 + g.legs * 15, rb = 4.4 + g.bulk * 3.2, hl = 5 + g.len * 6, cy = slug ? rb * 0.72 : rb * 0.78 + leg;
   const seatX = -1 + g.shell * 5, seatY = cy + rb * (slug ? 0.62 : 0.86);
-  const nl = 1.5 + g.neck * 21, nx = hl * 0.8 + 1, ny = cy + rb * 0.35, hx = nx + 2.5 + nl * 0.36, hy = ny + 1.5 + nl * 0.93, hr = 3.5 + g.bulk * 0.7;
-  return { slug, leg, rb, hl, cy, seatX, seatY, nl, nx, ny, hx, hy, hr, top: hy + hr + g.horns * 8 + g.ears * 5 };
+  // A long neck carries a small head high; with no neck the head is simply the front of the body (pig, frog). Hoppers sit up on their haunches.
+  const t = clamp(g.neck / 0.3), sit = slug ? 0 : g.hop * 2.6, mix = (a, b) => a + (b - a) * t;
+  const nl = 1.5 + g.neck * 21, nx = hl * 0.8 + 1, ny = cy + rb * 0.35 + sit * 0.6, hr = mix(rb * 0.84, 3.5 + g.bulk * 0.7);
+  const hx = mix(hl * 0.8 + rb * 0.3, nx + 2 + nl * 0.33), hy = mix(cy + 0.9 + sit, ny + 1.5 + nl * 0.94);
+  return { slug, leg, rb, hl, cy, seatX, seatY, nl, nx, ny, hx, hy, hr, sit, top: hy + hr + g.horns * 7 + g.ears * 5 };
 }
 /** What a genome does on the track. h saddle height, vmax and acc speed, mass, stab how well a rider stays on, hop bounce, guard how much of a lance the neck takes, gore horn strength, armour shell. */
 export function stats(g) {

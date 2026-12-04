@@ -23,8 +23,9 @@ function sweep(g, pts, colour) {
   for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; for (let t = 0; t <= 1.001; t += 0.1) { g.beginPath(); g.arc(X(a[0] + (b[0] - a[0]) * t), Y(a[1] + (b[1] - a[1]) * t), a[2] + (b[2] - a[2]) * t, 0, 7); g.fill(); } }
 }
 /** A body with a second colour, a light top and a plum-ish belly, all kept inside its own outline. */
-function skin(g, pts, c1, opts = {}) {
-  const b = layer(MW, MH); sweep(b, pts, c1);
+function skin(g, chains, c1, opts = {}) {
+  if (typeof chains[0][0] === 'number') chains = [chains];
+  const b = layer(MW, MH), pts = chains[0]; for (const ch of chains) sweep(b, ch, c1);
   b.globalCompositeOperation = 'source-atop';
   if (opts.belly) { b.fillStyle = opts.belly; b.fillRect(0, Y(opts.bellyY), MW, MH); }
   if (opts.spots) { b.fillStyle = opts.spots; for (let x = 3; x < MW; x += 7) for (let y = 2; y < MH; y += 6) { b.beginPath(); b.arc(x + ((y / 6) % 2 ? 3 : 0), y, 1.6, 0, 7); b.fill(); } }
@@ -73,9 +74,11 @@ function paintMount(g, G, run, ph, bob) {
   else if (G.tail === 'puff') { g.fillStyle = C; g.beginPath(); g.arc(X(tx), Y(ty + 2), 2.6, 0, 7); g.fill(); }
   else if (G.tail === 'stub') tri(g, D, tx + 2.5, ty, tx - 1.5, ty + 3.5, tx + 3, ty + 2.5);
   const w = (i) => (run && m.slug ? Math.sin(ph * TAU - i * 1.3) * 0.7 : 0), belly = G.head === 'wide' || G.head === 'snout' ? { belly: G.head === 'wide' ? G.c2 : tone(C, 0.3), bellyY: cy - m.rb * 0.3 } : {};
-  skin(g, m.slug ? [[-m.hl - 7, 2.3 + w(0), 2.2], [-m.hl * 0.4, cy * 0.9 + w(1), m.rb * 0.75], [m.hl * 0.5, cy + w(2), m.rb * 0.8], [m.nx - 1, cy + 1 + w(3), m.rb * 0.7]]
-    : [[-m.hl, cy, m.rb * 0.88], [0, cy, m.rb], [m.hl * 0.8, cy + 0.6, m.rb * 0.9]], C, { ...belly, spots: G.spots ? tone(C, -0.14) : null });
-  skin(g, [[m.nx - 1.5, m.ny + bob - 1, 3.9], [(m.nx + hx) / 2 + nod * 0.4, (m.ny + bob + hy) / 2, 3.1], [hx, hy, hr]], C);
+  const body = m.slug ? [[-m.hl - 7, 2.3 + w(0), 2.2], [-m.hl * 0.4, cy * 0.9 + w(1), m.rb * 0.75], [m.hl * 0.5, cy + w(2), m.rb * 0.8], [m.nx - 1, cy + 1 + w(3), m.rb * 0.7]]
+    : [[-m.hl, cy - m.sit * 0.15, m.rb * 0.88], [0, cy + m.sit * 0.25, m.rb], [m.hl * 0.8, cy + 0.6 + m.sit * 0.7, m.rb * 0.9]];
+  const mx = (m.nx + hx) / 2 - G.neck * 2.2 + nod * 0.4, my = (m.ny + bob + hy) / 2 + G.neck * 1.5;                 // long necks rise first, then reach forward
+  const neck = [[m.nx - 1.5, m.ny + bob - 1, Math.max(3.9, hr * 0.85)], [mx, my, Math.max(3, hr * 0.8 - G.neck * 2)], [hx - 0.5, hy - 1.5, Math.max(2.9, hr * 0.85)], [hx, hy, hr]];
+  skin(g, [body, neck], C, { ...belly, spots: G.spots ? tone(C, -0.14) : null });
   if (G.wing > 0.25) { g.fillStyle = tone(C, -0.2); g.beginPath(); g.ellipse(X(-1.5), Y(cy + 0.8), Math.min(m.hl + 1, 3 + G.wing * 4.5), 1.8 + G.wing * 2.2, 0.15, 0, 7); g.fill(); }
   if (G.shell > 0.12) {
     const r = 2.5 + G.shell * 6.3, sx = X(-m.hl * 0.35 - 2.5), sy = Y(cy + m.rb * 0.4 + r * 0.55), S = G.c2 === BONE || G.c2 === '#fff3dc' ? P.coral : G.c2;
@@ -86,10 +89,11 @@ function paintMount(g, G, run, ph, bob) {
   // ears and horns sit on top of the head, whatever head it is
   if (G.ears > 0.15) { const e = 2 + G.ears * 4.5; tri(g, D, hx - 3.4, hy + hr - 1.2, hx - 3, hy + hr + e, hx - 0.8, hy + hr - 0.4); tri(g, C, hx - 1.4, hy + hr - 0.8, hx - 0.4, hy + hr + e + 0.5, hx + 1, hy + hr - 0.6); }
   if (G.horns > 0.1) {
-    const L = 3 + G.horns * 8;
-    for (const [off, col] of [[-1.6, tone(BONE, -0.3)], [0.6, BONE]]) {
-      const bx = hx + off, by = hy + hr - 0.8; g.strokeStyle = col; g.lineWidth = 1.5 + G.horns * 1.3; g.beginPath(); g.moveTo(X(bx), Y(by)); g.quadraticCurveTo(X(bx + L * 0.15), Y(by + L * 0.85), X(bx + L * 0.85), Y(by + L * 0.6)); g.stroke();
+    const L = 3 + G.horns * 7;
+    for (const [off, col] of [[-1.4, tone(BONE, -0.3)], [0.8, BONE]]) {
+      const bx = hx + off + 0.5, by = hy + hr - 0.8; g.strokeStyle = col; g.lineWidth = 1.4 + G.horns * 0.8; g.beginPath(); g.moveTo(X(bx), Y(by)); g.quadraticCurveTo(X(bx + L * 0.1), Y(by + L * 0.95), X(bx - L * 0.6), Y(by + L * 0.8)); g.stroke();
     }
+    if (G.head === 'muzzle' && G.horns > 0.45) tri(g, tone(C, -0.2), hx + hr - 2.6, hy - 2.8, hx + hr - 1, hy - 6.5, hx + hr + 0.4, hy - 2.6);
   }
   if (G.head === 'beak') { tri(g, P.orange, hx + hr - 1.4, hy + 1.6, hx + hr + 5.6, hy - 1, hx + hr - 1.4, hy - 2.4); eye(g, hx + 0.8, hy + 1, 1.9); }
   else if (G.head === 'snout') {
