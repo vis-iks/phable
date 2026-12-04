@@ -205,11 +205,11 @@ function puffTailPart(plans) {
 
 /** The tail, if it is one of the live kinds. @param {MountPlan[]} plans @returns {PartSpec[]} */
 function tailPart(plans) {
-  const { genome, is } = plans[0];
+  const { shown, is } = plans[0];
   if (!tailRoot(plans[0])) return [];
-  if (genome.tail === 'long') return [is.cat ? catTailPart(plans) : longTailPart(plans)];
-  if (genome.tail === 'thick') return [thickTailPart(plans)];
-  if (genome.tail === 'puff') return [puffTailPart(plans)];
+  if (shown.tail === 'long') return [is.cat ? catTailPart(plans) : longTailPart(plans)];
+  if (shown.tail === 'thick') return [thickTailPart(plans)];
+  if (shown.tail === 'puff') return [puffTailPart(plans)];
   return [];
 }
 

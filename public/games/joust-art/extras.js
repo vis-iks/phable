@@ -1,7 +1,7 @@
 // @ts-check
 // Everything an animal can have besides body, legs and head: ears, horns, antlers, a beard, trunk, tusk and
 // nose horn, tails, wings, a shell, quills and a crab's pincer. Each paint function paints one of them, or
-// nothing when the genome has too little of it.
+// nothing when the animal does not show it (see places.js).
 //
 // Trunks, tails, long ears, horns, antlers and wings are alive on the track (see parts.js and joust.live.js).
 // For those a "shape" function says where the part is and how big, from the same plan the painter uses; the
@@ -24,23 +24,16 @@ import {
   shape,
   sweep,
 } from './canvas.js';
+import { leanClearOf } from './places.js';
 import { backPoint, torsoPoint } from './posture.js';
 
 /** @typedef {import('../../shared/joust-types.js').MountPaint} MountPaint */
 /** @typedef {import('../../shared/joust-types.js').MountPlan} MountPlan */
 /** @typedef {import('../../shared/joust-types.js').TailKind} TailKind */
 
-/** Below these gene values the part is not drawn at all. */
-const MIN_EARS = 0.15;
-const MIN_HORNS = 0.1;
-const MIN_ANTLER = 0.1;
-const MIN_SPIKE = 0.12;
-const MIN_SHELL = 0.12;
-const MIN_TRUNK = 0.15;
-const MIN_TUSK = 0.12;
-const MIN_NOSE = 0.1;
-const MIN_CLAW = 0.12;
-const MIN_WING = 0.25;
+// Whether a part is drawn at all, and how big, is not decided here: every size comes from plan.shown (see
+// places.js), which is 0 for a part that is not drawn.
+
 /** A goat's beard comes with this much horn on a muzzle. */
 const BEARD_HORNS = 0.45;
 /** With more wing than this, and no beak, the wing is a bat's. */
@@ -75,16 +68,21 @@ const EAR_LEAN = { near: -0.12, nearPerEars: -0.18, far: -0.12, farPerEars: 0.3 
  */
 export function earShape(plan, offset) {
   const { genome, head, is } = plan;
-  if (genome.ears <= MIN_EARS || is.elephant) return null;
+  const ears = plan.shown.ears;
+  if (!ears || is.elephant) return null;
   const floppy = is.cat && genome.head === 'point';
   if (floppy && offset) return null;
+  const length = 2 + ears * (genome.head === 'point' ? 6.5 : 4.5);
+  const baseX = head.x - head.size * 0.45 + offset * (1 + ears);
+  const lean = offset
+    ? EAR_LEAN.far + ears * EAR_LEAN.farPerEars
+    : EAR_LEAN.near + ears * EAR_LEAN.nearPerEars;
   return {
-    length: 2 + genome.ears * (genome.head === 'point' ? 6.5 : 4.5),
-    baseX: head.x - head.size * 0.45 + offset * (1 + genome.ears),
+    length,
+    baseX,
     baseY: head.y + head.size * 0.55,
-    lean: offset
-      ? EAR_LEAN.far + genome.ears * EAR_LEAN.farPerEars
-      : EAR_LEAN.near + genome.ears * EAR_LEAN.nearPerEars,
+    // an ear leans back no further than the knight's space lets it
+    lean: lean < 0 ? -leanClearOf(baseX, -lean * length, plan.space) / length : lean,
     round: genome.head === 'round',
     floppy,
   };
@@ -144,13 +142,13 @@ export function hasLiveEars(plan) {
  * @param {string} [inner]
  */
 export function paintEar(paint, offset, colour, inner) {
-  const { g, genome } = paint;
+  const { g } = paint;
   const ear = earShape(paint, offset);
   if (!ear || (paint.live && hasLiveEars(paint))) return;
   const { baseX, baseY } = ear;
   if (ear.round) {
-    disc(g, colour, baseX + 0.3, baseY + 1, 1.2 + genome.ears * 1.2);
-    if (inner) disc(g, inner, baseX + 0.5, baseY + 0.8, 0.4 + genome.ears * 0.6);
+    disc(g, colour, baseX + 0.3, baseY + 1, 1.2 + paint.shown.ears * 1.2);
+    if (inner) disc(g, inner, baseX + 0.5, baseY + 0.8, 0.4 + paint.shown.ears * 0.6);
     return;
   }
   // an ear that hangs lies on the head, so it is darker than the head
@@ -174,12 +172,12 @@ export const ELEPHANT_EAR_LINING = ELEPHANT_EAR.map((value, i) => {
  * @param {MountPlan} plan
  */
 export function elephantEarShape(plan) {
-  const { genome, head, is } = plan;
-  if (!is.elephant || genome.ears <= MIN_EARS) return null;
+  const { head, is, shown } = plan;
+  if (!is.elephant || !shown.ears) return null;
   return {
     x: head.x - head.size * 0.75,
     y: head.y + head.size * 0.75,
-    size: 2.2 + genome.ears * 2.6,
+    size: 2.2 + shown.ears * 2.6,
   };
 }
 
@@ -195,59 +193,80 @@ export function paintElephantEar(paint) {
   shape(g, genome.c2, ear.x, ear.y, ear.size, ELEPHANT_EAR_LINING);
 }
 
-/** Where the three tines stand along an antler's beam, 0..1. */
-const ANTLER_TINES = [0.35, 0.65, 0.95];
+/** Where the three tines stand along an antler's beam, 0..1, and where each points, in antler lengths. */
+const ANTLER_TINES = [0.4, 0.7, 1];
+const TINE = [0.3, 0.26];
+/** How far back the tip of a horn and the top of an antler would like to be, in their own lengths. */
+const HORN_SWEEP = 0.55;
+const ANTLER_SWEEP = 0.45;
 
 /**
- * A horn on top of the head, curving up and back: the three points of its curve (the middle one steers it)
- * and its width, or null. `offset` shifts the far one.
+ * How far back something on top of the head may sweep (art pixels): as far as it likes when it stays below
+ * the saddle, and else only up to the knight's space.
+ * @param {MountPlan} plan
+ * @param {number} footX
+ * @param {number} tipY  how high it reaches
+ * @param {number} sweep  how far back it would like to
+ */
+const sweepOf = (plan, footX, tipY, sweep) =>
+  tipY < plan.space.bottom ? sweep : leanClearOf(footX, sweep, plan.space);
+
+/**
+ * A horn on top of the head, standing up and curving back (but never into the knight): the three points of
+ * its curve (the middle one steers it) and its width, or null. `offset` shifts the far one.
  * @param {MountPlan} plan
  * @param {number} offset
  */
 export function hornShape(plan, offset) {
-  const { genome, head } = plan;
-  if (!(genome.horns > MIN_HORNS)) return null;
-  const length = 3 + genome.horns * 7;
+  const { head } = plan;
+  const horns = plan.shown.horns;
+  if (!horns) return null;
+  const length = 3 + horns * 7;
   const baseX = head.x + offset + 0.5;
   const baseY = head.y + head.size - 0.8;
+  const sweep = sweepOf(plan, baseX, baseY + length, length * HORN_SWEEP);
   return {
     length,
-    width: 1.4 + genome.horns * 0.8,
+    width: 1.4 + horns * 0.8,
     curve: [
       [baseX, baseY],
-      [baseX + length * 0.1, baseY + length * 0.95],
-      [baseX - length * 0.6, baseY + length * 0.8],
+      [baseX + length * 0.2, baseY + length * 0.9],
+      [baseX - sweep, baseY + length * 0.85],
     ],
   };
 }
 
 /**
- * An antler on top of the head: a beam up and back (three points of a curve) with tines pointing up (each a
- * straight line), and its width, or null. `offset` shifts the far one.
+ * An antler on top of the head: a beam up and back (three points of a curve, never into the knight) with
+ * tines pointing forward and up (each a straight line), and its width, or null. `offset` shifts the far one.
  * @param {MountPlan} plan
  * @param {number} offset
  */
 export function antlerShape(plan, offset) {
-  const { genome, head } = plan;
-  if (!(genome.antler > MIN_ANTLER)) return null;
-  const length = 4 + genome.antler * 9;
+  const { head } = plan;
+  const antler = plan.shown.antler;
+  if (!antler) return null;
+  const length = 4 + antler * 9;
   const baseX = head.x - 0.5 + offset;
   const baseY = head.y + head.size - 1;
+  const rise = length * 0.8;
+  const sweep = sweepOf(plan, baseX, baseY + rise, length * ANTLER_SWEEP);
+  // the beam rises evenly and sweeps back more and more; every tine points forward and up from it
   const tines = ANTLER_TINES.map((t) => {
-    const tineX = baseX - length * 0.7 * t * t;
-    const tineY = baseY + length * 0.7 * t;
+    const tineX = baseX - sweep * t * t;
+    const tineY = baseY + rise * t;
     return [
       [tineX, tineY],
-      [tineX + length * 0.12, tineY + length * 0.38],
+      [tineX + length * TINE[0], tineY + length * TINE[1]],
     ];
   });
   return {
     length,
-    width: 1.3 + genome.antler * 0.5,
+    width: 1.3 + antler * 0.5,
     beam: [
       [baseX, baseY],
-      [baseX - length * 0.1, baseY + length * 0.6],
-      [baseX - length * 0.7, baseY + length * 0.7],
+      [baseX, baseY + rise / 2],
+      [baseX - sweep, baseY + rise],
     ],
     tines,
   };
@@ -278,7 +297,7 @@ export function paintHorns(paint, offset, colour) {
  */
 export function paintBeard(paint) {
   const { g, genome, head, colours } = paint;
-  if (!(genome.horns > BEARD_HORNS && genome.head === 'muzzle')) return;
+  if (!(paint.shown.horns > BEARD_HORNS && genome.head === 'muzzle')) return;
   poly(g, tone(colours.head, -0.2), [
     [head.tipX - 1.6, head.tipY - head.size * 0.4],
     [head.tipX - 0.4, head.tipY - head.size * 0.4 - 3.2],
@@ -301,14 +320,15 @@ export const trunkColour = (plan) => tone(plan.colours.head, TRUNK_DARKER);
  * @param {MountPlan} plan
  */
 export function trunkShape(plan) {
-  const { genome, head, is } = plan;
-  if (!(genome.trunk > MIN_TRUNK)) return null;
+  const { head, is } = plan;
+  const trunk = plan.shown.trunk;
+  if (!trunk) return null;
   return {
     proboscis: !is.elephant,
     baseX: head.tipX - 0.6,
     baseY: head.y - head.size * 0.2,
-    length: 4 + genome.trunk * 14,
-    width: 2.2 + genome.trunk * 1.8,
+    length: 4 + trunk * 14,
+    width: 2.2 + trunk * 1.8,
   };
 }
 
@@ -355,9 +375,10 @@ export function paintTrunk(paint) {
  * @param {MountPaint} paint
  */
 export function paintTusk(paint) {
-  const { g, genome, head, is } = paint;
-  if (!(genome.tusk > MIN_TUSK)) return;
-  const length = 2.5 + genome.tusk * 4.5;
+  const { g, head, is } = paint;
+  const tusk = paint.shown.tusk;
+  if (!tusk) return;
+  const length = 2.5 + tusk * 4.5;
   const rootY = is.elephant ? head.y - head.size * 0.75 : head.tipY - 2.2;
   const curve = [
     [head.tipX - 2, rootY],
@@ -372,9 +393,10 @@ export function paintTusk(paint) {
  * @param {MountPaint} paint
  */
 export function paintNoseHorn(paint) {
-  const { g, genome, head } = paint;
-  if (!(genome.nose > MIN_NOSE)) return;
-  const length = 2.5 + genome.nose * 6;
+  const { g, head } = paint;
+  const nose = paint.shown.nose;
+  if (!nose) return;
+  const length = 2.5 + nose * 6;
   poly(g, BONE, [
     [head.tipX - 2.4, head.tipY + 1],
     [head.tipX + length * 0.2, head.tipY + 1.8 + length],
@@ -391,7 +413,7 @@ export function paintNoseHorn(paint) {
 
 /** A fan of feathers; bigger on a bird with big wings. @param {MountPaint} paint @param {TailRoot} root */
 function featherTail(paint, { x, y }) {
-  const size = paint.is.bird ? 1 + paint.genome.wing * 0.5 : 1;
+  const size = paint.is.bird ? 1 + paint.shown.wing * 0.5 : 1;
   poly(paint.g, paint.colours.shade, [
     [x + 4, y + 2],
     [x - 3 * size, y + 3 + 3.5 * size],
@@ -554,7 +576,7 @@ export function tailRoot(plan) {
  */
 export function paintTail(paint) {
   const root = tailRoot(paint);
-  const kind = paint.genome.tail;
+  const kind = paint.shown.tail;
   if (!root || (paint.live && LIVE_TAILS.includes(kind))) return;
   const swing = paint.running ? paint.sway * 1.5 : 0;
   TAILS[kind]?.(paint, { ...root, swing });
@@ -562,6 +584,8 @@ export function paintTail(paint) {
 
 // ---------------------------------------------------------------- on the body
 
+/** A bat's wings grow this many art pixels behind the knight's space. */
+const BAT_SHOULDER_BEHIND = 1.5;
 /** The far bat wing: how far forward of the near one it stands, how much higher its tips are held (so its
  * points show above the near wing's and not in the gaps between them), and how much darker than the coat it is. */
 export const FAR_BAT_WING = { forward: 3, lift: 5, darker: -0.6 };
@@ -595,12 +619,14 @@ const BAT_SKIN = [
  * @param {number} flap
  */
 export function batWingShape(plan, far, flap) {
-  const { genome, is } = plan;
+  const { is, halfLength, space } = plan;
   if (!is.bat) return null;
-  const [shoulderX0, shoulderY0] = backPoint(plan, 0.25);
+  // the wings grow behind the knight
+  const along = Math.max(-0.9, Math.min(0.25, (space.back - BAT_SHOULDER_BEHIND) / halfLength));
+  const [shoulderX0, shoulderY0] = backPoint(plan, along);
   const shoulderX = shoulderX0 + (far ? FAR_BAT_WING.forward : 0);
   const shoulderY = shoulderY0 - 1.5;
-  const length = 8 + genome.wing * 6;
+  const length = 8 + plan.shown.wing * 6;
   const lift = flap + (far ? FAR_BAT_WING.lift : 0);
   /**
    * A point of the wing, given in wing lengths from the shoulder; the further out, the more it is lifted.
@@ -648,9 +674,9 @@ export const WING_FEATHERS = [
  * @param {MountPlan} plan
  */
 export function foldedWingShape(plan) {
-  const { genome, geo, is, cy, halfLength } = plan;
-  if (!(genome.wing > MIN_WING) || is.bat) return null;
-  const size = genome.wing;
+  const { geo, is, cy, halfLength } = plan;
+  const size = plan.shown.wing;
+  if (!size || is.bat) return null;
   return [
     [geo.hl * 0.45, cy + geo.rb * 0.5],
     [-halfLength * 0.75 - size * 3, cy + geo.rb * 0.25 + size * 1.5],
@@ -682,9 +708,11 @@ export function paintFoldedWing(paint) {
  */
 export function paintSpikes(paint) {
   const { g, genome, geo, colours } = paint;
-  if (!(genome.spike > MIN_SPIKE) || geo.slug) return;
-  const count = 5 + Math.round(genome.len * 4 + genome.spike * 4);
-  const height = 1.5 + genome.spike * 4.5;
+  const spike = paint.shown.spike;
+  if (!spike || geo.slug) return;
+  // few and big, so that they read as quills and not as a rough back
+  const count = 4 + Math.round(genome.len * 3 + spike * 2);
+  const height = 2.5 + spike * 5.5;
   const from = -0.98;
   const to = genome.neck > MIN_NECK ? 0.5 : 0.62;
   for (let i = 0; i < count; i++) {
@@ -694,9 +722,9 @@ export function paintSpikes(paint) {
     const size = height * (0.75 + 0.25 * Math.sin((i / (count - 1)) * Math.PI));
     const lean = -0.5 - Math.max(0, -u) * 0.9;
     poly(g, i % 2 ? colours.dark : tone(colours.coat, -0.62), [
-      [x - 1.6, y - 1.2],
+      [x - 2, y - 1.2],
       [x + lean * size * 0.7, y + size * (0.9 - Math.max(0, -u - 0.5) * 0.9)],
-      [x + 1.6, y - 0.8],
+      [x + 2, y - 0.8],
     ]);
   }
 }
@@ -710,7 +738,7 @@ const PALE_SHELL_COLOURS = [BONE, '#fff3dc'];
  */
 export function paintShell(paint) {
   const { genome, geo } = paint;
-  if (!(genome.shell > MIN_SHELL)) return;
+  if (!paint.shown.shell) return;
   const colour = PALE_SHELL_COLOURS.includes(genome.c2) ? P.coral : genome.c2;
   const dark = tone(colour, -0.4);
   if (geo.slug || genome.head === 'stalk') snailShell(paint, colour, dark);
@@ -722,8 +750,8 @@ const SPIRAL_ANGLE = 9.5;
 
 /** @param {MountPaint} paint @param {string} colour @param {string} dark */
 function snailShell(paint, colour, dark) {
-  const { g, genome, geo, cy } = paint;
-  const radius = 2.5 + genome.shell * 6.3;
+  const { g, geo, cy } = paint;
+  const radius = 2.5 + paint.shown.shell * 6.3;
   const x = canvasX(-geo.hl * 0.35 - 2.5);
   const y = canvasY(cy + geo.rb * 0.4 + radius * 0.55);
   g.fillStyle = colour;
@@ -744,9 +772,10 @@ function snailShell(paint, colour, dark) {
 
 /** @param {MountPaint} paint @param {string} colour @param {string} dark */
 function tortoiseShell(paint, colour, dark) {
-  const { g, genome, geo, cy, halfLength } = paint;
-  const radiusX = halfLength * (0.62 + genome.shell * 0.4);
-  const radiusY = geo.rb * (0.7 + genome.shell * 0.95);
+  const { g, geo, cy, halfLength } = paint;
+  const shell = paint.shown.shell;
+  const radiusX = halfLength * (0.62 + shell * 0.4);
+  const radiusY = geo.rb * (0.7 + shell * 0.95);
   const baseY = cy - geo.rb * 0.25;
   const dome = layer(MW, MH);
   dome.fillStyle = colour;
@@ -778,9 +807,10 @@ const FAR_CLAW = { back: 2, up: 8.5, size: 0.85 };
  * @param {boolean} [far]
  */
 export function paintClaw(paint, far = false) {
-  const { g, genome, geo, head, colours } = paint;
-  if (!(genome.claw > MIN_CLAW)) return;
-  const size = (2.2 + genome.claw * 2.8) * (far ? FAR_CLAW.size : 1);
+  const { g, geo, head, colours } = paint;
+  const claw = paint.shown.claw;
+  if (!claw) return;
+  const size = (2.2 + claw * 2.8) * (far ? FAR_CLAW.size : 1);
   const [armX, armY0] = torsoPoint(paint, 0.8, 0);
   const armY = armY0 - geo.rb * 0.1;
   const x = Math.max(armX, head.x) + 3 + size - (far ? FAR_CLAW.back : 0);

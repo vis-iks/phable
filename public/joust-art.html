@@ -21,18 +21,15 @@
   // and last the lab escapees with a child each (last, so that the canvases before them keep their place).
   // Add ?only=goose,goat to the address to see just those animals.
   // tools/joust-art-hash.mjs hashes every canvas on this page, in page order, so the order here matters.
+  // The whole picture (mount with its live parts, saddle, knight, lance and gear) is on joust-full.html.
   import * as art from './games/joust.art.js';
-  import { LAB_KEYS, SPECIES_KEYS, starter, breed } from './shared/joust-model.js';
+  import { SILHOUETTE, generations, labChildren } from './games/joust-art/sheet.js';
+  import { LAB_KEYS, SPECIES_KEYS, starter } from './shared/joust-model.js';
 
-  /** Colour of the silhouettes in the "in black" row. */
-  const SILHOUETTE = '#2e1f3e';
   /** Of the walk cycle, the sheet shows the first frame and this one. */
   const SECOND_FRAME = 2;
   /** The last generation of pairings shown. */
   const LAST_GENERATION = 4;
-  /** Each lab escapee is paired with a starting animal this many places further along, with this seed. */
-  const LAB_CHILD_STEP = 5;
-  const LAB_CHILD_SEED = 900;
   /** Body colours for the row of knight looks. */
   const KNIGHT_COLOURS = ['#ff7aa8', '#5a86f2', '#58c98b', '#ffa53c', '#9b7bf0', '#2fbfae'];
 
@@ -80,14 +77,15 @@
 
   const only = new URLSearchParams(location.search).get('only');
   const speciesKeys = only ? only.split(',') : SPECIES_KEYS;
-  let herd = speciesKeys.map(starter);
+  // each generation, every animal pairs with one a few places along
+  const herds = generations(speciesKeys, LAST_GENERATION);
 
   startRow('start');
-  herd.forEach(showMount);
+  herds[0].forEach(showMount);
 
   // the test of a silhouette: can you name the animal when it is filled in black?
   startRow('in black');
-  herd.forEach(showMount);
+  herds[0].forEach(showMount);
   for (const canvas of row.querySelectorAll('canvas')) {
     const ctx = canvas.getContext('2d');
     ctx.globalCompositeOperation = 'source-in';
@@ -95,16 +93,10 @@
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  // each generation, every animal pairs with one a few places along
-  for (let generation = 2; generation <= LAST_GENERATION; generation++) {
-    startRow('gen ' + generation);
-    const parents = herd;
-    herd = parents.map((genome, i) => {
-      const partner = parents[(i + generation) % parents.length];
-      return breed(genome, partner, generation * 100 + i);
-    });
+  herds.slice(1).forEach((herd, i) => {
+    startRow('gen ' + (i + 2));
     herd.forEach(showMount);
-  }
+  });
 
   startRow('knight');
   art.riderTexture(page, '#ff7aa8', '#ffd84d');
@@ -132,7 +124,5 @@
   startRow('lab');
   escapees.forEach(showMount);
   startRow('lab children');
-  escapees.forEach((escapee, i) =>
-    showMount(breed(starter(SPECIES_KEYS[i * LAB_CHILD_STEP]), escapee, LAB_CHILD_SEED + i)),
-  );
+  labChildren().forEach(showMount);
 </script>

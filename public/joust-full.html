@@ -1,0 +1,103 @@
+<!doctype html><meta charset="utf-8" /><title>Tiny Joust, the whole picture</title>
+<style>
+  body {
+    background: #b9e769;
+    margin: 12px;
+    font: 14px sans-serif;
+  }
+  canvas {
+    image-rendering: pixelated;
+    display: inline-block;
+    margin: 1px 2px;
+    zoom: 0.75;
+    vertical-align: bottom;
+  }
+  section {
+    margin: 0 0 14px;
+  }
+  figure {
+    display: inline-block;
+    margin: 0 4px 6px;
+    white-space: nowrap;
+  }
+  figcaption {
+    font-size: 11px;
+    text-align: center;
+  }
+</style>
+<script type="module">
+  // The whole picture, exactly as the stage puts it together (same rig, see games/joust-art/rig.js): mount with
+  // its live parts at rest, saddle, knight and lance, without gear and with all of it, in colour and in black.
+  // The test: filled in black, with all gear on, can you still name what the animal has?
+  //
+  //   ?set=start,lab,gen3,gen4,gen5,over,grey   which groups of animals (all of them when left out)
+  //   ?only=goose,goat                     only these starting animals in the group "start"
+  //   ?gear=none or ?gear=all              only the knights without gear, or only those with all of it
+  import { LAB_KEYS, SPECIES_KEYS, starter } from './shared/joust-model.js';
+  import {
+    ALL_GEAR,
+    canvasHost,
+    fullPicture,
+    generations,
+    labChildren,
+    overloaded,
+  } from './games/joust-art/sheet.js';
+
+  /** The last generation of pairings shown. */
+  const LAST_GENERATION = 5;
+  /** Knight colours, in turn: among them a grey knight, for the grey animals. */
+  const COLOURS = [
+    ['#5a86f2', '#ffd84d'],
+    ['#ff7aa8', '#fff3dc'],
+    ['#9a98c4', '#cfd0dc'],
+    ['#58c98b', '#ff8a5c'],
+  ];
+
+  /** The grey and the pale animals, for the group "grey": each carries a knight in grey steel and grey cloth. */
+  const GREY_ANIMALS = ['rhino', 'eleph', 'goat', 'tapir', 'zebra', 'bat'];
+  const GREY_KNIGHT = COLOURS[2];
+
+  const params = new URLSearchParams(location.search);
+  const only = params.get('only');
+  const wanted = params.get('set')?.split(',');
+  const gearWanted = params.get('gear');
+
+  const herds = generations(SPECIES_KEYS, LAST_GENERATION);
+  /** The groups of animals, by the name ?set= knows them by. */
+  const groups = {
+    start: only ? only.split(',').map(starter) : herds[0],
+    lab: [...LAB_KEYS.map(starter), ...labChildren()],
+    gen3: herds[2],
+    gen4: herds[3],
+    gen5: herds[4],
+    over: overloaded(),
+    grey: GREY_ANIMALS.map(starter),
+  };
+  const dresses = [
+    { name: 'none', label: 'no gear', gear: [] },
+    { name: 'all', label: 'all gear', gear: ALL_GEAR },
+  ].filter((dress) => !gearWanted || dress.name === gearWanted);
+
+  const host = canvasHost();
+  for (const [name, herd] of Object.entries(groups)) {
+    if (wanted && !wanted.includes(name)) continue;
+    for (const dress of dresses) {
+      const section = document.createElement('section');
+      section.id = `${name}-${dress.name}`;
+      section.append(`${name}, ${dress.label}`, document.createElement('br'));
+      herd.forEach((genome, i) => {
+        const [color, accent] = name === 'grey' ? GREY_KNIGHT : COLOURS[i % COLOURS.length];
+        const figure = document.createElement('figure');
+        for (const black of [false, true]) {
+          figure.append(fullPicture(host, genome, { gear: dress.gear, color, accent, black }));
+        }
+        const caption = document.createElement('figcaption');
+        caption.textContent = genome.name;
+        figure.append(caption);
+        section.append(figure);
+      });
+      document.body.append(section);
+    }
+  }
+  document.body.dataset.ready = '1';
+</script>

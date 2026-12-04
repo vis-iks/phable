@@ -1,6 +1,6 @@
 // @ts-check
 // Tiny Joust on Phaser: the table is a stack of grassy lanes; every pair charges at once. Mount, saddle,
-// knight and lance are separate sprites from joust.art.js composed at one pixel scale, and the duel is played
+// knight and lance are separate sprites from joust.art.js put together by the rig (joust-art/rig.js), and the duel is played
 // back from the server clock (joust.ui.js pose()). Over every mount lies its live layer (joust.live.js): trunk,
 // tail, ears, horns, wings and the like, moved by this phone alone and told here what the mount is doing.
 //
@@ -140,10 +140,7 @@ const BREATH_HEIGHT = 0.12;
 /** The banner waves faster at a run: ms per frame. */
 const BANNER_MS_RUNNING = 70;
 const BANNER_MS_STANDING = 150;
-/** The banner pole stands this many art pixels behind the saddle. */
-const BANNER_BEHIND = 6;
-/** The knight sits this many track units above the saddle; above this much more he is flying. */
-const SEAT_HEIGHT = 2;
+/** A knight this many track units higher than he sits in the saddle is flying. */
 const AIRBORNE_HEIGHT = 3;
 /** How much a charging knight leans, radians. */
 const CHARGE_LEAN = 0.07;
@@ -237,7 +234,7 @@ function create(scene, f) {
   for (let i = 0; i < MAX_ICONS; i++) {
     icons[i] = scene.add
       .image(0, 0, blank, 0)
-      .setOrigin(0.5, A.MG / A.MH)
+      .setOrigin(...originOf('mount'))
       .setVisible(false);
     scene.ui.add(icons[i]);
   }
@@ -285,6 +282,27 @@ function drawLanes(scene, world, laneCount) {
 
 /** @type {Side[]} */
 const SIDES = ['a', 'b'];
+
+/**
+ * The scale of the sprite of a piece of the rig, when an art pixel of the mount is `scale` wide.
+ * @param {import('./joust-art/rig.js').RigPiece} piece
+ * @param {number} scale
+ * @returns {[number, number]}
+ */
+const scaleOf = (piece, scale) => [scale * A.RIG_SCALE[piece][0], scale * A.RIG_SCALE[piece][1]];
+
+/**
+ * The origin of the sprite of a piece of the rig (see joust-art/rig.js), as Phaser wants it: shares of its
+ * width and height. A piece that is flipped has its origin mirrored.
+ * @param {import('./joust-art/rig.js').RigPiece} piece
+ * @param {boolean} [flip]
+ * @returns {[number, number]}
+ */
+function originOf(piece, flip = false) {
+  const { width, height, anchorX, anchorY } = A.RIG_CANVAS[piece];
+  const x = anchorX / width;
+  return [flip ? 1 - x : x, anchorY / height];
+}
 
 /**
  * Make the sprites for this round's pairings: a tilt per lane, and for every knight a pennant, banner, lance,
@@ -348,24 +366,24 @@ function build(scene, s, world, laneCount) {
         .setPosition(side === 'a' ? 5 : world.w - 5, groundY);
       stageState.decor.push(pennant);
       const banner = sprite(A.bannerTexture(scene, color, accent), 0)
-        .setScale(scale)
+        .setScale(...scaleOf('banner', scale))
         .setVisible(false);
       // the lance is made before the mount, so it passes the far side of the neck and the animal stays in view
-      const lance = sprite(A.lanceTexture(scene, color), 0).setScale(scale);
+      const lance = sprite(A.lanceTexture(scene, color), 0).setScale(...scaleOf('lance', scale));
       const mount = sprite(stageState.blank, 0)
-        .setOrigin(0.5, A.MG / A.MH)
+        .setOrigin(...originOf('mount'))
         .setScale(scale);
       // the live parts lie exactly over the mount, under saddle and knight
       const liveLayer = makeLive(scene, `jlive_${i}${side}`);
       const live = sprite(liveLayer.key, 0)
-        .setOrigin(0.5, A.MG / A.MH)
+        .setOrigin(...originOf('live'))
         .setScale(scale);
       const saddle = sprite(A.saddleTexture(scene, color, accent), 0)
-        .setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH)
-        .setScale(scale);
+        .setOrigin(...originOf('saddle'))
+        .setScale(...scaleOf('saddle', scale));
       const rider = sprite(A.riderTexture(scene, color, accent), 0)
-        .setOrigin(A.RCX / A.RW, A.RCY / A.RH)
-        .setScale(scale);
+        .setOrigin(...originOf('rider'))
+        .setScale(...scaleOf('rider', scale));
       /** @type {Word} */
       const label = word(scene, scene.stuff, 0, 0, player.name, 3, TEXT_LIGHT);
       stageState.jousters.push({
@@ -445,7 +463,7 @@ function standing(g, side) {
     hit: false,
     hop: 0,
     running: false,
-    rider: { x, y: saddle + SEAT_HEIGHT, rot: 0, down: false },
+    rider: { x, y: saddle + A.SEAT_HEIGHT, rot: 0, down: false },
     lance: { x, y: saddle + SHOULDER, ang: 0, len: LANCE, broken: false },
   };
 }
@@ -498,8 +516,9 @@ function updateJouster(scene, f, jouster, laneCount) {
   const startX = side === 'a' ? 0 : TRACK;
   const p = duel ? pose(duel, side, f.now) : standing(s.mounts[jouster.id] || starter('goose'), side);
   const genome = p.g;
-  const shape = geom(genome);
-  const saddleHeight = shape.seatY / A.PX;
+  const saddleHeight = geom(genome).seatY / A.PX;
+  // where the pieces are on the mount, in art pixels (the same rig the contact sheet draws)
+  const rig = A.rigOf(genome, p.rider.y, p.lance.y);
   const flip = p.dir < 0;
   const hop = p.hop;
 
@@ -533,13 +552,14 @@ function updateJouster(scene, f, jouster, laneCount) {
     image.setFlipX(flip).setPosition(layout.x(p.x), groundY - hop * mmPerUnit);
   }
 
-  /** Table y of a height above the ground, riding the mount's hop and bob. @param {number} y  track units */
-  const riding = (y) => groundY - (y + hop + bob) * mmPerUnit;
-  /** Table y of a height above the ground for a knight who has left the saddle. @param {number} y */
+  /** Table x of a place in the rig, for a piece that is at track x `u`. @param {number} u @param {number[]} at */
+  const rigX = (u, at) => layout.x(u) + p.dir * at[0] * scale;
+  /** Table y of a place in the rig, riding the mount's hop and bob. @param {number[]} at @param {number} [lift] */
+  const riding = (at, lift = 0) => groundY - at[1] * scale - (hop + bob + lift) * mmPerUnit;
+  /** Table y of a height above the ground for a knight who has left the saddle. @param {number} y  track units */
   const flying = (y) => groundY - (y + hop) * mmPerUnit;
   // the saddle sits behind the middle of a shelled mount; the rider and the lance go with it
-  const seatShift = p.dir * shape.seatX * scale;
-  jouster.saddle.setFlipX(flip).setPosition(layout.x(p.x) + seatShift, riding(saddleHeight));
+  jouster.saddle.setFlipX(flip).setPosition(rigX(p.x, rig.saddle), riding(rig.saddle));
 
   // the knight
   const thrown = !!(result && p.impact && result.falls);
@@ -558,11 +578,8 @@ function updateJouster(scene, f, jouster, laneCount) {
     .setVisible(gear.includes('banner') && !p.rider.down && !thrown)
     .setFrame(Math.floor(f.now / (p.running ? BANNER_MS_RUNNING : BANNER_MS_STANDING)) % A.B_FRAMES)
     .setFlipX(flip)
-    .setOrigin(flip ? 1 - A.B_OX / A.BW : A.B_OX / A.BW, 1)
-    .setPosition(
-      layout.x(p.rider.x) + p.dir * (shape.seatX - BANNER_BEHIND) * scale,
-      riding(p.rider.y - 1.5),
-    );
+    .setOrigin(...originOf('banner', flip))
+    .setPosition(rigX(p.rider.x, rig.banner), riding(rig.banner));
   jouster.rider
     .setTexture(
       /** @type {string} */ (jouster.riderKey),
@@ -570,8 +587,8 @@ function updateJouster(scene, f, jouster, laneCount) {
     )
     .setFlipX(flip)
     .setPosition(
-      layout.x(p.rider.x) + (thrown ? 0 : seatShift) - p.dir * jouster.punch * mmPerUnit,
-      thrown ? flying(p.rider.y) : riding(p.rider.y + breath),
+      (thrown ? layout.x(p.rider.x) : rigX(p.rider.x, rig.rider)) - p.dir * jouster.punch * mmPerUnit,
+      thrown ? flying(p.rider.y) : riding(rig.rider, breath),
     )
     .setRotation(
       -p.rider.rot * p.dir + (p.running ? CHARGE_LEAN * p.dir : 0) - jouster.punch * PUNCH_TILT * p.dir,
@@ -583,10 +600,10 @@ function updateJouster(scene, f, jouster, laneCount) {
     .setVisible(!p.rider.down || p.lance.broken)
     .setFrame(p.lance.broken ? 1 : 0)
     .setFlipX(flip)
-    .setOrigin(flip ? 1 - A.L_OX / A.LW : A.L_OX / A.LW, A.L_OY / A.LH)
+    .setOrigin(...originOf('lance', flip))
     .setPosition(
-      layout.x(p.lance.x) + (thrown ? 0 : seatShift),
-      thrown ? flying(p.lance.y) : riding(p.lance.y + breath),
+      thrown ? layout.x(p.lance.x) : rigX(p.lance.x, rig.lance),
+      thrown ? flying(p.lance.y) : riding(rig.lance, breath),
     )
     .setRotation(-lanceAngle * p.dir);
 
@@ -826,12 +843,12 @@ function dressFitting(scene, me, accent) {
       return image;
     };
     stageState.fitting = {
-      banner: sprite(A.bannerTexture(scene, me.color, accent)).setOrigin(A.B_OX / A.BW, 1),
-      mount: sprite(stageState.blank).setOrigin(0.5, A.MG / A.MH),
-      live: sprite(FITTING_LIVE_KEY).setOrigin(0.5, A.MG / A.MH),
-      saddle: sprite(A.saddleTexture(scene, me.color, accent)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
-      rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(A.RCX / A.RW, A.RCY / A.RH),
-      lance: sprite(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH),
+      banner: sprite(A.bannerTexture(scene, me.color, accent)).setOrigin(...originOf('banner')),
+      mount: sprite(stageState.blank).setOrigin(...originOf('mount')),
+      live: sprite(FITTING_LIVE_KEY).setOrigin(...originOf('live')),
+      saddle: sprite(A.saddleTexture(scene, me.color, accent)).setOrigin(...originOf('saddle')),
+      rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(...originOf('rider')),
+      lance: sprite(A.lanceTexture(scene, me.color)).setOrigin(...originOf('lance')),
     };
   }
   const fitting = stageState.fitting;
@@ -890,36 +907,44 @@ function showMount(hud, fitting, me, child, floor) {
   // as large as fits: under the heading, and left of the bars
   const zoom = Math.min(
     0.7,
-    (floor - 27) / (Math.max(shape.top, shape.seatY + 26) + 2),
+    (floor - 27) / (Math.max(shape.top, shape.seatY + 26 * A.KNIGHT_SCALE) + 2),
     (view.dw * 0.64 - centreX) / (shape.hx + shape.hr + 9),
   );
   const mmPerUnit = zoom * A.PX;
   const groundY = floor - 3;
   const frame = 1 + Math.floor(((f.now / FITTING_CYCLE_MS) % 1) * (A.MOUNT_FRAMES - 1));
   const bob = A.mountBob(child, frame) / A.PX;
-  const seatX = centreX + shape.seatX * zoom;
-  const saddleHeight = shape.seatY / A.PX;
-  /** Screen y of a height above the ground. @param {number} y  track units */
-  const riding = (y) => groundY - (y + bob) * mmPerUnit;
+  // the rig at rest, in art pixels (the same one the track and the contact sheet draw)
+  const rig = A.rigOf(child);
+  /**
+   * Put a piece on its place in the rig, riding the mount's bob.
+   * @param {import('./joust-art/rig.js').RigPiece} piece
+   * @param {Image} image
+   */
+  const place = (piece, image) =>
+    image
+      .setScale(...scaleOf(piece, zoom))
+      .setPosition(centreX + rig[piece][0] * zoom, groundY - rig[piece][1] * zoom - bob * mmPerUnit);
   // trotting on the spot: the live parts hang, sway with the trot and have their moods
   const stageState = scene.joust;
   const dt = secondsSince(f.now, stageState.fittingSeenAt);
   stageState.fittingSeenAt = f.now;
   showLiveMount(scene, fitting, stageState.fittingLive, child, { now: f.now, dt, frame, speed: 0 });
   for (const image of [fitting.mount, fitting.live]) image.setScale(zoom).setPosition(centreX, groundY);
-  fitting.saddle.setScale(zoom).setPosition(seatX, riding(saddleHeight));
-  fitting.rider
-    .setTexture(
+  place('saddle', fitting.saddle);
+  place(
+    'rider',
+    fitting.rider.setTexture(
       A.riderTexture(scene, me.color, scene.joust.fittingAccent, ui.gear, ui.look),
       A.riderFrame('up', 'normal'),
-    )
-    .setScale(zoom)
-    .setPosition(seatX, riding(saddleHeight + SEAT_HEIGHT));
-  fitting.banner
-    .setVisible(ui.gear.includes('banner'))
-    .setFrame(Math.floor(f.now / BANNER_MS_STANDING) % A.B_FRAMES)
-    .setScale(zoom)
-    .setPosition(seatX - BANNER_BEHIND * zoom, riding(saddleHeight + 0.5));
+    ),
+  );
+  place(
+    'banner',
+    fitting.banner
+      .setVisible(ui.gear.includes('banner'))
+      .setFrame(Math.floor(f.now / BANNER_MS_STANDING) % A.B_FRAMES),
+  );
   // no lance: the fitting room is for looking at the animal
   fitting.lance.setVisible(false);
 

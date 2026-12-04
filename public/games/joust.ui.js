@@ -17,6 +17,7 @@ import {
   LANCE,
   SHOULDER,
 } from '../shared/joust-model.js';
+import { SEAT_HEIGHT } from './joust-art/rig.js';
 
 /** @typedef {import('../shared/joust-types.js').Genome} Genome */
 /** @typedef {import('../shared/joust-types.js').Duel} Duel */
@@ -218,8 +219,6 @@ export function pointer(e) {
 
 /** How fast an unseated knight falls, track units per second squared. */
 const GRAVITY = 60;
-/** The knight sits this far above the saddle. */
-const SEAT_HEIGHT = 2;
 /** The lance comes down to its aim this many seconds before the charge. */
 const AIM_LEAD = 0.6;
 /** After the impact a mount coasts on, losing speed at this rate per second; */

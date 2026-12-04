@@ -10,7 +10,7 @@ import { FULL_CIRCLE, STEEL, WOOD, fillPath, inkedSheet, rect } from './canvas.j
 // ---------------------------------------------------------------- banner
 /** Width and height of the banner canvas. */
 export const BW = 20;
-export const BH = 28;
+export const BH = 42;
 /** The pole stands at x = B_OX, its foot at the bottom edge. */
 export const B_OX = 17;
 /** Frames of waving. */
@@ -21,14 +21,14 @@ const FLAG_LENGTH = 15;
 const TAIL_FROM = 10;
 
 /**
- * The banner: a pole with a swallow-tailed flag in the player's colours, four frames of waving. It trails
- * behind the knight. Returns the texture key.
+ * The banner: a tall pole with a swallow-tailed flag in the player's colours, four frames of waving. The flag
+ * trails behind the knight, above his plume. Returns the texture key.
  * @param {TextureHost} scene
  * @param {string} color
  * @param {string} accent
  */
 export function bannerTexture(scene, color, accent) {
-  return inkedSheet(scene, `jb_${color}${accent}`, BW, BH, B_FRAMES, (g, frame) => {
+  return inkedSheet(scene, `jb2_${color}${accent}`, BW, BH, B_FRAMES, (g, frame) => {
     // the flag, one column at a time; x counts away from the pole
     for (let x = 0; x < FLAG_LENGTH; x++) {
       const wave = Math.round(Math.sin(x * 0.55 - (frame / B_FRAMES) * 2 * Math.PI) * (0.4 + x * 0.12));

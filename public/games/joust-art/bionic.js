@@ -5,7 +5,7 @@
 //
 // Like extras.js: a "shape" function says where a part is, a paint function draws it. The arm, the antenna and
 // the flame of the booster are alive on the track (see parts.js); painted `live`, a frame leaves them out.
-import { bionic, isWheeled } from '../../shared/joust-model.js';
+import { bionic } from '../../shared/joust-model.js';
 import {
   TAU,
   STEEL,
@@ -30,12 +30,9 @@ import { backPoint, bellyPoint, torsoPoint } from './posture.js';
 /** @typedef {import('../../shared/joust-types.js').MountPlan} MountPlan */
 /** @typedef {import('../../shared/joust-types.js').Layer} Layer */
 
-/** Below these gene values the part is not fitted at all. */
-const MIN_JET = 0.15;
-const MIN_ARM = 0.15;
-const MIN_SPRING = 0.3;
-/** How bionic an animal has to be (see bionic() in the model) for an antenna, and for a lamp eye. */
-const ANTENNA_LEVEL = 0.45;
+// Whether a part is fitted at all, and how big, comes from plan.shown (see places.js).
+
+/** How bionic an animal has to be (see bionic() in the model) for a lamp eye. */
 const LAMP_LEVEL = 0.75;
 
 /** Draw the same thing on the frame and on the thin layer. @param {MountPaint} paint @param {(g: Layer) => void} draw */
@@ -109,13 +106,6 @@ export function paintWheels(paint, far) {
 }
 
 /**
- * Whether this animal stands on pogo springs: enough spring, legs to replace, and no wheels.
- * @param {MountPlan} plan
- */
-export const hasPogoLegs = (plan) =>
-  plan.genome.spring > MIN_SPRING && !plan.geo.slug && !isWheeled(plan.genome);
-
-/**
  * A coil spring at this size is a stack of steel rings: wide rings and the narrower gaps between them, each
  * this many pixels high (two, so that the finishing pass does not fill the gaps in), on a foot plate.
  */
@@ -161,35 +151,60 @@ export function paintPogoLegs(paint, far) {
 // ---------------------------------------------------------------- the booster
 
 /**
- * A booster strapped on the rump: the middle of its back end (where the flame comes out), its length and
- * half its height, or null for an animal without one. It rides on top of a shell.
+ * The booster stands off the rump on two struts: this much daylight under it, its nose at least this far
+ * behind the knight's space (where the cape hangs), and no further forward along the back than JET.along.
+ */
+const JET = { standOff: 2.5, behindKnight: 3, along: -0.45 };
+/** How far a full tortoise shell stands above the line of the back at the rump, in body radii. */
+const SHELL_OVER_RUMP = 0.3;
+
+/**
+ * A booster on struts over the rump, behind the knight: the middle of its back end (where the flame comes
+ * out), its length and half its height, where its struts stand on the back, or null for an animal without
+ * one. It rides on top of a shell.
  * @param {MountPlan} plan
  */
 export function jetShape(plan) {
-  const { genome, geo } = plan;
-  if (!(genome.jet > MIN_JET)) return null;
-  const [x, y] = backPoint(plan, -0.6);
-  const radius = 1.8 + genome.jet * 1.2;
-  const length = 6 + genome.jet * 4;
+  const { geo, halfLength, shown, space } = plan;
+  const jet = shown.jet;
+  if (!jet) return null;
+  const radius = 1.8 + jet * 1.2;
+  const length = 6 + jet * 4;
+  const frontX = Math.min(backPoint(plan, JET.along)[0], space.back - JET.behindKnight);
+  const backX = frontX - length;
+  /** The line of the back under a point of the booster, or the end of the rump. @param {number} x */
+  const backUnder = (x) => backPoint(plan, Math.max(-0.92, x / halfLength));
+  const feet = [backUnder(frontX - length * 0.3), backUnder(backX + length * 0.3)];
+  const top = Math.max(feet[0][1], feet[1][1]) + shown.shell * geo.rb * SHELL_OVER_RUMP;
   return {
     length,
     radius,
-    backX: x - length * 0.55,
-    midY: y + radius * 0.5 + genome.shell * geo.rb * 0.75,
-    flame: 6 + genome.jet * 5,
+    backX,
+    midY: top + JET.standOff + radius,
+    feet,
+    flame: 6 + jet * 5,
   };
 }
 
 /**
- * The booster: a steel tube with a round nose, a dark nozzle, a strap and a bolt.
+ * The booster: a steel tube with a round nose, a dark nozzle, a strap and a bolt, on its struts.
  * @param {MountPaint} paint
  */
 export function paintJet(paint) {
   const { g } = paint;
   const jet = jetShape(paint);
   if (!jet) return;
-  const { length, radius, backX, midY } = jet;
+  const { length, radius, backX, midY, feet } = jet;
   const frontX = backX + length;
+  // the struts: from the back up to the tube
+  for (const [x, y] of feet) {
+    onBoth(paint, (layer) =>
+      line(layer, STEEL_DARK, 1.2, [
+        [x, y - 1],
+        [Math.max(x, backX + 1.5), midY - radius],
+      ]),
+    );
+  }
   poly(g, STEEL, [
     [backX, midY + radius],
     [frontX - radius, midY + radius],
@@ -237,15 +252,21 @@ export function paintJetFlame(paint) {
 // ---------------------------------------------------------------- the claw arm
 
 /**
+ * Where the arm is bolted on, in body units (see torsoPoint): low on the chest, in front of the saddle cloth
+ * and the knight's leg and under the chin.
+ */
+const ARM_MOUNT = [0.78, -0.4];
+
+/**
  * A claw arm: the shoulder it is bolted to, the length of each of its two bones and of its claw, or null for
  * an animal without one.
  * @param {MountPlan} plan
  */
 export function armShape(plan) {
-  const { genome } = plan;
-  if (!(genome.arm > MIN_ARM)) return null;
-  const [x, y] = torsoPoint(plan, 0.5, 0.55);
-  return { x, y, bone: 4.5 + genome.arm * 3, claw: 2.5 + genome.arm };
+  const arm = plan.shown.arm;
+  if (!arm) return null;
+  const [x, y] = torsoPoint(plan, ARM_MOUNT[0], ARM_MOUNT[1]);
+  return { x, y, bone: 4.5 + arm * 3, claw: 2.5 + arm };
 }
 
 /**
@@ -260,13 +281,13 @@ function paintArmMount(paint) {
 }
 
 /**
- * How the arm is folded at rest, in bone lengths from the shoulder (x forward, y up): the elbow up and a
- * little back, the hand tucked in just in front of the shoulder, well short of the face.
+ * How the arm is held at rest, in bone lengths from the shoulder (x forward, y up): out in front of the chest,
+ * the elbow hanging low and the hand up again, so that there is daylight between the arm and the animal.
  */
-const ARM_REST = { elbow: [-0.3, 0.92], hand: [0.42, 0.28] };
+const ARM_REST = { elbow: [0.62, -0.78], hand: [1, 0.15] };
 
 /**
- * The claw arm at rest: folded on its shoulder mount, elbow up, claw shut and pointing down.
+ * The claw arm at rest: held out from its mount on the chest, elbow down, claw shut and pointing forward.
  * @param {MountPaint} paint
  */
 export function paintArm(paint) {
@@ -277,8 +298,8 @@ export function paintArm(paint) {
     const hand = [arm.x + arm.bone * ARM_REST.hand[0], arm.y + arm.bone * ARM_REST.hand[1]];
     onBoth(paint, (g) => {
       line(g, STEEL, 2, [[arm.x, arm.y], elbow, hand]);
-      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw * 0.5, hand[1] - arm.claw * 0.85]]);
-      line(g, STEEL_DARK, 1.2, [hand, [hand[0] - arm.claw * 0.1, hand[1] - arm.claw]]);
+      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw * 0.85, hand[1] + arm.claw * 0.5]]);
+      line(g, STEEL_DARK, 1.2, [hand, [hand[0] + arm.claw, hand[1] + arm.claw * 0.1]]);
     });
     px(paint.g, elbow[0] - 0.5, elbow[1] + 0.5, 1, 1, BOLT);
   }
@@ -288,15 +309,16 @@ export function paintArm(paint) {
 // ---------------------------------------------------------------- antenna and lamp eye
 
 /**
- * An antenna on the back of the head: its foot and its tip, or null for an animal that is not bionic enough.
+ * An antenna on top of the head: its foot and its tip, or null for an animal that is not bionic enough or
+ * has something else on its head.
  * @param {MountPlan} plan
  */
 export function antennaShape(plan) {
   const { genome, head } = plan;
-  const level = bionic(genome);
-  if (!(level > ANTENNA_LEVEL)) return null;
-  const foot = [head.x - head.size * 0.35, head.y + head.size * 0.8];
-  return { foot, tip: [foot[0] - 1.5, foot[1] + 4.5 + level * 2] };
+  if (!plan.shown.antenna) return null;
+  const foot = [head.x, head.y + head.size * 0.85];
+  // it leans forward, away from the knight
+  return { foot, tip: [foot[0] + 1.5, foot[1] + 4.5 + bionic(genome) * 2] };
 }
 
 /**

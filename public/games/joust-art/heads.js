@@ -14,8 +14,6 @@ import { bodyPoint } from './posture.js';
 /** @typedef {import('../../shared/joust-types.js').Genome} Genome */
 /** @typedef {import('../../shared/joust-types.js').Layer} Layer */
 
-/** With more trunk than this the head is carried like an elephant's: big, low and forward. */
-export const ELEPHANT_TRUNK = 0.4;
 /** How far a full shell pushes the head forward, art pixels, and how much smaller it makes the head. */
 const SHELL_PUSH = 3;
 const SHELL_HEAD = 0.18;
@@ -221,7 +219,7 @@ function beakFace(paint) {
   ]);
   paintEye(paint);
   // a short-necked bird with nothing else on its head is a chicken: comb and wattle
-  if (genome.neck < 0.45 && genome.horns < 0.1 && genome.antler < 0.1) {
+  if (genome.neck < 0.45 && !paint.shown.horns && !paint.shown.antler) {
     px(g, head.x - 1.5, head.y + head.size + 1.6, 3, 2, genome.c2);
     px(g, head.x - 0.5, head.y + head.size + 2.4, 2, 1, genome.c2);
     px(g, front - 1.5, head.y - 1.8, 1, 2, genome.c2);

@@ -78,9 +78,10 @@ const BROAD_BUILD = 1;
 /** @param {KnightPaint} k */
 function paintCape({ g, accent }) {
   const fold = tone(accent, -0.3);
-  fillPath(g, accent, [12, 13, 2, 27, 8, 27, 13, 21]);
-  rect(g, fold, 5, 23, 1, 4);
-  rect(g, fold, 8, 19, 1, 4);
+  // short: it ends above the mount's rump, clear of tail and booster
+  fillPath(g, accent, [12, 13, 5, 24, 10, 25, 13, 20]);
+  rect(g, fold, 7, 21, 1, 3);
+  rect(g, fold, 9, 18, 1, 4);
 }
 
 /** @param {KnightPaint} k */
@@ -267,12 +268,12 @@ function paintArm({ g, body, limbs, broad, has }) {
   rect(g, limbs.lo, 19, 16, 2, 1);
 }
 
-/** A heater shield in the second colour with a cream cross. @param {KnightPaint} k */
+/** A heater shield in the second colour with a cream cross: narrow, so the mount's head and neck show past it. @param {KnightPaint} k */
 function paintShield({ g, accent, limbs }) {
-  fillPath(g, limbs.deep, [17, 12, 27, 12, 27, 21, 22, 27, 17, 21]);
-  fillPath(g, accent, [18, 13, 26, 13, 26, 20.5, 22, 25.5, 18, 20.5]);
-  rect(g, P.cream, 21, 14, 2, 10);
-  rect(g, P.cream, 19, 16, 7, 2);
+  fillPath(g, limbs.deep, [17, 12, 25, 12, 25, 21, 21, 26, 17, 21]);
+  fillPath(g, accent, [18, 13, 24, 13, 24, 20.5, 21, 24.5, 18, 20.5]);
+  rect(g, P.cream, 20, 14, 2, 9);
+  rect(g, P.cream, 19, 16, 5, 2);
   rect(g, tone(accent, -0.3), 18, 13, 1, 7);
 }
 
@@ -310,7 +311,7 @@ export function riderTexture(scene, color, accent, gear = [], look = null) {
   /** @param {GearKey} key */
   const has = (key) => gear.includes(key);
   const metal = METALS[clean.metal];
-  const key = `jr5_${color}${accent}${[...gear].sort().join('')}${LOOK_KEYS.map((k) => clean[k]).join('')}`;
+  const key = `jr6_${color}${accent}${[...gear].sort().join('')}${LOOK_KEYS.map((k) => clean[k]).join('')}`;
   const frames = RIDER_STANCES.length * RIDER_MOODS.length;
   return inkedSheet(scene, key, RW, RH, frames, (g, frame) => {
     const stance = RIDER_STANCES[Math.floor(frame / RIDER_MOODS.length)];

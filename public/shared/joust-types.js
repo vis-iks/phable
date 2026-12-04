@@ -288,7 +288,7 @@
  * @property {boolean} deer
  * @property {boolean} cat
  * @property {boolean} low  the low build: sprawling legs (tortoise, croc, crab)
- * @property {boolean} elephant  enough trunk to carry the head like an elephant
+ * @property {boolean} elephant  a trunk that hangs is drawn: it carries the head like an elephant
  * @property {boolean} bat  a skin wing instead of a feathered one
  */
 /**
@@ -352,6 +352,9 @@
  * @property {Posture} posture
  * @property {{ angle: number, cos: number, sin: number }} tilt  how far a hopper sits up
  * @property {MountColours} colours
+ * @property {import('../games/joust-art/places.js').Shown} shown  what of the animal is drawn, after
+ *   thresholds and places: the painter sizes every feature from this, never from the gene itself
+ * @property {ReturnType<typeof import('../games/joust-art/places.js').riderSpace>} space  the knight's space
  */
 /**
  * One frame of one mount, planned but not painted: the body, where the head is and how the legs stand. The

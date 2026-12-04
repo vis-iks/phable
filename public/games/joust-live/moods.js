@@ -95,11 +95,11 @@ const WISHES = {
     win: ({ len, t }) => wish(len * 0.3, -len * (0.7 + 0.2 * wave(t, 80)), 1),
     // held out over the head like a second lance
     run: ({ len }) => wish(len * 0.9, -len * 0.3, 0.7),
-    // hanging in front of the shoulder
+    // hanging in front of the chest
     loss: ({ len }) => wish(len * 0.25, len * 0.3, 0.6),
-    // folded on its shoulder: the hand tucked in just in front of it and a little above, short of the face
-    // (the elbow stands up by itself, see CHAINS in joust.live.js)
-    idle: ({ len }) => wish(len * 0.21, -len * 0.14, 0.8),
+    // held out in front of the chest, the hand a little above the mount (the elbow hangs down by itself, see
+    // CHAINS in joust.live.js), so there is daylight between the arm and the animal
+    idle: ({ len }) => wish(len * 0.5, -len * 0.075, 0.8),
     reach: ({ len, t }) => wish(len * 0.92, -len * 0.2 + wave(t, 150) * 2, 0.9),
     salute: ({ len }) => wish(len * 0.3, -len * 0.85, 1),
     scratch: ({ len, t }) => wish(-len * 0.5, -len * 0.6 + wave(t, 60) * 1.3, 1),

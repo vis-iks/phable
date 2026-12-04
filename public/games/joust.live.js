@@ -99,8 +99,8 @@ const PIXELS_PER_LINK = 2.2;
 const MIN_LINKS = 3;
 /**
  * How each kind of chain moves: stiff, drag and gravity are the Dangle's; wind is how hard the air pushes it
- * back at a run. A trunk is heavier than a tail and swings on for longer; an arm has two bones, and its
- * gravity points up: it holds its elbow high, whatever its hand is doing.
+ * back at a run. A trunk is heavier than a tail and swings on for longer; an arm has two bones and no
+ * stiffness: its elbow hangs low, whatever its hand is doing.
  * @type {Record<ChainKind, { stiff: number, drag: number, gravity: number, wind: number, links?: number }>}
  */
 const CHAINS = {
@@ -108,7 +108,7 @@ const CHAINS = {
   tail: { stiff: 0.2, drag: 0.9, gravity: 220, wind: 5 },
   catTail: { stiff: 0.5, drag: 0.93, gravity: 160, wind: 4 },
   thickTail: { stiff: 0.6, drag: 0.96, gravity: 260, wind: 1.5 },
-  arm: { stiff: 0, drag: 0.97, gravity: -260, wind: 0.5, links: 2 },
+  arm: { stiff: 0, drag: 0.97, gravity: 260, wind: 0.5, links: 2 },
 };
 /**
  * How each kind of springy part moves. stiffness and damping are the Spring's. bend: how much more the tip

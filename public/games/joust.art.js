@@ -18,6 +18,7 @@
 //   mount.js    puts a mount together: the paint context, the steps, the sprite sheet
 //   knight.js   the rider
 //   props.js    banner, saddle, lance, tilt and pennant
+//   rig.js      where saddle, knight, lance and banner sit on a mount
 export { PX } from '../shared/joust-model.js';
 export { MW, MH, MG } from './joust-art/canvas.js';
 export { setEdge } from './joust-art/finish.js';
@@ -53,3 +54,4 @@ export {
   tiltTexture,
   pennantTexture,
 } from './joust-art/props.js';
+export { SEAT_HEIGHT, KNIGHT_SCALE, RIG_ORDER, RIG_CANVAS, RIG_SCALE, rigOf } from './joust-art/rig.js';

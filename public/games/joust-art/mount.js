@@ -5,9 +5,9 @@
 import { tone } from '../../lib/creature.js';
 import { P } from '../../shared/palette.js';
 import { geom, hashStr, isSlug, isWheeled, GENES, PARTS } from '../../shared/joust-model.js';
+import { riderSpace, shownFeatures } from './places.js';
 import { MW, MH, TAU, BONE, BONE_DARK, layer, sheet } from './canvas.js';
 import {
-  hasPogoLegs,
   paintAntenna,
   paintArm,
   paintJet,
@@ -19,7 +19,7 @@ import {
 import { liveParts } from './parts.js';
 import { POSTURE, HOPPER_HOP, posture } from './posture.js';
 import { planLegs, paintLegs } from './legs.js';
-import { ELEPHANT_TRUNK, planHead, paintFace } from './heads.js';
+import { planHead, paintFace } from './heads.js';
 import { paintSkin } from './coats.js';
 import { finish } from './finish.js';
 import {
@@ -88,7 +88,7 @@ export const mountBob = (genome, frame) =>
     ? 0
     : Math.abs(Math.sin(((frame - 1) / RUN_FRAMES) * 2 * Math.PI)) * BOB_HEIGHT;
 
-/** Everything in a genome that shows: the genes, the parts and both colours. Name and generation do not. */
+/** Everything in a genome that can show: the genes, the parts and both colours. Name and generation do not. */
 const VISIBLE_KEYS = /** @type {(keyof Genome)[]} */ ([...GENES, ...Object.keys(PARTS), 'c1', 'c2']);
 
 /**
@@ -97,7 +97,7 @@ const VISIBLE_KEYS = /** @type {(keyof Genome)[]} */ ([...GENES, ...Object.keys(
  */
 export const mountKey = (genome) => {
   const looks = VISIBLE_KEYS.map((key) => genome[key]);
-  return 'jm8_' + hashStr(looks.join('|')).toString(36);
+  return 'jm9_' + hashStr(looks.join('|')).toString(36);
 };
 
 /**
@@ -137,6 +137,7 @@ function mountPlan(genome, frame) {
   const bob = mountBob(genome, frame);
   const build = POSTURE[genome.build] ? genome.build : 'round';
   const hopper = genome.hop > HOPPER_HOP && !geo.slug;
+  const shown = shownFeatures(genome);
   const is = {
     hopper,
     slug: geo.slug,
@@ -145,8 +146,8 @@ function mountPlan(genome, frame) {
     deer: build === 'deer',
     cat: build === 'cat',
     low: build === 'low',
-    elephant: genome.trunk > ELEPHANT_TRUNK,
-    bat: genome.wing > BAT_WING && genome.head !== 'beak',
+    elephant: shown.elephant,
+    bat: shown.wing > BAT_WING && genome.head !== 'beak',
   };
   let tiltPerSit = SIT_TILT.walker;
   if (hopper) tiltPerSit = genome.quad ? SIT_TILT.hopperOnFour : SIT_TILT.hopperOnTwo;
@@ -167,6 +168,8 @@ function mountPlan(genome, frame) {
     posture: posture(genome),
     tilt: { angle, cos: Math.cos(angle), sin: Math.sin(angle) },
     colours: mountColours(genome),
+    shown,
+    space: riderSpace(genome),
   };
   return { ...body, head: planHead(body), legs: planLegs(body) };
 }
@@ -177,8 +180,9 @@ function mountPlan(genome, frame) {
  * @param {boolean} far
  */
 function paintLimbs(paint, far) {
-  if (isWheeled(paint.genome)) paintWheels(paint, far);
-  else if (hasPogoLegs(paint)) paintPogoLegs(paint, far);
+  const { under } = paint.shown;
+  if (under === 'wheels') paintWheels(paint, far);
+  else if (under === 'springs') paintPogoLegs(paint, far);
   else paintLegs(paint, far);
 }
 
