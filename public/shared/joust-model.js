@@ -32,6 +32,20 @@ export const COINS = { start: 3, round: 2 };                        // coins at 
 /** Whether a knight with these coins and this gear can buy `key`. */
 export const canBuy = (coins, gear, key) => Object.hasOwn(GEAR, key) && !gear.includes(key) && coins >= GEAR[key].cost;
 
+/** What a player can choose about their knight in the editor: each part is one of a short list. Looks only; the duel does not read it. */
+export const LOOK = {
+  helm: ['Flat top', 'Round', 'Pointed', 'Great helm'], visor: ['Slit', 'Bars', 'Open face'], crest: ['None', 'Ridge', 'Horns', 'Wings'],
+  coat: ['Plain', 'Stripe', 'Cross', 'Halved'], build: ['Lean', 'Broad'], metal: ['Iron', 'Blackened', 'Bronze'],
+};
+export const LOOK_KEYS = Object.keys(LOOK);
+/** A look from anywhere made safe: every part an index into its list. */
+export const cleanLook = (l = {}) => Object.fromEntries(LOOK_KEYS.map((k) => [k, Number.isInteger(l?.[k]) && l[k] >= 0 && l[k] < LOOK[k].length ? l[k] : 0]));
+/** Parse the wire form "part:index" (for example "visor:2"); null if it is not a real choice. */
+export function parseLook(str) {
+  const [k, v] = String(str).split(':'), i = Number(v);
+  return Object.hasOwn(LOOK, k) && Number.isInteger(i) && i >= 0 && i < LOOK[k].length ? [k, i] : null;
+}
+
 /** Numeric genes, all 0..1. */
 export const GENES = ['legs', 'neck', 'bulk', 'len', 'horns', 'hop', 'shell', 'wing', 'ears', 'nose', 'tusk', 'trunk', 'antler', 'spike', 'claw'];
 /** Either/or genes and their values. */

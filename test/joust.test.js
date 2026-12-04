@@ -129,3 +129,14 @@ test('joust shop: coins buy gear once, armour changes the duel, a banner adds a 
   assert.equal(g1, base >= 2 ? base + 1 : base, `outcome ${out}`);
   assert.equal(r.state.coins.p1, COINS.start + COINS.round + g1);
 });
+
+test('joust knight editor: a look is a part and an index, cleaned and bounded; it is set during setup and kept for the game', async () => {
+  const { LOOK, LOOK_KEYS, cleanLook, parseLook } = await import('../public/shared/joust-model.js');
+  assert.deepEqual(parseLook('visor:2'), ['visor', 2]); assert.equal(parseLook('visor:9'), null); assert.equal(parseLook('nose:1'), null); assert.equal(parseLook('helm'), null);
+  assert.deepEqual(cleanLook({ helm: 99, visor: 'x', crest: 2 }), { ...cleanLook(), crest: 2 });
+  for (const k of LOOK_KEYS) assert.ok(`${k}:${LOOK[k].length - 1}`.length < 8, `${k} fits the input filter`);
+  const r = table(2); joust.start(r); until(r, 'setup');
+  joust.input(r, r.players[0], { k: 'r', ph: 'helm:3' }); joust.input(r, r.players[0], { k: 'r', ph: 'metal:2' }); joust.input(r, r.players[0], { k: 'r', ph: 'helm:7' });
+  assert.deepEqual(r.state.looks.p0, { ...cleanLook(), helm: 3, metal: 2 }); assert.deepEqual(r.state.looks.p1, cleanLook());
+  until(r, 'result'); until(r, 'setup'); assert.equal(r.state.looks.p0.helm, 3);
+});

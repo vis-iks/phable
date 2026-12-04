@@ -4,8 +4,8 @@ import { initKit, tickKit, word, burst, shout, pill, card, hex } from '../lib/ki
 import { WORLDS, ACCENTS } from '../shared/palette.js';
 import { INK } from '../lib/pixel.js';
 import * as A from './joust.art.js';
-import { stats, bars, geom, starter, canBuy, GEAR, TRACK, SHOULDER } from '../shared/joust-model.js';
-import { ui, panel, pose, sync, preview, verdict } from './joust.ui.js';
+import { stats, bars, geom, starter, canBuy, GEAR, LOOK, LOOK_KEYS, TRACK, SHOULDER } from '../shared/joust-model.js';
+import { ui, panel, pose, sync, preview, verdict, cellCount } from './joust.ui.js';
 
 const WORLD = WORLDS.joust;
 export const stage = { background: WORLD.a, create, update };
@@ -81,8 +81,8 @@ function update(scene, f) {
     const res = d ? (o.side === 'a' ? d.a : d.b) : null, thrown = !!(d && p.impact && res.falls);
     const mood = p.rider.down ? 'dead' : thrown || p.rider.y > M.h + 3 ? 'shock' : 'normal';
     o.punch *= 0.86;
-    const gear = s.gear?.[o.id] || [], gk = gear.join();
-    if (gk !== o.gk) { o.gk = gk; o.rkey = A.riderTexture(scene, o.color, o.acc, gear); }
+    const gear = s.gear?.[o.id] || [], look = s.looks?.[o.id], gk = gear.join() + JSON.stringify(look || 0);
+    if (gk !== o.gk) { o.gk = gk; o.rkey = A.riderTexture(scene, o.color, o.acc, gear, look); }
     o.banner.setVisible(gear.includes('banner') && !p.rider.down && !thrown).setFrame(Math.floor(f.now / (p.running ? 70 : 150)) % A.B_FRAMES).setFlipX(flip).setOrigin(flip ? 1 - A.B_OX / A.BW : A.B_OX / A.BW, 1)
       .setPosition(X(p.rider.x) + p.dir * (seat[0] - 6) * sc, up(p.rider.y - 1.5));
     o.rider.setTexture(o.rkey, A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood)).setFlipX(flip)
@@ -111,15 +111,15 @@ function update(scene, f) {
 function hud(scene, f, s, v) {
   const me = s.players.find((p) => p.id === f.me);
   if (me) scene.pill.set(`${me.name} ${me.score}p  R${s.round}/${s.rounds}`, me.color); else scene.pill.hide();
-  const used = new Set(), P = ui.active ? panel(v.dw, v.dh, ui.opts.length) : null, G = scene.pan.clear();
+  const used = new Set(), P = ui.active ? panel(v.dw, v.dh, cellCount()) : null, knight = ui.tab === 'knight', G = scene.pan.clear();
   const lab = (key, x, y, str, size, color = '#ffffff') => {
     const w = scene.pw[key] || (scene.pw[key] = word(scene, scene.ui, 0, 0, ' ', size, color)); used.add(key);
     w.setText(str).setVisible(true).setPosition(x, y); w.setColor(color); return w;
   };
   if (scene.prev) for (const im of Object.values(scene.prev)) im.setVisible(!!P);
-  scene.icons.forEach((im, i) => im.setVisible(!!P && i < ui.opts.length));
+  scene.icons.forEach((im, i) => im.setVisible(!!P && !knight && i < ui.opts.length));
   if (P) {
-    const mine = s.mounts[f.me], kid = preview(f), top = P.top - 5, box = (r, on, c = 0xff8a5c) => { G.fillStyle(on ? c : 0x2e1f3e, on ? 1 : 0.8).fillRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4).lineStyle(0.6, hex(INK), 1).strokeRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4); };
+    const mine = s.mounts[f.me], kid = preview(f), top = P.top - 2, box = (r, on, c = 0xff8a5c) => { G.fillStyle(on ? c : 0x2e1f3e, on ? 1 : 0.8).fillRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4).lineStyle(0.6, hex(INK), 1).strokeRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4); };
     // the fitting room: the mount you are about to ride, large, with what it is good at. Only this phone shows it.
     G.fillStyle(hex(WORLD.a), 1).fillRect(0, 17, v.dw, v.dh - 17);
     G.fillStyle(0xf6e3c0, 0.8).fillRoundedRect(3, top - 4.5, v.dw * 0.6, 5, 2.5);
@@ -128,12 +128,17 @@ function hud(scene, f, s, v) {
       scene.prev = { banner: im(A.bannerTexture(scene, me.color, acc)).setOrigin(A.B_OX / A.BW, 1), mount: im(scene.blank).setOrigin(0.5, A.MG / A.MH), saddle: im(A.saddleTexture(scene, me.color, acc)).setOrigin(A.SD_OX / A.SDW, A.SD_OY / A.SDH),
         rider: im(A.riderTexture(scene, me.color, acc)).setOrigin(A.RCX / A.RW, A.RCY / A.RH), lance: im(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH) };
     }
-    if (scene.prev && kid) {
+    if (scene.prev && knight) {                                               // the knight editor: the rider alone, large
+      const ps = Math.min(1.5, (top - 28) / 34), cx = v.dw / 2;
+      for (const k of ['mount', 'saddle', 'lance', 'banner']) scene.prev[k].setVisible(false);
+      scene.prev.rider.setTexture(A.riderTexture(scene, me.color, scene.prevAcc, ui.gear, ui.look), A.riderFrame('up', 'normal')).setScale(ps).setPosition(cx, top - 4.5 - 11 * ps);
+      lab('kid', cx, 20, 'YOUR KNIGHT', 3.2, '#fff3dc');
+    } else if (scene.prev && kid) {
       const m = geom(kid), cx = 3 + v.dw * 0.27, ps = Math.min(0.7, (top - 27) / (Math.max(m.top, m.seatY + 26) + 2), (v.dw * 0.64 - cx) / (m.hx + m.hr + 9)), u = ps * A.PX, gy = top - 3;
       const frame = 1 + Math.floor(((f.now / 620) % 1) * 4), bob = A.mountBob(kid, frame) / A.PX, sx = cx + m.seatX * ps, h = m.seatY / A.PX, up = (y) => gy - (y + bob) * u;
       scene.prev.mount.setTexture(A.mountTexture(scene, kid), frame).setScale(ps).setPosition(cx, gy);
       scene.prev.saddle.setScale(ps).setPosition(sx, up(h));
-      scene.prev.rider.setTexture(A.riderTexture(scene, me.color, scene.prevAcc, ui.gear), A.riderFrame('up', 'normal')).setScale(ps).setPosition(sx, up(h + 2));
+      scene.prev.rider.setTexture(A.riderTexture(scene, me.color, scene.prevAcc, ui.gear, ui.look), A.riderFrame('up', 'normal')).setScale(ps).setPosition(sx, up(h + 2));
       scene.prev.banner.setVisible(ui.gear.includes('banner')).setFrame(Math.floor(f.now / 150) % A.B_FRAMES).setScale(ps).setPosition(sx - 6 * ps, up(h + 0.5));
       scene.prev.lance.setVisible(false);                                              // the fitting room is for looking at the animal
       lab('kid', 3 + v.dw * 0.3, 20, kid.name.toUpperCase(), 3.6, '#fff3dc'); if (s.round <= 1) lab('gen', 3 + v.dw * 0.3, 24.2, 'pick your animal', 2.2, '#2e1f3e');
@@ -145,14 +150,15 @@ function hud(scene, f, s, v) {
       });
     }
     G.fillStyle(0x2e1f3e, 0.35).fillRoundedRect(1, P.top - 3, v.dw - 2, v.dh - P.top + 2, 2);
+    for (const t of P.tabs) { box(t, ui.tab === t.k, 0xffd84d); lab('t' + t.k, t.x + t.w / 2, t.y + t.h / 2 - 1.2, t.k === 'knight' ? 'KNIGHT' : s.round <= 1 ? 'ANIMAL' : 'BREED WITH', 2.4, ui.tab === t.k ? '#2e1f3e' : '#ffffff'); }
     const cell = P.cells[0], is = Math.min((cell.w - 2) / 50, (cell.h - 4) / 48);
-    ui.opts.forEach((o, i) => {
+    if (knight) LOOK_KEYS.forEach((k, i) => { const c = P.cells[i]; box(c, false); lab('lk' + i, c.x + c.w / 2, c.y + c.h * 0.3 - 1, k.toUpperCase(), 2, '#ffd84d'); lab('lv' + i, c.x + c.w / 2, c.y + c.h * 0.68 - 1, LOOK[k][ui.look[k]], 2.3); });
+    else ui.opts.forEach((o, i) => {
       const c = P.cells[i], G1 = o.g || mine || o.child, m = geom(G1), k = Math.min(is, (c.h - 4.5) / (m.top + 1));
       box(c, ui.sel === o.key);
       scene.icons[i].setTexture(A.mountTexture(scene, G1), 0).setScale(k).setPosition(c.x + c.w / 2 - 3 * k, c.y + c.h - 3.6);
       lab('o' + i, c.x + c.w / 2, c.y + c.h - 2.4, o.label.slice(0, 11), 2.1, o.color || '#ffffff');
     });
-    lab('ask', v.dw / 2, P.top - 1.2, s.round <= 1 ? 'START ON' : 'BREED WITH', 2.2, '#fff3dc');
     lab('shop', v.dw / 2, P.shopY - 1.6, `SHOP  ${ui.coins} COIN${ui.coins === 1 ? '' : 'S'}`, 2.2, '#ffd84d');
     P.shop.forEach((c) => {
       const it = GEAR[c.k], own = ui.gear.includes(c.k), can = canBuy(ui.coins, ui.gear, c.k);
