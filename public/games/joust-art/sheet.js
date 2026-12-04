@@ -45,9 +45,39 @@ export const labChildren = () =>
     breed(starter(SPECIES_KEYS[i * LAB_CHILD_STEP]), starter(key), LAB_CHILD_SEED + i),
   );
 
-/** A moose with everything a mount can have at once, as the base of the overloaded genomes. */
+/**
+ * Two purebred animals, their first cross and the generation after, to show how traits are inherited. The
+ * first cross is uniform: every child has one copy of each parent's genes and shows the dominant ones. In
+ * the second generation (two of those children paired, again and again) the hidden traits come back, each
+ * in about a quarter of the children.
+ * @param {string} a  the key of a starting animal
+ * @param {string} b
+ * @param {number} [seed]  the default is one without a mutation in any of the children, to show the rule alone
+ */
+export function inheritanceDemo(a, b, seed = DEMO_SEED) {
+  const parents = [starter(a), starter(b)];
+  const first = [0, 1, 2].map((i) => breed(parents[0], parents[1], seed + i));
+  const second = Array.from({ length: DEMO_GRANDCHILDREN }, (_, i) =>
+    breed(first[i % first.length], first[(i + 1) % first.length], seed * 100 + i),
+  );
+  return { parents, first, second };
+}
+/** The pairs the contact sheets show the demonstration for, and how many grandchildren of each. */
+export const DEMO_PAIRS = [
+  ['goose', 'goat'],
+  ['zebra', 'tort'],
+  ['eleph', 'frog'],
+];
+const DEMO_GRANDCHILDREN = 8;
+const DEMO_SEED = 3;
+
+/**
+ * A moose with everything a mount can have at once, as the base of the overloaded genomes. They are written
+ * down by their looks, so the dna of the moose is left out: cleanGenome() makes them purebreds of these looks.
+ */
 const EVERYTHING = {
   ...starter('moose'),
+  dna: '',
   horns: 0.8,
   antler: 0.9,
   trunk: 0.9,
@@ -121,7 +151,7 @@ export const overloaded = () =>
           'claw',
         ].map((gene) => [gene, value]),
       );
-      return { ...starter('zebra'), ...flat, name: i ? 'Bitofall' : 'Halfofall' };
+      return { ...starter('zebra'), dna: '', ...flat, name: i ? 'Bitofall' : 'Halfofall' };
     }),
   ].map((genome) => cleanGenome({ ...genome, gen: 5 }));
 

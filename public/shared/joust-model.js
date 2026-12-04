@@ -3,8 +3,9 @@
 //
 // The knight and the lance never change. The mount does: everybody starts on a real animal, and before each
 // later round you pick a partner for it (another player's mount or a wild animal) and ride the child. A mount
-// is a genome: a handful of numbers 0..1 (legs, neck, horns, hop...) plus a few either/or parts (head, feet,
-// tail). Its looks and its stats both follow from the genome.
+// is a genome: a handful of numbers 0..1 (legs, neck, horns, hop...), a few either/or parts (head, feet, tail)
+// and two colours. Its looks and its stats both follow from those. They in turn follow from its `dna`: two
+// copies of every gene, of which only the dominant shows (joust-genes.js has the rules).
 //
 // A duel runs on a 100-unit track: knight A starts at 0 riding right, knight B at 100 riding left. Everything
 // is closed-form in t (seconds since the charge), so the server resolves the whole duel at once and the phones
@@ -12,6 +13,20 @@
 //
 // The shapes of the data (Genome, Stats, DuelResult...) are described in joust-types.js.
 import { rng } from '../../src/engine/rng.js';
+import {
+  BODY_GENES,
+  BIONIC_GENES,
+  GENES,
+  PARTS,
+  COAT_COLOURS,
+  SECOND_COLOURS,
+  carried,
+  cross,
+  decodeDna,
+  encodeDna,
+  express,
+  purebred,
+} from './joust-genes.js';
 
 /** @typedef {import('./joust-types.js').GeneKey} GeneKey */
 /** @typedef {import('./joust-types.js').Parts} Parts */
@@ -131,51 +146,12 @@ export function parseLook(str) {
 }
 
 // ------------------------------------------------------------------ the mount: genes and species
-/**
- * The genes of flesh and bone, all 0..1.
- * @type {GeneKey[]}
- */
-export const BODY_GENES = [
-  'legs',
-  'neck',
-  'bulk',
-  'len',
-  'horns',
-  'hop',
-  'shell',
-  'wing',
-  'ears',
-  'nose',
-  'tusk',
-  'trunk',
-  'antler',
-  'spike',
-  'claw',
-];
-/**
- * The genes of the workshop, all 0..1: a booster on the rump, wheels for legs, pogo legs and a claw arm. No
- * starting animal has any; they come into the game with the lab escapees (see LAB).
- * @type {GeneKey[]}
- */
-export const BIONIC_GENES = ['jet', 'wheel', 'spring', 'arm'];
-/**
- * Every numeric gene.
- * @type {GeneKey[]}
- */
-export const GENES = [...BODY_GENES, ...BIONIC_GENES];
-/**
- * Either/or genes and their values.
- * @type {{ [K in PartKey]: Parts[K][] }}
- */
-export const PARTS = {
-  head: ['beak', 'snout', 'muzzle', 'wide', 'stalk', 'point', 'jaw', 'plain', 'round'],
-  feet: ['web', 'hoof', 'pad', 'crab'],
-  tail: ['feather', 'curl', 'puff', 'stub', 'none', 'thick', 'long'],
-  quad: [0, 1],
-  build: ['round', 'box', 'cat', 'deer', 'bird', 'low'],
-  coat: ['plain', 'belly', 'spots', 'patch', 'stripe', 'band', 'bare'],
-};
-const PART_KEYS = /** @type {PartKey[]} */ (Object.keys(PARTS));
+// The genes themselves, and how they are inherited, are in joust-genes.js.
+export { BODY_GENES, BIONIC_GENES, GENES, PARTS };
+
+/** The coat colours and the second colours of the starting animals, by name. */
+const COAT = COAT_COLOURS;
+const SECOND = SECOND_COLOURS;
 
 /**
  * A species from the genes it has: every gene it does not list is 0, and it stands on two legs, with a plain
@@ -204,8 +180,8 @@ export const SPECIES = {
     head: 'beak',
     feet: 'web',
     tail: 'feather',
-    c1: '#f7f1e3',
-    c2: '#ffa53c',
+    c1: COAT.white,
+    c2: SECOND.orange,
   }),
   pig: sp({
     name: 'Pig',
@@ -218,8 +194,8 @@ export const SPECIES = {
     feet: 'hoof',
     tail: 'curl',
     quad: 1,
-    c1: '#f0909e',
-    c2: '#f7c4c4',
+    c1: COAT.pink,
+    c2: SECOND.rose,
   }),
   llama: sp({
     name: 'Llama',
@@ -233,20 +209,20 @@ export const SPECIES = {
     feet: 'hoof',
     tail: 'puff',
     quad: 1,
-    c1: '#f0dcae',
-    c2: '#fff3dc',
+    c1: COAT.cream,
+    c2: SECOND.ivory,
   }),
   snail: sp({
     name: 'Snail',
     neck: 0.25,
     bulk: 0.15,
     len: 0.7,
-    shell: 1,
+    shell: 0.9,
     head: 'stalk',
     feet: 'pad',
     tail: 'none',
-    c1: '#f0c98a',
-    c2: '#e0703c',
+    c1: COAT.gold,
+    c2: SECOND.rust,
   }),
   frog: sp({
     name: 'Frog',
@@ -259,8 +235,8 @@ export const SPECIES = {
     tail: 'none',
     quad: 1,
     coat: 'belly',
-    c1: '#5fb85a',
-    c2: '#f3e2a0',
+    c1: COAT.green,
+    c2: SECOND.straw,
   }),
   goat: sp({
     name: 'Goat',
@@ -276,8 +252,8 @@ export const SPECIES = {
     feet: 'hoof',
     tail: 'stub',
     quad: 1,
-    c1: '#d8d4d0',
-    c2: '#fff3dc',
+    c1: COAT.silver,
+    c2: SECOND.ivory,
   }),
   giraffe: sp({
     name: 'Giraffe',
@@ -285,7 +261,7 @@ export const SPECIES = {
     neck: 1,
     bulk: 0.35,
     len: 0.4,
-    horns: 0.12,
+    horns: 0.25,
     ears: 0.3,
     build: 'deer',
     head: 'muzzle',
@@ -293,8 +269,8 @@ export const SPECIES = {
     tail: 'long',
     quad: 1,
     coat: 'patch',
-    c1: '#f3d08a',
-    c2: '#b8693c',
+    c1: COAT.gold,
+    c2: SECOND.rust,
   }),
   rhino: sp({
     name: 'Rhino',
@@ -308,8 +284,8 @@ export const SPECIES = {
     feet: 'hoof',
     tail: 'stub',
     quad: 1,
-    c1: '#9a98c4',
-    c2: '#cfd0dc',
+    c1: COAT.grey,
+    c2: SECOND.mist,
   }),
   tort: sp({
     name: 'Tortoise',
@@ -317,14 +293,14 @@ export const SPECIES = {
     neck: 0.3,
     bulk: 0.5,
     len: 0.5,
-    shell: 0.85,
+    shell: 0.75,
     build: 'low',
     head: 'plain',
     feet: 'pad',
     tail: 'stub',
     quad: 1,
-    c1: '#8a5a48',
-    c2: '#d9aa62',
+    c1: COAT.brown,
+    c2: SECOND.ochre,
   }),
   roo: sp({
     name: 'Kangaroo',
@@ -339,8 +315,8 @@ export const SPECIES = {
     feet: 'pad',
     tail: 'thick',
     coat: 'belly',
-    c1: '#c98450',
-    c2: '#f3dcae',
+    c1: COAT.tan,
+    c2: SECOND.bone,
   }),
   ostrich: sp({
     name: 'Ostrich',
@@ -354,8 +330,8 @@ export const SPECIES = {
     feet: 'pad',
     tail: 'feather',
     coat: 'bare',
-    c1: '#3e3454',
-    c2: '#f0cfa4',
+    c1: COAT.black,
+    c2: SECOND.peach,
   }),
   rabbit: sp({
     name: 'Rabbit',
@@ -369,8 +345,8 @@ export const SPECIES = {
     tail: 'puff',
     quad: 1,
     coat: 'belly',
-    c1: '#d9a070',
-    c2: '#f7d8c4',
+    c1: COAT.tan,
+    c2: SECOND.peach,
   }),
   eleph: sp({
     name: 'Elephant',
@@ -385,8 +361,8 @@ export const SPECIES = {
     feet: 'hoof',
     tail: 'long',
     quad: 1,
-    c1: '#8f8cba',
-    c2: '#ee8aa2',
+    c1: COAT.grey,
+    c2: SECOND.pink,
   }),
   croc: sp({
     name: 'Croc',
@@ -400,8 +376,8 @@ export const SPECIES = {
     tail: 'thick',
     quad: 1,
     coat: 'belly',
-    c1: '#4fa056',
-    c2: '#cfe08a',
+    c1: COAT.green,
+    c2: SECOND.lime,
   }),
   moose: sp({
     name: 'Moose',
@@ -416,8 +392,8 @@ export const SPECIES = {
     feet: 'hoof',
     tail: 'stub',
     quad: 1,
-    c1: '#8a5a40',
-    c2: '#f6e3c0',
+    c1: COAT.brown,
+    c2: SECOND.bone,
   }),
   hedge: sp({
     name: 'Hedgehog',
@@ -430,8 +406,8 @@ export const SPECIES = {
     tail: 'none',
     quad: 1,
     coat: 'belly',
-    c1: '#b8845a',
-    c2: '#f3dcae',
+    c1: COAT.tan,
+    c2: SECOND.bone,
   }),
   dachs: sp({
     name: 'Dachshund',
@@ -445,8 +421,8 @@ export const SPECIES = {
     feet: 'pad',
     tail: 'stub',
     quad: 1,
-    c1: '#a8643c',
-    c2: '#f6e3c0',
+    c1: COAT.brown,
+    c2: SECOND.bone,
   }),
   crab: sp({
     name: 'Crab',
@@ -459,8 +435,8 @@ export const SPECIES = {
     feet: 'crab',
     tail: 'none',
     quad: 1,
-    c1: '#e8505c',
-    c2: '#ffc4dc',
+    c1: COAT.red,
+    c2: SECOND.rose,
   }),
   bat: sp({
     name: 'Bat',
@@ -473,8 +449,8 @@ export const SPECIES = {
     head: 'point',
     feet: 'pad',
     tail: 'none',
-    c1: '#7a6a9c',
-    c2: '#d3a8f5',
+    c1: COAT.purple,
+    c2: SECOND.lilac,
   }),
   chicken: sp({
     name: 'Chicken',
@@ -487,8 +463,8 @@ export const SPECIES = {
     head: 'beak',
     feet: 'web',
     tail: 'feather',
-    c1: '#e8a45a',
-    c2: '#e8505c',
+    c1: COAT.ginger,
+    c2: SECOND.red,
   }),
   zebra: sp({
     name: 'Zebra',
@@ -503,8 +479,8 @@ export const SPECIES = {
     tail: 'long',
     quad: 1,
     coat: 'stripe',
-    c1: '#f1ece4',
-    c2: '#3e3454',
+    c1: COAT.white,
+    c2: SECOND.dark,
   }),
   leopard: sp({
     name: 'Leopard',
@@ -520,8 +496,8 @@ export const SPECIES = {
     tail: 'long',
     quad: 1,
     coat: 'spots',
-    c1: '#e8b86a',
-    c2: '#f6e3c0',
+    c1: COAT.gold,
+    c2: SECOND.bone,
   }),
   tapir: sp({
     name: 'Tapir',
@@ -537,8 +513,8 @@ export const SPECIES = {
     tail: 'none',
     quad: 1,
     coat: 'band',
-    c1: '#3a3048',
-    c2: '#dcdcec',
+    c1: COAT.black,
+    c2: SECOND.mist,
   }),
 };
 /** The names of the starting animals. */
@@ -581,13 +557,14 @@ export const LAB_KEYS = Object.keys(LAB);
 export const LAB_ROUND = 3;
 
 /**
- * A first-generation mount of a species or a lab escapee (a goose for an unknown key).
+ * A first-generation mount of a species or a lab escapee (a goose for an unknown key). It is purebred: both
+ * copies of every gene are the same, so it carries nothing hidden.
  * @param {string} key
  * @returns {Genome}
  */
 export function starter(key) {
-  if (Object.hasOwn(LAB, key)) return { ...LAB[key], gen: 1 };
-  return { ...SPECIES[Object.hasOwn(SPECIES, key) ? key : 'goose'], gen: 1 };
+  const species = LAB[key] || SPECIES[Object.hasOwn(SPECIES, key) ? key : 'goose'];
+  return { ...species, gen: 1, dna: encodeDna(purebred(species)) };
 }
 
 /** With less leg than this a mount is a slug: it glides on its belly. */
@@ -630,20 +607,6 @@ export function hashStr(str) {
   return h >>> 0;
 }
 
-/**
- * Mix two "#rrggbb" colours: `weight` of a, the rest of b.
- * @param {string} a
- * @param {string} b
- * @param {number} weight
- */
-function hexMix(a, b, weight) {
-  const channels = [1, 3, 5].map((i) => {
-    const mixed = parseInt(a.slice(i, i + 2), 16) * weight + parseInt(b.slice(i, i + 2), 16) * (1 - weight);
-    return Math.round(mixed).toString(16).padStart(2, '0');
-  });
-  return '#' + channels.join('');
-}
-
 // ------------------------------------------------------------------ breeding
 /** The longest name a mount can have. */
 const NAME_LENGTH = 9;
@@ -681,107 +644,55 @@ export function blendName(a, b) {
   return name.slice(0, 7) + 'ox';
 }
 
-/** How a child's gene is made: somewhere between the parents (the share of parent a), plus a little drift. */
-const INHERIT_SHARE = [0.15, 0.85];
-const DRIFT = 0.07;
-/** One gene per child jumps by this much, mostly upward. */
-const JUMP = [0.2, 0.4];
-const JUMP_UP_CHANCE = 0.7;
-/** The child's coat colour is a mix of the parents', with this share of parent a. */
-const COAT_SHARE = [0.25, 0.75];
-
 /**
- * One gene of a child: somewhere between the parents, plus a little drift, plus `jump`.
- * @param {ReturnType<typeof rng>} R
- * @param {number} fromA
- * @param {number} fromB
- * @param {(R: ReturnType<typeof rng>) => number} [jump]  given for the gene that jumps
+ * The two copies of every gene of a mount: read from its dna, or, for a mount without (valid) dna, those of a
+ * purebred animal that looks like it.
+ * @param {Partial<Record<keyof Genome, unknown>>} genome
  */
-function inherit(R, fromA, fromB, jump) {
-  const share = R.range(INHERIT_SHARE[0], INHERIT_SHARE[1]);
-  const value = fromA * share + fromB * (1 - share) + R.range(-DRIFT, DRIFT);
-  return r2(clamp(jump ? value + jump(R) : value));
-}
-
-/** The jump of a body gene: mostly up, sometimes down. @param {ReturnType<typeof rng>} R */
-const bodyJump = (R) => (R.chance(JUMP_UP_CHANCE) ? R.range(JUMP[0], JUMP[1]) : -R.range(JUMP[0], JUMP[1]));
-/** The jump of a bionic gene: machine parts catch on, so always up. @param {ReturnType<typeof rng>} R */
-const bionicJump = (R) => R.range(JUMP[0], JUMP[1]);
+const allelesOf = (genome) => decodeDna(genome.dna) || purebred(genome);
 
 /**
- * The bionic genes of a child. They are inherited like any other gene, but only where a parent has the part:
- * drift and jumps never put a machine on an animal whose parents have none. Of the parts the parents do have,
- * one jumps up. Old genomes without these genes count as having none.
- * @param {ReturnType<typeof rng>} R
- * @param {Genome} a
- * @param {Genome} b
- * @returns {Record<string, number>}
- */
-function inheritBionics(R, a, b) {
-  const carried = BIONIC_GENES.filter((key) => a[key] > 0 || b[key] > 0);
-  const jumping = carried.length ? R.pick(carried) : null;
-  /** @type {Record<string, number>} */
-  const genes = {};
-  for (const key of BIONIC_GENES) {
-    const jump = key === jumping ? bionicJump : undefined;
-    genes[key] = carried.includes(key) ? inherit(R, a[key] || 0, b[key] || 0, jump) : 0;
-  }
-  return genes;
-}
-
-/**
- * The child of two mounts. Every number lands somewhere between the parents and drifts a little; one gene per
- * child jumps (that is where horns on a goose come from). Either/or parts come from one parent or the other.
- * Bionic genes come last and only from a bionic parent, so two animals of flesh and bone have the child they
- * always had. Same parents and seed, same child.
+ * The child of two mounts: for every gene it gets one of the two copies of each parent, and shows what is
+ * dominant (see joust-genes.js). The parents' dna decides, not what they look like. Machine parts only come
+ * from a parent that has them. Same parents and seed, same child.
  * @param {Genome} a
  * @param {Genome} b
  * @param {number} [seed]
  * @returns {Genome}
  */
 export function breed(a, b, seed = 1) {
-  const R = rng(seed);
-  /** @type {Record<string, string | number>} */
-  const child = { name: blendName(a.name, b.name), gen: Math.max(a.gen || 1, b.gen || 1) + 1 };
-  const jumping = R.pick(BODY_GENES);
-  for (const key of BODY_GENES)
-    child[key] = inherit(R, a[key], b[key], key === jumping ? bodyJump : undefined);
-  for (const key of PART_KEYS) child[key] = R.chance(0.5) ? a[key] : b[key];
-  child.c1 = hexMix(a.c1, b.c1, R.range(COAT_SHARE[0], COAT_SHARE[1]));
-  child.c2 = R.chance(0.5) ? a.c2 : b.c2;
-  Object.assign(child, inheritBionics(R, a, b));
-  return /** @type {Genome} */ (child);
+  const alleles = cross(allelesOf(a), allelesOf(b), rng(seed));
+  return {
+    name: blendName(a.name, b.name),
+    gen: Math.max(a.gen || 1, b.gen || 1) + 1,
+    ...express(alleles),
+    dna: encodeDna(alleles),
+  };
 }
 
 /**
- * A genome from anywhere made safe: numbers clamped, parts from the lists.
+ * A genome from anywhere made safe. Its dna is the truth: what shows is worked out from it again, whatever
+ * the genome claims to look like. Without valid dna it becomes a purebred animal of the looks it claims, with
+ * numbers clamped, parts from the lists and colours from the palettes.
  * @param {Partial<Record<keyof Genome, unknown>>} [g]
  * @returns {Genome}
  */
 export function cleanGenome(g = {}) {
-  /** @type {Record<string, string | number>} */
-  const out = {
+  const alleles = allelesOf(g);
+  return {
     name: String(g.name || 'Beast').slice(0, NAME_LENGTH),
     // gen may be anything; Math.round turns what is not a number into NaN, and NaN into generation 1
     gen: clamp(Math.round(/** @type {number} */ (g.gen)) || 1, 1, 99),
+    ...express(alleles),
+    dna: encodeDna(alleles),
   };
-  for (const key of GENES) {
-    const value = g[key];
-    out[key] = r2(clamp(typeof value === 'number' && Number.isFinite(value) ? value : 0));
-  }
-  for (const key of PART_KEYS) {
-    /** @type {(string | number)[]} */
-    const list = PARTS[key];
-    const value = /** @type {string | number} */ (g[key]);
-    out[key] = list.includes(value) ? value : list[0];
-  }
-  for (const key of /** @type {const} */ (['c1', 'c2'])) {
-    // the test turns whatever it is given into a string first
-    const value = /** @type {string} */ (g[key]);
-    out[key] = /^#[0-9a-f]{6}$/i.test(value) ? value : '#cccccc';
-  }
-  return /** @type {Genome} */ (out);
 }
+
+/**
+ * The traits a mount carries without showing them (see carried() in joust-genes.js): none for a purebred.
+ * @param {Pick<Genome, 'dna'>} genome
+ */
+export const carriedBy = (genome) => carried(decodeDna(genome.dna));
 
 // ------------------------------------------------------------------ shape and stats
 /**

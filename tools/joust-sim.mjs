@@ -1,13 +1,20 @@
 // Balance report for Tiny Joust.   node tools/joust-sim.mjs
-// Three questions: do the starting animals each win a fair share, after a few rounds of random breeding does
-// any single gene decide everything, and do the lab escapees (who bring the machine parts in from round 3 on)
-// make their descendants too strong or too weak?
+// Three questions: do the starting animals each win a fair share, after a few rounds of breeding does any
+// single gene decide everything, and do the lab escapees (who bring the machine parts in from round 3 on) make
+// their descendants too strong or too weak?
+//
+// The bred mounts come from whole games played at random: a table of players starts on random animals, and
+// before each later round everybody breeds with another player's mount or a wild partner, as in the game
+// (hidden traits only come back when two carriers meet, so it matters who breeds with whom). A gene counts
+// for a mount when it shows: the duel does not read hidden copies.
 import {
   resolveDuel,
   duelPoints,
   breed,
   starter,
+  wildPartners,
   SPECIES_KEYS,
+  LAB,
   LAB_KEYS,
   LAB_ROUND,
   GENES,
@@ -20,9 +27,9 @@ const MAX_POINTS = 3;
 const SEED_RANGE = 1e9;
 /** A gene counts as "a lot of it" above this value. */
 const HIGH_GENE = 0.5;
-/** A mongrel is a starting animal crossed with up to this many others: one cross per round after the first. */
-const MAX_CROSSES = 4;
-/** From round LAB_ROUND on one of the three wild partners is a lab escapee; this share of the players takes it. */
+/** A simulated game: this many players, rounds and wild partners per round (see JOUST in src/games/joust.js). */
+const TABLE = { players: 6, rounds: 5, wild: 3 };
+/** From round LAB_ROUND on one of the wild partners is a lab escapee; this share of the players takes it. */
 const LAB_SHARE = 1 / 3;
 
 /** Add what one side won in one duel to a tally of { won, possible } by key. */
@@ -40,9 +47,48 @@ function percentages(tally) {
 }
 
 /**
- * Play n duels between starting animals and n between mongrels. Returns percentages: `outcome` how duels end,
- * `starter` the share of the possible points each starting animal wins, `gene` the same for mounts with a lot
- * of each gene, `lab` the same for mounts with each lab escapee among their ancestors.
+ * One game at a random table: the mounts that meet in each round after the first, as pairs. Every mount comes
+ * with the names of the lab escapees among its ancestors.
+ * @param {ReturnType<typeof rng>} R
+ * @returns {{ genome: object, labs: Set<string> }[][]}
+ */
+function tableDuels(R) {
+  let herd = Array.from({ length: TABLE.players }, () => ({
+    genome: starter(R.pick(SPECIES_KEYS)),
+    labs: new Set(),
+  }));
+  const duels = [];
+  for (let round = 2; round <= TABLE.rounds; round++) {
+    const wild = wildPartners(R, round, TABLE.wild).map((genome) => ({
+      genome,
+      labs: new Set(LAB_KEYS.filter((key) => LAB[key].name === genome.name)),
+    }));
+    const escapee = round >= LAB_ROUND ? wild.pop() : null;
+    // everybody breeds with this round's parents: the lab escapee, another player's mount or a wild animal
+    herd = herd.map((mine) => {
+      const others = [...herd.filter((other) => other !== mine), ...wild];
+      const partner = escapee && R.chance(LAB_SHARE) ? escapee : R.pick(others);
+      return {
+        genome: breed(mine.genome, partner.genome, R.int(SEED_RANGE)),
+        labs: new Set([...mine.labs, ...partner.labs]),
+      };
+    });
+    // and then meets somebody at random
+    const order = [...herd];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = R.int(i + 1);
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    for (let i = 0; i + 1 < order.length; i += 2) duels.push([order[i], order[i + 1]]);
+  }
+  return duels;
+}
+
+/**
+ * Play n duels between starting animals and n between bred mounts. Returns percentages: `outcome` how duels
+ * end, `starter` the share of the possible points each starting animal wins, `gene` the same for mounts that
+ * show a lot of each gene, `lab` the same for mounts with each lab escapee among their ancestors;
+ * and `samples`: how many mounts each line of `gene` and `lab` was counted over.
  */
 export function survey(n = 20000, seed = 7) {
   const R = rng(seed);
@@ -60,36 +106,35 @@ export function survey(n = 20000, seed = 7) {
     record(bySpecies, b, points[1]);
   }
 
-  // later rounds: mongrels, as they would be after round 2, 3, 4 or 5. The cross made before round `round` can
-  // be with a lab escapee once that round has one on offer. Returns the mount and the lab escapees in its line.
-  const mongrel = () => {
-    let genome = starter(R.pick(SPECIES_KEYS));
-    const labs = new Set();
-    const lastRound = 2 + R.int(MAX_CROSSES);
-    for (let round = 2; round <= lastRound; round++) {
-      const fromLab = round >= LAB_ROUND && R.chance(LAB_SHARE);
-      const partner = R.pick(fromLab ? LAB_KEYS : SPECIES_KEYS);
-      if (fromLab) labs.add(partner);
-      genome = breed(genome, starter(partner), R.int(SEED_RANGE));
-    }
-    return { genome, labs };
-  };
-  // for every gene, the score of the mounts that have a lot of it; for every lab escapee, of its descendants
+  // later rounds: for every gene, the score of the mounts that show a lot of it; for every lab escapee, of
+  // its descendants
   const byGene = {};
   const byLab = {};
-  for (let i = 0; i < n; i++) {
-    const sides = [mongrel(), mongrel()];
-    const points = duelPoints(resolveDuel(sides[0].genome, sides[1].genome, R.int(SEED_RANGE)).outcome);
-    sides.forEach(({ genome, labs }, side) => {
-      for (const gene of GENES) {
-        if (genome[gene] > HIGH_GENE) record(byGene, gene, points[side]);
-      }
-      for (const lab of labs) record(byLab, lab, points[side]);
-    });
+  let played = 0;
+  while (played < n) {
+    for (const sides of tableDuels(R)) {
+      const points = duelPoints(resolveDuel(sides[0].genome, sides[1].genome, R.int(SEED_RANGE)).outcome);
+      played++;
+      sides.forEach(({ genome, labs }, side) => {
+        for (const gene of GENES) {
+          if (genome[gene] > HIGH_GENE) record(byGene, gene, points[side]);
+        }
+        for (const lab of labs) record(byLab, lab, points[side]);
+      });
+    }
   }
 
   for (const key of Object.keys(outcome)) outcome[key] = +outcome[key].toFixed(1);
-  return { outcome, starter: percentages(bySpecies), gene: percentages(byGene), lab: percentages(byLab) };
+  const samples = Object.fromEntries(
+    Object.entries({ ...byGene, ...byLab }).map(([key, row]) => [key, row.possible / MAX_POINTS]),
+  );
+  return {
+    outcome,
+    starter: percentages(bySpecies),
+    gene: percentages(byGene),
+    lab: percentages(byLab),
+    samples,
+  };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) console.log(JSON.stringify(survey(), null, 1));

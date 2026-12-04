@@ -23,7 +23,18 @@ import {
   LANCE,
   SHOULDER,
 } from '../shared/joust-model.js';
-import { ui, panel, pose, sync, preview, verdict, cellCount, LANCE_CARRY } from './joust.ui.js';
+import {
+  ui,
+  panel,
+  pose,
+  sync,
+  preview,
+  verdict,
+  cellCount,
+  carriedShort,
+  carriedLine,
+  LANCE_CARRY,
+} from './joust.ui.js';
 
 /** @typedef {import('../shared/joust-types.js').Frame} Frame */
 /** @typedef {import('../shared/joust-types.js').JoustState} JoustState */
@@ -45,6 +56,7 @@ import { ui, panel, pose, sync, preview, verdict, cellCount, LANCE_CARRY } from 
  * A word from the stage kit (lib/kit.js word()): a container of letter sprites.
  * @typedef {Container & {
  *   textWidth: number,
+ *   ox: number,
  *   setText(text: string): Word,
  *   setColor(color: string): Word,
  *   setOrigin(x: number): Word,
@@ -184,6 +196,13 @@ const TEXT_CREAM = '#fff3dc';
 const TEXT_YELLOW = '#ffd84d';
 const TEXT_ON_GREEN = '#0b4d36';
 const TEXT_FADED = '#9a8fa8';
+/**
+ * What a mount carries hidden is written small and greyed: letters this high (mm) in the grid of partners, one
+ * word per line this far apart, and at most this many lines; hidden colours are dots of this radius.
+ */
+const CARRIED = { size: 1.6, step: 1.9, lines: 3, dot: 0.75, colour: '#c9c2d3' };
+/** The line under the name of the mount on show: its letters are this high, and about this wide for their height. */
+const CARRIED_LINE = { size: 1.9, letterWidth: 0.6, colour: '#ddd6e6' };
 
 /**
  * Where things are on the table for this many lanes.
@@ -903,7 +922,7 @@ function showMount(hud, fitting, child, floor) {
   const height = Math.max(shape.top, shape.seatY + room.back) + 2;
   const left = 2;
   const right = view.dw * 0.63;
-  const zoom = Math.min(FITTING_MAX_ZOOM, (floor - 27) / height, (right - left) / (behind + ahead));
+  const zoom = Math.min(FITTING_MAX_ZOOM, (floor - 28) / height, (right - left) / (behind + ahead));
   // in the middle of that space
   const centreX = (left + right) / 2 + ((behind - ahead) / 2) * zoom;
   const groundY = floor - 3;
@@ -918,6 +937,7 @@ function showMount(hud, fitting, child, floor) {
 
   hud.label('kid', 3 + view.dw * 0.3, 20, child.name.toUpperCase(), 3.6, TEXT_CREAM);
   if (s.round <= 1) hud.label('gen', 3 + view.dw * 0.3, 24.2, 'pick your animal', 2.2, TEXT_DARK);
+  else drawCarriedLine(hud, child, 3 + view.dw * 0.3, 23.5, right - left);
 
   const barX = view.dw * 0.66;
   const barWidth = view.dw - barX - 3;
@@ -936,6 +956,42 @@ function showMount(hud, fitting, child, floor) {
 }
 
 /**
+ * Under the name of the mount on show: what it carries hidden, in words, and its hidden colours as dots.
+ * @param {Hud} hud
+ * @param {Genome} genome
+ * @param {number} centreX
+ * @param {number} y
+ * @param {number} width  the room there is
+ */
+function drawCarriedLine(hud, genome, centreX, y, width) {
+  const { size, letterWidth, colour } = CARRIED_LINE;
+  const swatches = carriedShort(genome, 0).swatches;
+  const dotsWidth = swatches.length * CARRIED.dot * 3;
+  const line = carriedLine(genome, Math.floor((width - dotsWidth) / (size * letterWidth)));
+  if (!line && !swatches.length) return;
+  const text = hud.label('carried', centreX - dotsWidth / 2, y, line || 'carries', size, colour);
+  swatches.forEach((swatch, i) => {
+    const x = centreX - dotsWidth / 2 + text.textWidth / 2 + CARRIED.dot * (2 + 3 * i);
+    drawSwatch(hud, x, y + 0.2, swatch);
+  });
+}
+
+/**
+ * A hidden colour: a small dot with a dark rim.
+ * @param {Hud} hud
+ * @param {number} x
+ * @param {number} y
+ * @param {string} colour
+ */
+function drawSwatch(hud, x, y, colour) {
+  hud.g
+    .fillStyle(hex(colour), 1)
+    .fillCircle(x, y, CARRIED.dot)
+    .lineStyle(0.3, hex(INK), 1)
+    .strokeCircle(x, y, CARRIED.dot);
+}
+
+/**
  * The grid on the knight tab: one cell per part of the look, showing the shape it has now.
  * @param {Hud} hud
  * @param {Panel} controls
@@ -951,7 +1007,9 @@ function drawKnightParts(hud, controls) {
 }
 
 /**
- * The grid on the mount tab: one cell per animal to start on or partner to breed with.
+ * The grid on the mount tab: one cell per animal to start on or partner to breed with. What an animal carries
+ * without showing it stands beside it, small and greyed: a word per hidden feature or coat (wings, stripes),
+ * a dot per hidden colour. That is what it can still give a child.
  * @param {Hud} hud
  * @param {Panel} controls
  */
@@ -960,17 +1018,20 @@ function drawPartners(hud, controls) {
   const mine = f.state.mounts[f.me];
   const first = controls.cells[0];
   const iconZoom = Math.min((first.w - 2) / 50, (first.h - 4) / 48);
+  const carriedLines = Math.max(1, Math.min(CARRIED.lines, Math.floor((first.h - 4.6) / CARRIED.step)));
   ui.opts.forEach((option, i) => {
     const cell = controls.cells[i];
     // the partner; for "keep", the mount I have
     const shown = option.g || mine || option.child;
     const zoom = Math.min(iconZoom, (cell.h - 4.5) / (geom(shown).top + 1));
     const centreX = cell.x + cell.w / 2;
+    const hidden = carriedShort(shown, carriedLines);
     hud.box(cell, ui.sel === option.key);
+    // the words stand on the right, so the animal moves over to the left
     scene.joust.icons[i]
       .setTexture(A.mountTexture(scene, shown), 0)
       .setScale(zoom)
-      .setPosition(centreX - 3 * zoom, cell.y + cell.h - 3.6);
+      .setPosition(hidden.words.length ? cell.x + cell.w * 0.36 : centreX - 3 * zoom, cell.y + cell.h - 3.6);
     hud.label(
       'o' + i,
       centreX,
@@ -979,6 +1040,14 @@ function drawPartners(hud, controls) {
       2.1,
       option.color || TEXT_LIGHT,
     );
+    hidden.words.forEach((text, line) => {
+      const y = cell.y + 1.5 + line * CARRIED.step;
+      const label = hud.label(`c${i}_${line}`, cell.x + cell.w - 1.5, y, text, CARRIED.size, CARRIED.colour);
+      if (label.ox !== 1) label.setOrigin(1);
+    });
+    hidden.swatches.forEach((swatch, j) => {
+      drawSwatch(hud, cell.x + 2 + j * CARRIED.dot * 3, cell.y + 1.8, swatch);
+    });
   });
 }
 

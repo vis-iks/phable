@@ -7,6 +7,7 @@ import {
   sync,
   preview,
   cellCount,
+  carriedLine,
   pointer as uiPointer,
   hint as uiHint,
   LANCE_CARRY,
@@ -174,5 +175,7 @@ function drawControls(ctx, f, device) {
       device.w / 2,
       controls.top - 5,
     );
+    // what the child would carry hidden: the traits that can come back in its own children
+    if (s.round > 1) ctx.fillText(carriedLine(child, 40), device.w / 2, controls.top - 1.5);
   }
 }

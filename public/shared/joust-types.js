@@ -35,8 +35,29 @@
  */
 /**
  * A mount: a species or any child of any pairing. gen counts generations (1 for a starting animal).
- * @typedef {Species & { gen: number }} Genome
+ * The genes, parts and colours are what shows (the phenotype): the painter and the duel read only those.
+ * dna is the genotype they follow from: two copies of every gene as one short string (see joust-genes.js).
+ * @typedef {Species & { gen: number, dna: string }} Genome
  */
+
+// ---------------------------------------------------------------- inheritance (joust-genes.js)
+
+/** Everything a mount has two copies of: the genes, the parts and the two colours. @typedef {GeneKey | PartKey | 'c1' | 'c2'} LocusKey */
+/**
+ * One copy of a gene: a number 0..1 for a gene (0: the feature is not there), a value from PARTS for a part,
+ * the name of a colour for c1 and c2.
+ * @typedef {number | string} Allele
+ */
+/** A genotype: the two copies of every gene, one from each parent. @typedef {Record<LocusKey, [Allele, Allele]>} Alleles */
+/**
+ * A trait a mount carries without showing it.
+ * @typedef {Object} Carried
+ * @property {LocusKey} key  the gene
+ * @property {'feature' | 'part' | 'colour'} kind
+ * @property {string} label  a word or two for the fitting room: "wings", "stripes", "beak head"
+ * @property {string} [colour]  "#rrggbb", for a hidden colour
+ */
+/** The seeded random numbers of src/engine/rng.js. @typedef {ReturnType<typeof import('../../src/engine/rng.js').rng>} Random */
 
 /**
  * The shape of a mount in art pixels (x forward from the middle, y up from the ground). See geom() in the model.

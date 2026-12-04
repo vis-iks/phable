@@ -2,15 +2,16 @@
 // What of a mount is drawn, and where. Three rules keep the picture readable at forty pixels:
 //
 //   1. A feature is clearly there or it is not drawn. Every feature has a gene value from which it shows
-//      (SHOW[feature].from) and a least size it is then drawn at (SHOW[feature].least): no stubs. An animal
-//      that would show fewer than three features this way keeps its strongest ones all the same (KEEP).
+//      (SHOW[feature].from) and a least size it is then drawn at (SHOW[feature].least): no stubs. Breeding
+//      hands features on whole or not at all (see shared/joust-genes.js), so this only ever hides what was
+//      written down small on purpose.
 //   2. One feature per place. A mount has a few places (PLACES); when several features want the same one, the
 //      one with the most gene gets it, and the others move to their second position (see shownFeatures) or
 //      are not drawn.
 //   3. The knight has his own space (riderSpace): what grows on the mount stays out of it.
 //
 // Looks only. The duel reads the genes themselves (stats() in the model), and the bars of the fitting room
-// show what a hidden gene still does. Pure functions, no canvas: the painter (extras.js, bionic.js, mount.js)
+// show what a feature that lost its place still does. Pure functions, no canvas: the painter (extras.js, bionic.js, mount.js)
 // and through it the live parts (parts.js) draw from what this file says.
 import { PX, SPIRAL, bionic, geom, isSlug, isWheeled, spiralShell } from '../../shared/joust-model.js';
 import { SEAT_HEIGHT, knightScale } from './rig.js';
@@ -26,8 +27,8 @@ import { SEAT_HEIGHT, knightScale } from './rig.js';
 /**
  * From which gene value each feature is drawn, and the least size it is drawn at (as a gene value: a mount
  * with 0.3 of horns is drawn with the horns of one with 0.5). `from` is low enough that no starting animal
- * loses what it is known for (a tapir its snout, a croc its ridge) and that a weapon that matters in the duel
- * is not hidden; a giraffe's knobs (0.12) go.
+ * loses what it is known for (a tapir its snout, a croc its ridge, a giraffe its knobs) and that a weapon that
+ * matters in the duel is not hidden.
  * @type {Record<Feature, { from: number, least: number }>}
  */
 export const SHOW = {
@@ -127,19 +128,6 @@ export function underOf(genome) {
   return genome.spring > MIN_SPRING ? 'springs' : 'legs';
 }
 
-/** The place each feature wants. Ears have their own, beside whatever is on top of the head. */
-const PLACE_OF = /** @type {Record<Feature, keyof typeof PLACES | null>} */ ({ ears: null });
-for (const [place, wanting] of Object.entries(PLACES)) {
-  for (const feature of wanting) PLACE_OF[feature] = /** @type {keyof typeof PLACES} */ (place);
-}
-
-/**
- * An animal keeps its strongest features: when fewer than KEEP.count show by their thresholds, the strongest
- * of the others are drawn too, at their least size, as long as the gene is at least KEEP.from and the place
- * is free. So the grandchild of a goat still has horns to show for it.
- */
-export const KEEP = { count: 3, from: 0.1 };
-
 /**
  * Everything that is drawn of this mount, after thresholds and places. The second positions:
  *   ears     next to horns or antlers they are tucked: drawn short, as part of the head
@@ -158,14 +146,9 @@ export function shownFeatures(genome) {
   /** @type {Record<string, number>} */
   const sizes = {};
   for (const feature of features) sizes[feature] = 0;
-  const spiralKind = isSlug(genome) || genome.head === 'stalk';
-  /** @type {Set<string>} */
-  const taken = new Set();
   for (const [place, wanting] of Object.entries(PLACES)) {
     const winner = place === 'back' && spiralShell(genome) ? 'shell' : winnerOf(genome, wanting);
-    if (!winner) continue;
-    sizes[winner] = shownSize(winner, genome[winner]);
-    taken.add(place);
+    if (winner) sizes[winner] = shownSize(winner, genome[winner]);
   }
   sizes.ears = shownSize('ears', genome.ears);
   const elephant = sizes.trunk > ELEPHANT_TRUNK;
@@ -173,22 +156,6 @@ export function shownFeatures(genome) {
   if (!sizes.trunk && (sizes.nose || sizes.tusk)) {
     sizes.nose = shownSize('nose', genome.nose);
     sizes.tusk = shownSize('tusk', genome.tusk);
-  }
-
-  // the strongest of what is left, while the animal shows fewer than it may keep
-  let count = features.filter((feature) => sizes[feature] > 0).length;
-  const weak = features
-    .filter(
-      (feature) => !sizes[feature] && genome[feature] >= KEEP.from && genome[feature] < SHOW[feature].from,
-    )
-    .sort((a, b) => genome[b] - genome[a]);
-  for (const feature of weak) {
-    if (count >= KEEP.count) break;
-    const place = PLACE_OF[feature];
-    if ((place && taken.has(place)) || (feature === 'shell' && spiralKind)) continue;
-    sizes[feature] = SHOW[feature].least;
-    if (place) taken.add(place);
-    count++;
   }
 
   const headTopTaken = sizes.horns > 0 || sizes.antler > 0;

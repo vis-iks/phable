@@ -26,7 +26,9 @@ import {
   GENES,
   BIONIC_GENES,
   PARTS,
+  SPECIES,
   SPECIES_KEYS,
+  carriedBy,
   LAB,
   LAB_KEYS,
   LAB_ROUND,
@@ -36,6 +38,17 @@ import {
   LOOK,
   LOOK_KEYS,
 } from '../public/shared/joust-model.js';
+import {
+  COAT_COLOURS,
+  SECOND_COLOURS,
+  DOMINANCE,
+  DNA_LENGTH,
+  FEATURE_GENES as FEATURES,
+  decodeDna,
+  express,
+} from '../public/shared/joust-genes.js';
+import { carriedLine, carriedShort } from '../public/games/joust.ui.js';
+import { DEMO_PAIRS, inheritanceDemo } from '../public/games/joust-art/sheet.js';
 import { rng } from '../src/engine/rng.js';
 
 /** Server time advances by this much per tick in these tests, ms. */
@@ -85,7 +98,27 @@ function until(room, phase, max = 90000) {
   return room.state.phase === phase;
 }
 
-test('joust model: a child is deterministic, stays in range, sits between its parents apart from one jump, and takes parts from a parent', () => {
+/** Whether a mount shows a feature. */
+const has = (genome, gene) => genome[gene] > 0;
+/** The labels of what a mount carries hidden. */
+const carriedLabels = (genome) => carriedBy(genome).map((trait) => trait.label);
+/** Children of two mounts, one per seed. */
+const litter = (a, b, count, firstSeed = 1) =>
+  Array.from({ length: count }, (_, i) => breed(a, b, firstSeed + i));
+
+test('joust inheritance: starting animals and lab escapees are purebred, and a child is deterministic and named after both parents', () => {
+  for (const key of [...SPECIES_KEYS, ...LAB_KEYS]) {
+    const genome = starter(key);
+    const alleles = decodeDna(genome.dna);
+    assert.equal(genome.dna.length, DNA_LENGTH);
+    for (const [gene, [first, second]] of Object.entries(alleles))
+      assert.equal(first, second, `${key}: ${gene}`);
+    assert.deepEqual(carriedBy(genome), [], `${key} carries nothing hidden`);
+    // what shows is exactly what the dna says, and what the species was written down as
+    assert.deepEqual(cleanGenome(genome), genome);
+    assert.deepEqual({ ...express(alleles), name: genome.name }, { ...(SPECIES[key] || LAB[key]) });
+  }
+
   const goose = starter('goose');
   const goat = starter('goat');
   const child = breed(goose, goat, 11);
@@ -93,36 +126,178 @@ test('joust model: a child is deterministic, stays in range, sits between its pa
   assert.notDeepEqual(child, breed(goose, goat, 12));
   assert.equal(child.gen, 2);
   assert.equal(child.name, blendName('Goose', 'Goat'));
-  let outside = 0;
-  for (const gene of GENES) {
-    assert.ok(child[gene] >= 0 && child[gene] <= 1, gene);
-    const low = Math.min(goose[gene], goat[gene]) - 0.08;
-    const high = Math.max(goose[gene], goat[gene]) + 0.08;
-    if (child[gene] < low || child[gene] > high) outside++;
-  }
-  assert.ok(outside <= 1, `${outside} genes jumped`);
-  for (const part of Object.keys(PARTS)) {
-    assert.ok(child[part] === goose[part] || child[part] === goat[part], part);
-  }
-  assert.match(child.c1, /^#[0-9a-f]{6}$/);
+  assert.deepEqual(breed(child, starter('pig'), 3).gen, 3);
 
-  // thirty generations stay sane
+  // thirty generations stay sane, and small on the wire
   let descendant = goose;
   for (let i = 0; i < 30; i++)
     descendant = breed(descendant, starter(SPECIES_KEYS[i % SPECIES_KEYS.length]), i);
   assert.deepEqual(cleanGenome(descendant), descendant);
   assert.ok(descendant.name.length <= 9);
   assert.ok(geom(descendant).top < 67, 'fits the sprite');
+  assert.match(descendant.c1, /^#[0-9a-f]{6}$/);
+  assert.ok(JSON.stringify(descendant).length < 520, 'a mount stays small in the public state');
 });
 
-test('joust model: genomes from anywhere are cleaned; stats follow the genes (legs: tall and fast, shell: slow, horns: gore)', () => {
-  const junk = cleanGenome({ legs: 9, neck: 'x', head: 'dragon', c1: 'red', name: 'A'.repeat(40) });
+test('joust inheritance: a first cross shows the dominant traits and carries the recessive ones', () => {
+  // a goose has wings (recessive), a white coat (recessive) and a beak (dominant); a goat has horns (dominant)
+  const children = litter(starter('goose'), starter('goat'), 300);
+  // the first cross is uniform: apart from the body shape, which varies a little, and the odd mutation,
+  // the children are all alike
+  const looks = (genome) =>
+    JSON.stringify([FEATURES.map((gene) => genome[gene]), genome.head, genome.c1, carriedLabels(genome)]);
+  const tally = new Map();
+  for (const child of children) tally.set(looks(child), (tally.get(looks(child)) || 0) + 1);
+  const [commonest, count] = [...tally].sort((a, b) => b[1] - a[1])[0];
+  assert.ok(count > 240, `${count}/300 first crosses look the same`);
+  const typical = children.find((child) => looks(child) === commonest);
+  assert.equal(typical.horns, 0.85, 'the horns are whole: the size the goat had');
+  assert.equal(typical.wing, 0, 'no wings');
+  assert.ok(carriedLabels(typical).includes('wings'), 'but it carries them');
+  assert.equal(typical.head, 'beak');
+  assert.equal(typical.quad, 1);
+  assert.equal(typical.c1, starter('goat').c1, 'silver over white, and no mix of the two');
+  assert.ok(carriedLabels(typical).includes('muzzle head'));
+  assert.ok(
+    carriedBy(typical).some((trait) => trait.key === 'c1' && trait.label === 'white' && trait.colour),
+  );
+
+  // body shape blends: the legs are between the parents', near the middle (and a little toward the longer)
+  for (const child of children) {
+    assert.ok(child.legs >= 0.4 && child.legs <= 0.55, `legs ${child.legs}`);
+    for (const gene of GENES) assert.ok(child[gene] >= 0 && child[gene] <= 1, gene);
+  }
+
+  // stripes and plain: plain shows, stripes ride along; black over brown
+  const mule = breed(starter('zebra'), starter('moose'), 3);
+  assert.equal(mule.coat, 'plain');
+  assert.equal(mule.c1, starter('moose').c1);
+  assert.ok(carriedLabels(mule).includes('stripes'));
+  assert.equal(breed(starter('ostrich'), starter('moose'), 3).c1, starter('ostrich').c1);
+});
+
+test('joust inheritance: two carriers have the hidden trait back in about a quarter of their children', () => {
+  const first = litter(starter('goose'), starter('goat'), 40, 500).filter(
+    (child) => carriedLabels(child).includes('wings') && has(child, 'horns'),
+  );
+  let winged = 0;
+  let hornless = 0;
+  let white = 0;
+  const count = 2000;
+  for (let i = 0; i < count; i++) {
+    const grandchild = breed(first[i % first.length], first[(i * 7 + 1) % first.length], i);
+    if (has(grandchild, 'wing')) winged++;
+    if (!has(grandchild, 'horns')) hornless++;
+    if (grandchild.c1 === starter('goose').c1) white++;
+    if (has(grandchild, 'wing')) assert.equal(grandchild.wing, 0.9, 'back whole, as the goose had them');
+  }
+  for (const [what, n] of Object.entries({ winged, hornless, white })) {
+    assert.ok(n > count * 0.2 && n < count * 0.3, `${n}/${count} grandchildren are ${what}`);
+  }
+
+  // a purebred partner without the trait cannot bring it out, however many times you try
+  for (const child of litter(first[0], starter('goat'), 200))
+    assert.equal(child.wing, 0, 'wings from one copy');
+});
+
+test('joust inheritance: what a mount looks like follows from its dna, wherever the mount comes from', () => {
+  const child = breed(starter('goose'), starter('goat'), 5);
+  // a client that claims wings, a jet and another colour for the same dna gets the real animal back
+  const forged = { ...child, wing: 1, jet: 1, horns: 0, c1: '#000000', head: 'jaw' };
+  assert.deepEqual(cleanGenome(forged), child);
+  // and its children are the children of the real animal
+  assert.deepEqual(breed(forged, starter('pig'), 9), breed(child, starter('pig'), 9));
+
+  // broken dna is not trusted either: the mount becomes a purebred of the looks it claims, made safe
+  for (const dna of [
+    undefined,
+    7,
+    '',
+    'zz',
+    child.dna.slice(1),
+    child.dna + '0',
+    child.dna.replace(/^../, 'ff'),
+  ]) {
+    const repaired = cleanGenome({ ...child, dna });
+    assert.equal(decodeDna(dna), null);
+    assert.deepEqual(carriedBy(repaired), [], 'a purebred');
+    assert.equal(repaired.horns, child.horns);
+    assert.deepEqual(cleanGenome(repaired), repaired);
+  }
+  const outOfRange = child.dna.slice(0, -1) + 'z';
+  assert.equal(decodeDna(outOfRange), null, 'a colour that does not exist');
+
+  const junk = cleanGenome({
+    legs: 9,
+    neck: 'x',
+    head: 'dragon',
+    c1: 'red',
+    c2: '#3e3555',
+    name: 'A'.repeat(40),
+  });
   assert.equal(junk.legs, 1);
   assert.equal(junk.neck, 0);
   assert.equal(junk.head, 'beak');
-  assert.equal(junk.c1, '#cccccc');
+  assert.ok(Object.values(COAT_COLOURS).includes(junk.c1), 'a coat colour from the palette');
+  assert.equal(junk.c2, SECOND_COLOURS.dark, 'the nearest named colour');
   assert.equal(junk.name.length, 9);
+  assert.equal(junk.gen, 1);
+  assert.equal(junk.dna.length, DNA_LENGTH);
 
+  // the duel reads only what shows: a hidden copy changes nothing
+  const carrier = litter(starter('tort'), starter('pig'), 50).find((genome) =>
+    carriedLabels(genome).includes('shell'),
+  );
+  assert.equal(carrier.shell, 0);
+  assert.equal(stats(carrier).armour, 0);
+});
+
+test('joust inheritance: the fitting room names what a mount carries, cut to the room there is; the demonstration row is clean', () => {
+  assert.deepEqual(carriedShort(starter('goose'), 3), { words: [], swatches: [] });
+  assert.equal(carriedLine(starter('goose'), 30), '');
+  const child = breed(starter('goose'), starter('zebra'), 3);
+  // features and coats in the grid, with the hidden colours as swatches
+  assert.deepEqual(carriedShort(child, 3).words, ['wings', 'stripes']);
+  assert.deepEqual(carriedShort(child, 1).words, ['wings +1']);
+  assert.deepEqual(carriedShort(child, 3).swatches, [SECOND_COLOURS.orange]);
+  // under the name there is room for heads and tails too, as far as the line goes
+  assert.equal(carriedLine(child, 40), 'carries wings, stripes, muzzle head +4');
+  assert.equal(carriedLine(child, 26), 'carries wings, stripes +5');
+  assert.ok(carriedLine(child, 5).startsWith('carries wings +'));
+
+  for (const [a, b] of DEMO_PAIRS) {
+    const { parents, first, second } = inheritanceDemo(a, b);
+    const looks = (genome) => JSON.stringify({ ...genome, legs: 0, neck: 0, bulk: 0, len: 0, dna: '' });
+    assert.deepEqual(parents.map(carriedBy), [[], []]);
+    for (const child of first)
+      assert.equal(looks(child), looks(first[0]), `${a} x ${b}: a uniform first cross`);
+    assert.ok(new Set(second.map(looks)).size >= 5, `${a} x ${b}: the grandchildren differ`);
+  }
+});
+
+test('joust inheritance: the dominance table covers every gene, part and colour once', () => {
+  assert.deepEqual(
+    [...DOMINANCE.dominant, ...DOMINANCE.recessive].sort(),
+    [...FEATURES, ...BIONIC_GENES].sort(),
+  );
+  for (const gene of BIONIC_GENES) assert.ok(DOMINANCE.dominant.includes(gene), `${gene} spreads`);
+  for (const gene of ['wing', 'shell', 'trunk']) assert.ok(DOMINANCE.recessive.includes(gene));
+  for (const [part, values] of Object.entries(PARTS))
+    assert.deepEqual([...DOMINANCE[part]].sort(), [...values].sort(), part);
+  assert.equal(DOMINANCE.coat[0], 'plain');
+  assert.equal(DOMINANCE.coat.at(-1), 'stripe');
+  assert.equal(DOMINANCE.c1.at(-1), 'white');
+  assert.ok(DOMINANCE.c1.indexOf('black') < DOMINANCE.c1.indexOf('brown'));
+  assert.ok(DOMINANCE.c1.indexOf('brown') < DOMINANCE.c1.indexOf('tan'));
+  assert.ok(DOMINANCE.c1.indexOf('tan') < DOMINANCE.c1.indexOf('ginger'));
+  // every starting animal has a coat colour and a second colour of its own palette
+  for (const key of SPECIES_KEYS) {
+    assert.ok(Object.values(COAT_COLOURS).includes(SPECIES[key].c1), key);
+    assert.ok(Object.values(SECOND_COLOURS).includes(SPECIES[key].c2), key);
+  }
+});
+
+test('joust model: stats follow the genes (legs: tall and fast, shell: slow, horns: gore)', () => {
   const of = Object.fromEntries(SPECIES_KEYS.map((key) => [key, stats(starter(key))]));
   assert.ok(of.llama.h > of.goose.h && of.goose.h > of.snail.h);
   assert.ok(of.goose.vmax > 2 * of.snail.vmax);
@@ -252,8 +427,8 @@ test('joust lab escapees: nobody starts on one; from round 3 on exactly one of t
   assert.equal(options(state, 'p0').at(-1).label, 'Lab Jetpig');
 });
 
-test('joust bionic genes: they only come from a bionic parent, and then they breed like any other gene', () => {
-  // flesh and bone: two thousand children over four generations, and not a bolt among them
+test('joust bionic genes: they only come from a bionic parent, never from a mutation, and then they are dominant', () => {
+  // flesh and bone: two thousand children over four generations, and not a bolt among them, shown or hidden
   let herd = SPECIES_KEYS.map(starter);
   for (let generation = 2; generation <= 5; generation++) {
     herd = herd.flatMap((genome, i) =>
@@ -263,30 +438,31 @@ test('joust bionic genes: they only come from a bionic parent, and then they bre
     );
     herd = herd.slice(0, 500);
     for (const child of herd) {
-      for (const gene of BIONIC_GENES) assert.equal(child[gene], 0, `${child.name} sprouted a ${gene}`);
+      const alleles = decodeDna(child.dna);
+      for (const gene of BIONIC_GENES) {
+        assert.equal(child[gene], 0, `${child.name} sprouted a ${gene}`);
+        assert.deepEqual(alleles[gene], [0, 0], `${child.name} carries a ${gene}`);
+      }
     }
   }
 
-  // a genome from before the bionic genes existed breeds as if it had none
+  // a genome from before dna and before the bionic genes existed breeds as a purebred with none
   const old = { ...starter('pig') };
+  delete old.dna;
   for (const gene of BIONIC_GENES) delete old[gene];
   assert.deepEqual(breed(old, starter('goat'), 5), breed(starter('pig'), starter('goat'), 5));
 
-  // one bionic parent: the child has its part, between the parents or (once per child) a jump above
+  // one bionic parent: every child has its part, whole, and only that part
   const jetpig = starter('jetpig');
   const goose = starter('goose');
-  assert.deepEqual(breed(jetpig, goose, 9), breed(jetpig, goose, 9));
-  let kept = 0;
-  for (let seed = 1; seed <= 200; seed++) {
-    const child = breed(jetpig, goose, seed);
-    assert.ok(child.jet > 0 && child.jet <= 1, `jet ${child.jet}`);
+  for (const child of litter(jetpig, goose, 200)) {
+    assert.equal(child.jet, 1);
     assert.equal(child.wheel + child.spring + child.arm, 0, 'only the part the parent has');
-    if (child.jet > 0.5) kept++;
-    // the other genes are what they would be without the booster
-    const plain = breed(starter('pig'), goose, seed);
-    assert.deepEqual({ ...child, jet: 0, name: '' }, { ...plain, name: '' });
   }
-  assert.ok(kept > 100, `${kept}/200 children of a jet pig have a real booster`);
+  // the next generation: one copy is enough, so about half the children of a carrier and a plain animal
+  const half = breed(jetpig, goose, 1);
+  const boosted = litter(half, starter('goat'), 400).filter((child) => child.jet === 1).length;
+  assert.ok(boosted > 160 && boosted < 240, `${boosted}/400 grandchildren of a jet pig have the booster`);
 });
 
 test('joust bionic genes: without them stats and duels are what they were; each one moves the stats it should', () => {
@@ -349,9 +525,12 @@ test('joust balance: every starting animal wins a fair share, no gene decides ev
   for (const [species, share] of Object.entries(report.starter)) {
     assert.ok(share > 20 && share < 66, `${species} scores ${share}% of the points`);
   }
+  // a gene that few mounts show (a recessive one, mostly) is too noisy to judge over this few duels
   for (const [gene, share] of Object.entries(report.gene)) {
+    if (report.samples[gene] < 150) continue;
     assert.ok(share > 30 && share < 62, `mounts with a lot of ${gene} score ${share}%`);
   }
+  for (const gene of ['wing', 'shell', 'hop', 'horns']) assert.ok(report.samples[gene] >= 150, gene);
   for (const gene of BIONIC_GENES) assert.ok(gene in report.gene, `${gene} is in the survey`);
   assert.deepEqual(Object.keys(report.lab).sort(), [...LAB_KEYS].sort());
   for (const [lab, share] of Object.entries(report.lab)) {

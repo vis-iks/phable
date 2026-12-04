@@ -14,7 +14,6 @@ import {
 } from '../public/shared/joust-model.js';
 import {
   ELEPHANT_TRUNK,
-  KEEP,
   PLACES,
   SHOW,
   TUCKED_EARS,
@@ -98,8 +97,7 @@ test('places: the starting animals keep what they are known for', () => {
   assert.equal(shownFeatures(starter('goat')).horns, 0.85);
   assert.ok(shownFeatures(starter('eleph')).elephant);
   assert.ok(!shownFeatures(starter('tapir')).elephant, "a tapir's snout does not hang");
-  // a giraffe's knobs are below the threshold, but they are the most it has: it keeps them (see KEEP)
-  assert.equal(shownSize('horns', starter('giraffe').horns), 0);
+  // a giraffe's knobs are small, and drawn at the least size horns have
   assert.equal(shownFeatures(starter('giraffe')).horns, SHOW.horns.least);
   // legs, wheels and springs
   assert.equal(shownFeatures(starter('rgoat')).under, 'wheels');
@@ -167,31 +165,22 @@ test('places: the second positions', () => {
   assert.ok(!shownFeatures(starter('tort')).antenna, 'not a machine');
 });
 
-test('places: an animal keeps its strongest features, up to three', () => {
-  // the grandchild of a goat: its horns are below the threshold, and still there, at the least size
-  const faint = mutant('zebra', { horns: 0.15, ears: 0.4 });
-  assert.equal(shownSize('horns', 0.15), 0);
-  assert.equal(shownFeatures(faint).horns, SHOW.horns.least);
-  // not when the gene is next to nothing
-  assert.equal(shownFeatures(mutant('zebra', { horns: KEEP.from - 0.01 })).horns, 0);
-  // the strongest first, and no more than three features in all
-  const many = shownFeatures(mutant('zebra', { ears: 0.4, horns: 0.12, nose: 0.2, wing: 0.18, jet: 0.15 }));
-  assert.ok(many.ears > 0 && many.nose === SHOW.nose.least && many.wing === SHOW.wing.least);
-  assert.ok(many.jet === 0 && many.horns === 0, 'the fourth and the fifth are not drawn');
-  // an animal that shows three already gets nothing more
-  const full = shownFeatures(mutant('eleph', { horns: 0.2 }));
-  assert.equal(full.horns, 0);
-  // a weak feature does not take a place that is taken, and the next one gets its turn
-  const taken = shownFeatures(mutant('goat', { ears: 0, antler: 0.2, spike: 0.15 }));
-  assert.ok(taken.horns > 0 && taken.antler === 0 && taken.spike === SHOW.spike.least);
-  // every bred animal with something to show shows it
+test('places: breeding makes no stubs: a bred animal has a feature whole, as an ancestor had it, or not at all', () => {
+  const founders = [...SPECIES_KEYS, ...LAB_KEYS].map(starter);
   for (const genome of bredHerd()) {
     const shown = shownFeatures(genome);
-    const drawn = FEATURES.filter((feature) => shown[feature] > 0);
-    const could = FEATURES.filter((feature) => genome[feature] >= KEEP.from);
-    assert.ok(drawn.length >= Math.min(1, could.length), `${genome.name} shows nothing of ${could.join(', ')}`);
-    for (const feature of drawn) assert.ok(genome[feature] >= KEEP.from, `${genome.name}: ${feature} from nothing`);
+    for (const feature of FEATURES) {
+      const size = genome[feature];
+      if (shown[feature] > 0) assert.ok(size > 0, `${genome.name}: ${feature} from nothing`);
+      if (size === 0) continue;
+      // the size of a founder, or of a mutation (never small)
+      const inherited = founders.some((founder) => founder[feature] === size);
+      assert.ok(inherited || size >= 0.5, `${genome.name} has ${size} of ${feature}`);
+    }
   }
+  // what is written down small on purpose is still not drawn
+  assert.equal(shownFeatures(mutant('zebra', { horns: 0.15 })).horns, 0);
+  assert.equal(shownFeatures(mutant('eleph', { horns: 0.2 })).horns, 0);
 });
 
 test('places: the knight sits on top of a spiral shell, and that shell is always drawn', () => {

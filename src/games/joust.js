@@ -2,9 +2,10 @@
 // Tiny Joust: tiny knights on mounts that get stranger every round. Round 1 everyone picks a real animal.
 // Before each later round you pick a partner for your mount (another player's mount or a wild animal; the wild
 // ones are plain at first and more cross-bred every round, and from round 3 on one of them is a lab escapee
-// with machine parts) and ride the child: legs, neck, horns, hop and the rest are inherited, with one surprise
-// per child. The knight and the lance never change. Every pair charges at once in its own lane and the mounts
-// decide who falls off. Five rounds, points for staying on, a champion at the end.
+// with machine parts) and ride the child. It inherits like a real animal: two copies of every gene, of which
+// the dominant shows and the other rides along hidden (public/shared/joust-genes.js). The knight and the
+// lance never change. Every pair charges at once in its own lane and the mounts decide who falls off. Five
+// rounds, points for staying on, a champion at the end.
 //
 // The whole duel is resolved at the charge (public/shared/joust-model.js) and sent as a closed-form
 // description; phones play it back from the server clock. Nothing is sent per frame. Mounts are public: the

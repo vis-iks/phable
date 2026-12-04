@@ -14,7 +14,26 @@ npm start          # prints the address + a QR code for phones on your network
 npm run check      # lint + tests
 ```
 
-Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Tower-Defense: build the maze with gun/blast/frost towers, 5 enemy types, 8 waves; has a 3D diorama view), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob), `joust` (start on one of twenty real animals, breed your mount with a neighbour's or a wild one before every round, and joust on the child: legs, neck, horns, hop and shell are inherited; trunks, tails, ears, antlers and wings hang, swing and flap by themselves; a feature is drawn at a size you can name or not at all, one per place on the animal (head top, face, back, rump, shoulder), an animal always keeps its three strongest features, and the knight is drawn to the size of his mount, tiny on a frog and full size on an elephant, so the animal shows, see `/joust-full.html`; the lance is carried upright and only swings down just before the hit; the fitting room shows the animal alone; from round 3 a lab escapee turns up among the wild partners and brings jets, wheels, pogo legs or a claw arm into the family; the knight is an armoured rider you shape in an editor and dress from a coin shop: helm, plate and shield change the duel, plume and cape are flair, and a pennant on the lance earns a point extra per win), `battle` (Tiny Battle Simulator: spend a budget on knights, archers, jellies, bombers, wizards and traps, alone or in formations; lock in and the armies fight by themselves on the server physics, the table edge is a cliff; versus or co-op against an AI army, 2 rounds, sides swap).
+Games: `race`, `toss`, `bumper` (2×2 sumo), `curling`, `td` (co-op Desktop-Tower-Defense: build the maze with gun/blast/frost towers, 5 enemy types, 8 waves; has a 3D diorama view), `hockey`, `course` (Crazy Course: build the obstacle course together, then race it), `sports` (Sports Day: reflex, tug of war, whack-a-blob), `joust` (start on one of twenty real animals, breed your mount with a neighbour's or a wild one before every round, and joust on the child: it inherits like a real animal, with two copies of every gene, dominant traits that show and recessive ones that hide and come back a generation later (table below); trunks, tails, ears, antlers and wings hang, swing and flap by themselves; a feature is drawn at a size you can name or not at all, one per place on the animal (head top, face, back, rump, shoulder), and the knight is drawn to the size of his mount, tiny on a frog and full size on an elephant, so the animal shows, see `/joust-full.html`; the lance is carried upright and only swings down just before the hit; the fitting room shows the animal alone; from round 3 a lab escapee turns up among the wild partners and brings jets, wheels, pogo legs or a claw arm into the family; the knight is an armoured rider you shape in an editor and dress from a coin shop: helm, plate and shield change the duel, plume and cape are flair, and a pennant on the lance earns a point extra per win), `battle` (Tiny Battle Simulator: spend a budget on knights, archers, jellies, bombers, wizards and traps, alone or in formations; lock in and the armies fight by themselves on the server physics, the table edge is a cliff; versus or co-op against an AI army, 2 rounds, sides swap).
+
+### Tiny Joust: what is dominant
+
+Every mount has two copies of each gene, one from each parent, and passes one of the two on at random. Starting animals and lab escapees are purebred (both copies the same), so a first cross shows the dominant traits of both parents and hides the rest; hidden traits come back when two carriers meet, in about one child in four. The fitting room lists what your mount and each partner carry hidden, small and greyed (a dot for a hidden colour). The duel only reads what shows. The whole table is `DOMINANCE` in `public/shared/joust-genes.js`; `/joust-full.html?set=demo` shows it in pictures.
+
+| Trait | What shows |
+|---|---|
+| Horns, antlers, nose horn, tusks, big ears, pincer, hop | Dominant: one copy is enough, at the size the ancestor had |
+| Jet, wheels, pogo legs, claw arm | Dominant, and only from an animal that has them: a mutation never invents one |
+| Wings, shell, trunk, quills | Recessive: both copies needed |
+| Coat pattern | plain, then pale belly, spots, patches, band, bare neck; stripes are the most recessive |
+| Coat colour | black, brown, grey, purple, green, red, tan, ginger, gold, pink, silver, cream, white: the darker one shows, never a mix |
+| Second colour (belly, patches, stripes, shell) | its own gene: dark, rust, red, orange, ochre, pink, lilac, lime, rose, mist, straw, peach, bone, ivory |
+| Head | jaw, beak, snout, wide, round, pointed, muzzle, plain, stalk eyes |
+| Feet, tail, build | webbed over hoof over crab over pad; long over thick over stub over curl over puff over feather over none; box over cat over bird over deer over low over round |
+| Two or four legs | four |
+| Legs, neck, bulk, length | Blend between the two copies (legs lean toward the longer), with a little drift |
+
+One child in eight has a mutation: one copy of one gene changes.
 
 ## Docs
 

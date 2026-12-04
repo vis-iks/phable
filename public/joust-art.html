@@ -18,12 +18,19 @@
 </style>
 <script type="module">
   // Contact sheet: the starting animals, then three generations of random pairings, then the knight and the props,
-  // and last the lab escapees with a child each (last, so that the canvases before them keep their place).
+  // then the lab escapees with a child each, and last the demonstration of inheritance (new rows go last, so
+  // that the canvases before them keep their place).
   // Add ?only=goose,goat to the address to see just those animals.
   // tools/joust-art-hash.mjs hashes every canvas on this page, in page order, so the order here matters.
   // The whole picture (mount with its live parts, saddle, knight, lance and gear) is on joust-full.html.
   import * as art from './games/joust.art.js';
-  import { SILHOUETTE, generations, labChildren } from './games/joust-art/sheet.js';
+  import {
+    DEMO_PAIRS,
+    SILHOUETTE,
+    generations,
+    inheritanceDemo,
+    labChildren,
+  } from './games/joust-art/sheet.js';
   import { LAB_KEYS, SPECIES_KEYS, starter } from './shared/joust-model.js';
 
   /** Of the walk cycle, the sheet shows the first frame and this one. */
@@ -125,4 +132,16 @@
   escapees.forEach(showMount);
   startRow('lab children');
   labChildren().forEach(showMount);
+
+  // how traits are inherited: two purebred parents, their uniform first cross, and the generation after,
+  // in which what the first cross carried hidden comes back
+  for (const [a, b] of DEMO_PAIRS) {
+    const demo = inheritanceDemo(a, b);
+    startRow(`inherit: ${a} x ${b}`);
+    demo.parents.forEach(showMount);
+    row.append(' first cross ');
+    demo.first.forEach(showMount);
+    row.append(' their children ');
+    demo.second.forEach(showMount);
+  }
 </script>

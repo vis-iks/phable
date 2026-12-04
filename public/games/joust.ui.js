@@ -4,6 +4,7 @@
 // from the same closed form.
 import {
   options,
+  carriedBy,
   canBuy,
   cleanLook,
   GEAR_KEYS,
@@ -162,6 +163,40 @@ export function sync(f) {
  * @returns {Genome | undefined}
  */
 export const preview = (f) => ui.opts.find((o) => o.key === ui.sel)?.child || f.state.mounts?.[f.me];
+
+/**
+ * What a mount carries without showing it, cut down to what the fitting room has room for: a few words (the
+ * last one ends in "+2" when two more did not fit) and the hidden colours as swatches. A purebred animal
+ * carries nothing.
+ * @param {Genome} genome
+ * @param {number} room  how many words fit
+ * @param {boolean} [looks]  also name hidden heads, tails, feet and builds, not only features and coats
+ * @returns {{ words: string[], swatches: string[] }}
+ */
+export function carriedShort(genome, room, looks = false) {
+  const hidden = carriedBy(genome);
+  const labels = hidden
+    .filter((trait) => trait.kind === 'feature' || trait.key === 'coat' || (looks && trait.kind === 'part'))
+    .map((trait) => trait.label);
+  const words = labels.slice(0, room);
+  if (labels.length > room && room > 0) words[room - 1] += ` +${labels.length - room}`;
+  return { words, swatches: hidden.flatMap((trait) => (trait.colour ? [trait.colour] : [])) };
+}
+
+/**
+ * The same as one line, as long as fits in `letters` letters: "carries wings, stripes +3", or nothing for
+ * an animal that carries nothing worth a word.
+ * @param {Genome} genome
+ * @param {number} letters
+ */
+export function carriedLine(genome, letters) {
+  for (let room = 4; room > 0; room--) {
+    const { words } = carriedShort(genome, room, true);
+    const line = words.length ? `carries ${words.join(', ')}` : '';
+    if (line.length <= letters || room === 1) return line;
+  }
+  return '';
+}
 
 /** How many cells the grid has right now: partners, or knight parts. */
 export const cellCount = () => (ui.tab === 'knight' ? LOOK_KEYS.length : ui.opts.length);
