@@ -32,6 +32,7 @@ export {
   RIDER_MOODS,
   riderFrame,
   riderTexture,
+  handOf,
 } from './joust-art/knight.js';
 export {
   SDW,
@@ -45,6 +46,7 @@ export {
   L_OY,
   lanceFrame,
   lanceTexture,
+  gripTexture,
   TILT_W,
   TILT_H,
   tiltTexture,
@@ -58,4 +60,5 @@ export {
   RIG_CANVAS,
   rigScale,
   rigOf,
+  handHeight,
 } from './joust-art/rig.js';

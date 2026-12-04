@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BODY_GENES,
+  LANCE,
   LAB_KEYS,
   PX,
-  SHOULDER,
   SPECIES_KEYS,
   breed,
   geom,
@@ -28,11 +28,13 @@ import {
   RIG_CANVAS,
   RIG_ORDER,
   SEAT_HEIGHT,
+  handHeight,
   knightScale,
   rigOf,
   rigScale,
 } from '../public/games/joust-art/rig.js';
-import { LANCE_CARRY, lanceAngle } from '../public/games/joust.ui.js';
+import { handOf } from '../public/games/joust-art/knight.js';
+import { LANCE_CARRY, LANCE_CARRY_LEAST, carryAngle, lanceAngle } from '../public/games/joust.ui.js';
 
 /** A starting animal with some genes changed. */
 const mutant = (key, genes) => ({ ...starter(key), ...genes });
@@ -258,6 +260,7 @@ test('rig: the knight is as big as his mount can carry', () => {
 test('rig: saddle, knight and lance sit where the duel has them, at the size of the knight', () => {
   assert.deepEqual(RIG_ORDER.slice().sort(), Object.keys(RIG_CANVAS).sort());
   assert.ok(RIG_ORDER.indexOf('lance') < RIG_ORDER.indexOf('mount'), 'the lance passes behind the mount');
+  assert.equal(RIG_ORDER.at(-1), 'grip', 'the hand and the near end of the lance lie over the knight');
   assert.ok(RIG_ORDER.indexOf('live') === RIG_ORDER.indexOf('mount') + 1, 'live parts lie on the mount');
   assert.ok(!RIG_ORDER.includes('banner'), 'no banner pole: the pennant is part of the lance');
 
@@ -278,11 +281,33 @@ test('rig: saddle, knight and lance sit where the duel has them, at the size of 
     assert.deepEqual(rig.saddle, [seatX, seatY]);
     assert.equal(rig.rider[0], seatX);
     assert.ok(Math.abs(rig.rider[1] - (seatY + SEAT_HEIGHT * PX * knight)) < 1e-9, key);
-    assert.ok(Math.abs(rig.lance[1] - (seatY + SHOULDER * PX * knight)) < 1e-9, key);
+    // the grip of the lance is in his hand, and the hand drawn over it is in the same place
+    const [handX, handY] = handOf('up');
+    assert.ok(Math.abs(rig.lance[0] - (seatX + handX * knight)) < 1e-9, key);
+    assert.ok(Math.abs(rig.lance[1] - (rig.rider[1] + handY * knight)) < 1e-9, key);
+    assert.deepEqual(rig.grip, rig.lance);
+    assert.deepEqual(scales.grip, scales.lance);
+    assert.ok(Math.abs(handHeight(genome) - rig.lance[1] / PX) < 1e-9);
     // the duel may hold the knight higher (a hop is added by the stage, a fall is drawn without the rig)
     const lifted = rigOf(genome, seatY / PX + SEAT_HEIGHT + 1);
     assert.ok(Math.abs(lifted.rider[1] - rig.rider[1] - PX * knight) < 1e-9);
+    assert.ok(Math.abs(lifted.lance[1] - rig.lance[1] - PX * knight) < 1e-9, 'the lance goes up with him');
     assert.deepEqual(lifted.saddle, rig.saddle);
+  }
+});
+
+test('lance: carried as upright as the lane allows, its tip never above the lane', () => {
+  assert.equal(carryAngle(3, 100), LANCE_CARRY, 'room enough: upright');
+  assert.equal(carryAngle(3, 3), LANCE_CARRY_LEAST, 'no room at all: still carried, not couched');
+  for (let hand = 1; hand <= 8; hand += 0.5) {
+    for (let room = hand; room <= 20; room += 0.25) {
+      const angle = carryAngle(hand, room);
+      assert.ok(angle >= LANCE_CARRY_LEAST && angle <= LANCE_CARRY);
+      assert.ok(angle >= carryAngle(hand, room - 0.25), 'more room never lowers it');
+      // the tip: from the grip, the reach of the lance (a little over LANCE with the steel point)
+      const tip = hand + Math.sin((angle * Math.PI) / 180) * (LANCE + 0.5);
+      if (angle > LANCE_CARRY_LEAST) assert.ok(tip <= room + 1e-9, `hand ${hand}, room ${room}`);
+    }
   }
 });
 

@@ -24,15 +24,17 @@ const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?.
 const BASE = 10;                                         // font size the atlas is drawn at, in world units (mm)
 const DRAW = 0.86;                                       // the display font is wide: drawn a little smaller, a letter averages 0.6 of the size
 export const FONT = '700 %px "DynaPuff", "Fredoka", ui-rounded, system-ui, sans-serif';
-const fontReady = () => { try { return document.fonts.check(FONT.replace('%', '20')); } catch { return false; } };
+/** A game can set `scene.kitFont = { key, css, draw, outline }` before its first word to have its text in another shipped typeface (Tiny Joust: a pixel font to go with its pixel animals). css is like FONT, draw like DRAW; outline is the width of the ink edge as a share of the font size, with square corners. */
+const faceOf = (scene) => scene.kitFont || { key: '', css: FONT, draw: DRAW };
+const fontReady = (css) => { try { return document.fonts.check(css.replace('%', '20')); } catch { return false; } };
 /** One texture with every character, drawn in the display font with a fat ink outline. Proportional: each glyph keeps its own advance. */
 function glyphs(scene, dark = false) {
-  const res = Math.min(12, Math.max(2, Math.ceil(scene.pxZoom || 4))), key = 'glyphs' + res + (fontReady() ? 'f' : 's') + (dark ? 'd' : '');
+  const face = faceOf(scene), res = Math.min(12, Math.max(2, Math.ceil(scene.pxZoom || 4))), key = 'glyphs' + face.key + res + (fontReady(face.css) ? 'f' : 's') + (dark ? 'd' : '');
   const have = scene.glyphSets?.[key]; if (have) return have;
   const px = BASE * res, pad = Math.ceil(px / 3), cw = Math.ceil(px * 1.05) + pad * 2, ch = Math.ceil(px * 1.3) + pad * 2, cols = 16;
   const cv = document.createElement('canvas'); cv.width = cols * cw; cv.height = Math.ceil([...CHARS].length / cols) * ch;
-  const g = cv.getContext('2d'); g.font = FONT.replace('%', Math.round(px * DRAW)); g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineJoin = 'round'; g.lineWidth = Math.max(2, px / 3.6); g.strokeStyle = dark ? CREAM : INK; g.fillStyle = dark ? INK : '#ffffff';       // dark words: ink letters on a cream edge (a tint cannot do that)
+  const g = cv.getContext('2d'); g.font = face.css.replace('%', Math.round(px * face.draw)); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = face.outline ? 'miter' : 'round'; g.lineWidth = Math.max(2, px * (face.outline || 1 / 3.6)); g.strokeStyle = dark ? CREAM : INK; g.fillStyle = dark ? INK : '#ffffff';       // dark words: ink letters on a cream edge (a tint cannot do that)
   const adv = {};
   [...CHARS].forEach((c, i) => { const x = (i % cols) * cw + cw / 2, y = Math.floor(i / cols) * ch + ch / 2; g.strokeText(c, x, y); g.fillText(c, x, y); adv[c] = Math.max(0.28, g.measureText(c).width / px + 0.04); });
   const tex = scene.textures.addCanvas(key, cv);

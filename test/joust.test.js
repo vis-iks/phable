@@ -22,6 +22,8 @@ import {
   parseLook,
   bars,
   wildPartners,
+  RARE_TRAITS,
+  showsTrait,
   bionic,
   GENES,
   BIONIC_GENES,
@@ -47,7 +49,7 @@ import {
   decodeDna,
   express,
 } from '../public/shared/joust-genes.js';
-import { carriedLine, carriedShort } from '../public/games/joust.ui.js';
+import { carriedChips } from '../public/games/joust.ui.js';
 import { DEMO_PAIRS, inheritanceDemo } from '../public/games/joust-art/sheet.js';
 import { rng } from '../src/engine/rng.js';
 
@@ -252,18 +254,26 @@ test('joust inheritance: what a mount looks like follows from its dna, wherever 
   assert.equal(stats(carrier).armour, 0);
 });
 
-test('joust inheritance: the fitting room names what a mount carries, cut to the room there is; the demonstration row is clean', () => {
-  assert.deepEqual(carriedShort(starter('goose'), 3), { words: [], swatches: [] });
-  assert.equal(carriedLine(starter('goose'), 30), '');
+test('joust inheritance: the fitting room shows what a mount carries as chips, cut to the room there is; the demonstration row is clean', () => {
+  assert.deepEqual(carriedChips(starter('goose')), { chips: [], more: 0 });
   const child = breed(starter('goose'), starter('zebra'), 3);
-  // features and coats in the grid, with the hidden colours as swatches
-  assert.deepEqual(carriedShort(child, 3).words, ['wings', 'stripes']);
-  assert.deepEqual(carriedShort(child, 1).words, ['wings +1']);
-  assert.deepEqual(carriedShort(child, 3).swatches, [SECOND_COLOURS.orange]);
-  // under the name there is room for heads and tails too, as far as the line goes
-  assert.equal(carriedLine(child, 40), 'carries wings, stripes, muzzle head +4');
-  assert.equal(carriedLine(child, 26), 'carries wings, stripes +5');
-  assert.ok(carriedLine(child, 5).startsWith('carries wings +'));
+  // an icon per hidden feature, coat and part, features first, and the hidden colours last, as dots
+  const all = carriedChips(child);
+  assert.deepEqual(
+    all.chips.slice(0, 2).map((chip) => chip.icon),
+    ['wing', 'stripe'],
+  );
+  assert.equal(all.more, 0);
+  assert.deepEqual(all.chips.at(-1), { colour: SECOND_COLOURS.orange, label: 'orange' });
+  assert.ok(all.chips.every((chip) => !!chip.icon !== !!chip.colour, 'an icon or a dot'));
+  // what does not fit is counted
+  const few = carriedChips(child, 2);
+  assert.deepEqual(
+    few.chips.map((chip) => chip.icon),
+    ['wing', 'stripe'],
+  );
+  assert.equal(few.more, all.chips.length - 2);
+  assert.deepEqual(carriedChips(child, 0), { chips: [], more: all.chips.length });
 
   for (const [a, b] of DEMO_PAIRS) {
     const { parents, first, second } = inheritanceDemo(a, b);
@@ -420,11 +430,109 @@ test('joust lab escapees: nobody starts on one; from round 3 on exactly one of t
         assert.deepEqual(escapees, [wild[2]]);
         assert.ok(labNames.includes(wild[2].name));
       }
-      for (const g of wild.slice(0, 2)) assert.equal(g.gen, round - 1);
     }
   }
   const state = { round: 3, seed: 1, players, mounts: { p0: starter('goose') }, wild: [starter('jetpig')] };
   assert.equal(options(state, 'p0').at(-1).label, 'Lab Jetpig');
+});
+
+test('joust wild partners: they are the route to the recessive traits. Round 2 offers purebred animals that show one, later rounds bred animals that show several with both copies', () => {
+  const traitsOf = (kind) => RARE_TRAITS.filter((trait) => trait.kind === kind);
+  const shows = (genome, kind) => traitsOf(kind).filter((trait) => showsTrait(genome, trait));
+  const copies = (genome, trait) => decodeDna(genome.dna)[trait.gene];
+  assert.deepEqual(
+    traitsOf('feature').map((trait) => trait.gene),
+    DOMINANCE.recessive,
+    'every recessive feature is a rare trait',
+  );
+  assert.ok(RARE_TRAITS.every((trait) => SPECIES_KEYS.some((key) => showsTrait(starter(key), trait))));
+
+  const offered = { 2: new Set(), late: new Set() };
+  const tables = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
+    // round 2: three different starting animals, one for a recessive feature, one for a rare coat, one for
+    // a light colour
+    const first = wildPartners(rng(seed), 2, 3);
+    assert.equal(new Set(first.map((g) => g.name)).size, 3);
+    for (const [i, kind] of ['feature', 'coat', 'colour'].entries()) {
+      assert.equal(first[i].gen, 1);
+      assert.deepEqual(carriedBy(first[i]), [], 'purebred');
+      assert.ok(shows(first[i], kind).length >= 1, `${first[i].name} shows a rare ${kind}`);
+      offered[2].add(first[i].name);
+    }
+
+    for (let round = LAB_ROUND; round <= 5; round++) {
+      const bred = wildPartners(rng(seed * 7 + round), round, 3).slice(0, 2);
+      const features = bred.map((g) => shows(g, 'feature'));
+      for (const [i, g] of bred.entries()) {
+        // a real cross, several generations deep, without machine parts
+        assert.ok(g.gen >= 3, `${g.name} is generation ${g.gen}`);
+        assert.equal(bionic(g), 0);
+        assert.deepEqual(cleanGenome(g), g, 'what it shows follows from its dna');
+        assert.ok(!SPECIES_KEYS.some((key) => starter(key).name === g.name), `${g.name} is a cross`);
+        // two recessive features and a rare coat, each with both copies: it hands every one of them on
+        assert.equal(features[i].length >= 2, true, `${g.name} shows ${features[i].length} features`);
+        for (const trait of features[i]) {
+          assert.ok(
+            copies(g, trait).every((copy) => copy > 0),
+            `both copies of ${trait.key}`,
+          );
+        }
+        const coats = shows(g, 'coat');
+        assert.equal(coats.length, 1, `${g.name} has a rare coat`);
+        assert.deepEqual(copies(g, coats[0]), [coats[0].value, coats[0].value]);
+        offered.late.add(coats[0].key);
+      }
+      // the two of a round differ: between them they show all four recessive features, on different coats
+      const both = new Set(features.flat().map((trait) => trait.key));
+      assert.deepEqual([...both].sort(), [...DOMINANCE.recessive].sort());
+      assert.notEqual(bred[0].coat, bred[1].coat);
+      tables.add(bred.map((g) => g.name + g.coat + features[0].map((trait) => trait.key)).join());
+    }
+  }
+  assert.ok(offered[2].size >= 12, `round 2 offers ${offered[2].size} different animals`);
+  assert.equal(offered.late.size, 5, 'every rare coat turns up');
+  assert.ok(tables.size >= 150, `${tables.size} different pairs of bred partners in 180 rounds`);
+
+  // deterministic for the game's random numbers, and it does not need the table
+  assert.deepEqual(wildPartners(rng(5), 4, 3), wildPartners(rng(5), 4, 3));
+  // a carrier meets its match: about half the children of a carrier and a bred partner show the trait
+  const carrier = breed(starter('snail'), starter('pig'), 2);
+  assert.equal(carrier.shell, 0);
+  let matched = 0;
+  let shown = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const partner = wildPartners(rng(seed), 3, 3, [carrier]).find((g) => g.shell > 0);
+    assert.ok(partner, 'one of the two has a shell');
+    for (const child of litter(carrier, partner, 10, seed * 100)) {
+      matched++;
+      if (child.shell > 0) shown++;
+    }
+  }
+  assert.ok(shown / matched > 0.4 && shown / matched < 0.6, `${shown} of ${matched} children have the shell`);
+
+  // rare coats and colours that mounts at the table have a copy of come up more often
+  const zebras = Array.from({ length: 6 }, () => starter('zebra'));
+  const count = (mounts) => {
+    let striped = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      if (wildPartners(rng(seed), 3, 3, mounts).some((g) => g.coat === 'stripe')) striped++;
+    }
+    return striped;
+  };
+  assert.ok(count(zebras) > count([]) + 40, `${count(zebras)} against ${count([])} of 200 rounds`);
+});
+
+test('joust wild partners: a full table of eight still sees all of them, eleven slides in all', () => {
+  const players = Array.from({ length: 8 }, (_, i) => ({ id: 'p' + i, name: 'P' + i }));
+  const mounts = Object.fromEntries(players.map((p, i) => [p.id, starter(SPECIES_KEYS[i])]));
+  const wild = wildPartners(rng(3), 3, JOUST.wild, Object.values(mounts));
+  const offered = options({ round: 3, seed: 9, players, mounts, wild }, 'p0');
+  assert.deepEqual(
+    offered.map((option) => option.key),
+    ['x', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'w0', 'w1', 'w2'],
+  );
+  for (const option of offered) assert.ok(option.key.length < 8, 'fits the input filter');
 });
 
 test('joust bionic genes: they only come from a bionic parent, never from a mutation, and then they are dominant', () => {
@@ -591,8 +699,8 @@ test('joust: a full game, 4 players: pick an animal, joust, breed with a neighbo
     const escapees = room.state.wild.filter((wild) => bionic(wild) > 0);
     assert.equal(escapees.length, 1, 'one lab escapee among the wild partners from round 3 on');
     assert.ok(
-      room.state.wild.every((wild) => wild === escapees[0] || wild.gen === round - 1),
-      'the other wild partners get one generation deeper every round',
+      room.state.wild.every((wild) => wild === escapees[0] || wild.gen >= 3),
+      'the other wild partners are bred animals, several generations deep',
     );
     until(room, 'result');
   }

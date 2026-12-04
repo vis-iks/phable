@@ -6,17 +6,23 @@ import {
   pose,
   sync,
   preview,
-  cellCount,
-  carriedLine,
+  dotPlaces,
+  statChanges,
+  statTrend,
+  carriedChips,
+  carryAngle,
   pointer as uiPointer,
   hint as uiHint,
-  LANCE_CARRY,
 } from './joust.ui.js';
 import { stats, starter, GEAR, LOOK, LOOK_KEYS, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
+import { MW, MH, MG, mountTexture, handHeight } from './joust.art.js';
+import { drawIcon } from './joust-art/icons.js';
+import { canvasHost } from './joust-art/sheet.js';
 
 /** @typedef {import('../shared/joust-types.js').Frame} Frame */
 /** @typedef {import('../shared/joust-types.js').Rect} Rect */
 /** @typedef {import('../shared/joust-types.js').Side} Side */
+/** @typedef {import('../shared/joust-types.js').Genome} Genome */
 
 export { stage } from './joust.stage.js';
 /** The one-line instruction the client shows for this game. */
@@ -33,6 +39,8 @@ const GROUND_LINE = 0.66;
 /** Half the width of the box that stands for a mount, and the radius of the circle that stands for a knight, mm. */
 const MOUNT_HALF_WIDTH = 5;
 const KNIGHT_RADIUS = 3.2;
+/** The tip of a lance carried upright stays this many track units below the top of its lane. */
+const LANE_HEADROOM = 1;
 /** End angle for a whole circle (anything past 2 pi will do). */
 const FULL_CIRCLE = 7;
 /** @type {Side[]} */
@@ -66,7 +74,11 @@ export function draw(ctx, f) {
       const id = lane[side];
       if (!id) continue;
       const player = playerOf(id);
-      const p = lane.duel ? pose(lane.duel, side, now) : standing(s.mounts[id] || starter('goose'), side);
+      const ridden = lane.duel ? lane.duel[side === 'a' ? 'ga' : 'gb'] : s.mounts[id] || starter('goose');
+      // the lance is carried as upright as the lane allows
+      const room = (laneHeight * GROUND_LINE) / mmPerUnit - LANE_HEADROOM;
+      const carry = carryAngle(handHeight(ridden) + stats(ridden).hop, room);
+      const p = lane.duel ? pose(lane.duel, side, now, carry) : standing(ridden, side, carry);
 
       // the mount: a box as tall as its saddle
       const mountHeight = stats(p.g).h * mmPerUnit;
@@ -83,19 +95,22 @@ export function draw(ctx, f) {
       ctx.fill();
       ctx.stroke();
 
-      // the lance: a white line
+      // the lance: a white line from the knight's hand, drawn over him, and the hand on it
       const angle = (p.lance.ang * Math.PI) / 180;
+      const handX = tableX(p.lance.x) + p.dir * KNIGHT_RADIUS * 0.6;
       const lanceY = groundY - (p.lance.y + p.hop) * mmPerUnit;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(tableX(p.lance.x), lanceY);
+      ctx.moveTo(handX, lanceY);
       ctx.lineTo(
-        tableX(p.lance.x) + Math.cos(angle) * p.lance.len * mmPerUnit * p.dir,
+        handX + Math.cos(angle) * p.lance.len * mmPerUnit * p.dir,
         lanceY - Math.sin(angle) * p.lance.len * mmPerUnit,
       );
       ctx.stroke();
       ctx.lineWidth = 1;
+      ctx.fillStyle = INK;
+      ctx.fillRect(handX - 0.9, lanceY - 0.9, 1.8, 1.8);
 
       // who rides what, in the corner of the lane
       ctx.fillStyle = INK;
@@ -110,10 +125,11 @@ export function draw(ctx, f) {
 
 /**
  * A knight waiting at his end of the lane, before the charge. Only what draw() reads.
- * @param {import('../shared/joust-types.js').Genome} g
+ * @param {Genome} g
  * @param {Side} side
+ * @param {number} carry  the angle he carries his lance at
  */
-function standing(g, side) {
+function standing(g, side, carry) {
   const saddle = stats(g).h;
   const x = side === 'a' ? 0 : TRACK;
   return {
@@ -122,13 +138,33 @@ function standing(g, side) {
     dir: side === 'a' ? 1 : -1,
     hop: 0,
     rider: { x, y: saddle + 2 },
-    lance: { x, y: saddle + SHOULDER, ang: LANCE_CARRY, len: LANCE },
+    lance: { x, y: saddle + SHOULDER, ang: carry, len: LANCE },
   };
 }
 
+/** The painter's canvases for the fallback, made when first needed. @type {ReturnType<typeof canvasHost> | null} */
+let host = null;
+
 /**
- * The heading and, while this phone is choosing, the fitting room as plain buttons. Drawn in the phone's own
- * screen mm.
+ * Draw a mount standing still, its feet on (x, groundY), `zoom` mm per art pixel. Hard pixels.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Genome} genome
+ * @param {number} x
+ * @param {number} groundY
+ * @param {number} zoom
+ */
+function drawMount(ctx, genome, x, groundY, zoom) {
+  host ||= canvasHost();
+  const sheet = /** @type {HTMLCanvasElement} */ (host.canvases.get(mountTexture(host, genome)));
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sheet, 0, 0, MW, MH, x - (MW / 2) * zoom, groundY - MG * zoom, MW * zoom, MH * zoom);
+  ctx.imageSmoothingEnabled = true;
+}
+
+/**
+ * The heading and, while this phone is choosing, a plain version of the fitting room: one big animal between
+ * two arrows, its bars and hidden traits as icons, the three tabs and the ride button. Drawn in the phone's
+ * own screen mm; joust.ui.js says where everything is and what a touch does.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Frame} f
  * @param {{ w: number, h: number }} device
@@ -136,46 +172,111 @@ function standing(g, side) {
 function drawControls(ctx, f, device) {
   const s = f.state;
   ctx.fillStyle = '#fff';
-  ctx.font = 'bold 4px system-ui';
+  ctx.font = 'bold 4px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillText(`ROUND ${s.round}/${s.rounds}  ${s.phase.toUpperCase()}`, 3, 3);
   if (!ui.active) return;
 
-  /** @param {Rect} r @param {string} label @param {boolean} on */
-  const button = (r, label, on) => {
-    ctx.fillStyle = on ? '#ffd84d' : '#000a';
-    ctx.fillRect(r.x + 0.5, r.y, r.w - 1, r.h);
-    ctx.fillStyle = on ? INK : '#fff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '3px system-ui';
-    ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
-  };
-  const controls = panel(device.w, device.h, cellCount());
+  const controls = panel(device.w, device.h, ui.tab);
   const child = preview(f);
-  controls.tabs.forEach((tab) => button(tab, tab.k === 'knight' ? 'Knight' : 'Mount', ui.tab === tab.k));
-  if (ui.tab === 'knight') {
-    LOOK_KEYS.forEach((part, i) => button(controls.cells[i], `${part}: ${LOOK[part][ui.look[part]]}`, false));
-  } else {
-    ui.opts.forEach((option, i) => button(controls.cells[i], option.label, ui.sel === option.key));
-  }
-  controls.shop.forEach((item) => {
-    const owned = ui.gear.includes(item.k);
-    button(item, owned ? GEAR[item.k].name : `${GEAR[item.k].name} ${GEAR[item.k].cost}`, owned);
-  });
-  ctx.fillStyle = INK;
-  ctx.fillText(`Shop: ${ui.coins} coins`, device.w / 2, controls.shopY - 2);
-  button(controls.lock, 'RIDE!', true);
-  if (child) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  /** @param {Rect} r @param {string} colour */
+  const box = (r, colour) => {
+    ctx.fillStyle = colour;
+    ctx.fillRect(r.x + 0.4, r.y + 0.4, r.w - 0.8, r.h - 0.8);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(r.x + 0.4, r.y + 0.4, r.w - 0.8, r.h - 0.8);
+  };
+  /** @param {string} text @param {number} x @param {number} y @param {number} size */
+  const write = (text, x, y, size) => {
     ctx.fillStyle = INK;
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      `${s.round <= 1 ? 'Start on' : 'You will ride'}: ${child.name}`,
+    ctx.font = `bold ${size}px monospace`;
+    ctx.fillText(text, x, y);
+  };
+  /** @param {Rect} r */
+  const centre = (r) => /** @type {[number, number]} */ ([r.x + r.w / 2, r.y + r.h / 2]);
+
+  ctx.fillStyle = GRASS;
+  ctx.fillRect(0, controls.timer.y, device.w, device.h - controls.timer.y);
+  ctx.fillStyle = '#ffd84d';
+  ctx.fillRect(controls.timer.x, controls.timer.y, controls.timer.w, controls.timer.h);
+  write(`${Math.max(0, Math.ceil((s.endsAt - f.now) / 1000))}s  ${ui.coins} coins`, device.w / 2, 8, 3);
+
+  let title = '';
+  let count = 0;
+  let current = 0;
+  if (ui.tab === 'mount' && child) {
+    // one big animal, its bars and what it carries hidden
+    drawMount(
+      ctx,
+      child,
       device.w / 2,
-      controls.top - 5,
+      controls.floor,
+      Math.min(1.2, (controls.floor - controls.stage.y) / 62),
     );
-    // what the child would carry hidden: the traits that can come back in its own children
-    if (s.round > 1) ctx.fillText(carriedLine(child, 40), device.w / 2, controls.top - 1.5);
+    title = child.name;
+    count = ui.opts.length;
+    current = ui.index;
+    const mine = s.round > 1 ? s.mounts[f.me] : null;
+    statChanges(child, mine).forEach((stat, i) => {
+      const cell = controls.stats[i];
+      const [, midY] = centre(cell);
+      drawIcon(ctx, stat.key, cell.x + 2.2, midY, 4);
+      const width = cell.w - 9;
+      ctx.fillStyle = INK;
+      ctx.fillRect(cell.x + 5, midY - 1.2, width, 2.4);
+      ctx.fillStyle = '#ffd84d';
+      ctx.fillRect(cell.x + 5, midY - 1.2, width * stat.value, 2.4);
+      const trend = statTrend(stat);
+      if (trend) drawIcon(ctx, trend > 0 ? 'up' : 'down', cell.x + cell.w - 2, midY, 3);
+    });
+    const [, rowY] = centre(controls.carries);
+    carriedChips(child, 8).chips.forEach((chip, i) => {
+      const x = controls.carries.x + 3 + i * 5;
+      if (chip.icon) drawIcon(ctx, chip.icon, x, rowY, 3.6);
+      else if (chip.colour) {
+        ctx.fillStyle = chip.colour;
+        ctx.fillRect(x - 1, rowY - 1, 2, 2);
+      }
+    });
+  } else if (ui.tab === 'knight') {
+    const part = LOOK_KEYS[ui.part];
+    title = `${part}: ${LOOK[part][ui.look[part]]}`;
+    count = LOOK[part].length;
+    current = ui.look[part];
+    controls.parts.forEach((cell, i) => {
+      box(cell, i === ui.part ? '#ffd84d' : '#fff3dc');
+      drawIcon(ctx, 'l_' + LOOK_KEYS[i], ...centre(cell), Math.min(cell.w, cell.h) - 3);
+    });
+  } else {
+    title = ui.item ? `${GEAR[ui.item].name}: ${GEAR[ui.item].blurb}` : 'Shop';
+    controls.shop.forEach((card) => {
+      const owned = ui.gear.includes(card.k);
+      box(card, owned ? '#58c98b' : ui.item === card.k ? '#ffd84d' : '#fff3dc');
+      const [x, y] = centre(card);
+      drawIcon(ctx, 'g_' + card.k, x - card.w / 4, y, card.h - 3);
+      if (owned) drawIcon(ctx, 'check', x + card.w / 4, y, 4);
+      else write(`${GEAR[card.k].cost}`, x + card.w / 4, y, 3.4);
+    });
   }
+  write(title, controls.name.x, controls.name.y, 3.6);
+  if (ui.tab !== 'shop') {
+    box(controls.prev, '#fff3dc');
+    box(controls.next, '#fff3dc');
+    drawIcon(ctx, 'left', ...centre(controls.prev), controls.prev.w * 0.6);
+    drawIcon(ctx, 'right', ...centre(controls.next), controls.next.w * 0.6);
+    dotPlaces(device.w, count).forEach((x, i) => {
+      ctx.fillStyle = i === current ? '#ffd84d' : INK;
+      ctx.fillRect(x - 0.8, controls.dotsY - 0.8, 1.6, 1.6);
+    });
+  }
+  controls.tabs.forEach((tab) => {
+    box(tab, ui.tab === tab.k ? '#ffd84d' : '#fff3dc');
+    drawIcon(ctx, tab.k === 'mount' ? 'animal' : tab.k, ...centre(tab), tab.h - 3);
+  });
+  box(controls.lock, '#58c98b');
+  write('RIDE!', ...centre(controls.lock), 5);
 }

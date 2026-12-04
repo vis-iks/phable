@@ -32,4 +32,5 @@
 !/test
 /test/*
 !/test/joust.test.js
+!/test/joust-ui.test.js
 !/test/dangle.test.js

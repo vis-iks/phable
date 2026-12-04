@@ -55,6 +55,7 @@
  * @property {LocusKey} key  the gene
  * @property {'feature' | 'part' | 'colour'} kind
  * @property {string} label  a word or two for the fitting room: "wings", "stripes", "beak head"
+ * @property {Allele} [value]  for a hidden part: the copy that does not show ('stripe', 'beak', 0 for two legs)
  * @property {string} [colour]  "#rrggbb", for a hidden colour
  */
 /** The seeded random numbers of src/engine/rng.js. @typedef {ReturnType<typeof import('../../src/engine/rng.js').rng>} Random */
@@ -242,16 +243,38 @@
  * @property {LancePose} lance
  */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
+/** The three tabs of the fitting room. @typedef {'mount' | 'knight' | 'shop'} Tab */
 /**
- * The control rectangles of the fitting room, in the phone's own screen mm. See panel() in joust.ui.js.
+ * Where everything in the fitting room is, in the phone's own screen mm. See panel() in joust.ui.js. The
+ * lists that belong to another tab are empty.
  * @typedef {Object} Panel
- * @property {number} top  where the preview above the controls ends
- * @property {number} gridY
- * @property {(Rect & { k: 'mount' | 'knight' })[]} tabs
- * @property {number} shopY
- * @property {Rect[]} cells
- * @property {(Rect & { k: GearKey })[]} shop
- * @property {Rect} lock
+ * @property {Rect} timer  the bar that shrinks as the time runs out
+ * @property {Rect} stage  the carousel: one big animal (or the knight)
+ * @property {number} floor  the height of the ground the animal stands on
+ * @property {Rect} prev  the arrow to the slide before
+ * @property {Rect} next  the arrow to the slide after
+ * @property {Rect} strip  the two parents of the child on show, small
+ * @property {{ x: number, y: number }} name  the middle of the name under the animal
+ * @property {number} dotsY  the height of the row of dots that says which slide this is
+ * @property {Rect} info  the space between the carousel and the tabs
+ * @property {Rect[]} stats  the six bars (mount tab)
+ * @property {Rect} carries  the row of hidden traits (mount tab)
+ * @property {Rect[]} parts  one button per part of the knight's look (knight tab)
+ * @property {(Rect & { k: GearKey })[]} shop  one card per piece of gear (shop tab)
+ * @property {(Rect & { k: Tab })[]} tabs
+ * @property {Rect} lock  the ride button
+ */
+/**
+ * What a touch in the fitting room is on. See hit() in joust.ui.js.
+ * @typedef {{ kind: 'tab', k: Tab } | { kind: 'prev' | 'next' | 'lock' | 'stage' } | { kind: 'part', i: number } | { kind: 'gear', k: GearKey }} Hit
+ */
+/**
+ * One of the six bars of the fitting room: what the mount on show has, and what my mount has now.
+ * @typedef {{ key: string, value: number, was: number | null }} StatChange
+ */
+/**
+ * A hidden trait as the fitting room shows it: an icon, or a dot of a hidden colour.
+ * @typedef {{ icon?: string, colour?: string, label: string }} CarriedChip
  */
 /**
  * What the phone sends: k is the kind ('b' breed pick, 'g' gear, 'r' knight look, 'l' lock in), ph the payload.

@@ -5,6 +5,7 @@ import { tone } from '../../lib/creature.js';
 import { P } from '../../shared/palette.js';
 import { PX, LANCE } from '../../shared/joust-model.js';
 import { FULL_CIRCLE, STEEL, WOOD, fillPath, inkedSheet, rect } from './canvas.js';
+import { METALS } from './knight.js';
 
 /** @typedef {import('../../shared/joust-types.js').TextureHost} TextureHost */
 
@@ -66,6 +67,7 @@ export const L_OY = 11.5;
 /** Where the shaft starts, where the guard ends and the shaft begins to taper, and where a broken lance ends. */
 const SHAFT_START = 3;
 const TAPER_FROM = 12;
+const GUARD_END = 12.5;
 const BROKEN_END = 19;
 const SHAFT_WIDTH = 2.6;
 /** How the splinters of a broken lance stick out: [extra length, height on the shaft]. */
@@ -79,6 +81,22 @@ const SPLINTERS = [
  * this high and trails this far toward the grip; in its second frame the point is blown this much further.
  */
 const LANCE_PENNANT = { behindTip: 1, hoist: 8, height: 9.5, trail: 3, flutter: 2.5 };
+
+/**
+ * The shaft of a lance up to `end`, striped like a barber's pole, with its grip and guard.
+ * @param {import('../../shared/joust-types.js').Layer} g
+ * @param {string} color
+ * @param {number} end
+ */
+function paintShaft(g, color, end) {
+  for (let x = SHAFT_START; x < end; x += 1) {
+    g.fillStyle = Math.floor((x + 1) / 3.5) % 2 ? color : P.cream;
+    const width = x < TAPER_FROM ? SHAFT_WIDTH : SHAFT_WIDTH - ((x - TAPER_FROM) / 34) * 1.1;
+    g.fillRect(x, L_OY - width / 2, 1.05, width);
+  }
+  rect(g, P.plum, 3, L_OY - 1.5, 4.5, 3);
+  fillPath(g, STEEL, [8, L_OY - 3.6, GUARD_END, L_OY - 1.3, GUARD_END, L_OY + 1.3, 8, L_OY + 3.6]);
+}
 
 /**
  * The frame of the lance sheet: whole, broken, or whole with the pennant in its other shape.
@@ -107,14 +125,7 @@ export function lanceTexture(scene, color, pennant = null) {
       fillPath(g, pennant, [front, L_OY, front - hoist, L_OY, pointX, L_OY - height]);
       fillPath(g, color, [front, L_OY, front - 2.5, L_OY, front - 3.5, L_OY - 2.5]);
     }
-    for (let x = SHAFT_START; x < end; x += 1) {
-      g.fillStyle = Math.floor((x + 1) / 3.5) % 2 ? color : P.cream;
-      const width = x < TAPER_FROM ? SHAFT_WIDTH : SHAFT_WIDTH - ((x - TAPER_FROM) / 34) * 1.1;
-      g.fillRect(x, L_OY - width / 2, 1.05, width);
-    }
-    // grip and guard
-    rect(g, P.plum, 3, L_OY - 1.5, 4.5, 3);
-    fillPath(g, STEEL, [8, L_OY - 3.6, 12.5, L_OY - 1.3, 12.5, L_OY + 1.3, 8, L_OY + 3.6]);
+    paintShaft(g, color, end);
     if (broken) {
       for (const [extra, dy] of SPLINTERS) {
         fillPath(g, P.cream, [end, L_OY + dy - 0.8, end + 2.5 + extra, L_OY + dy, end, L_OY + dy + 0.8]);
@@ -122,6 +133,30 @@ export function lanceTexture(scene, color, pennant = null) {
     } else {
       fillPath(g, STEEL, [end, L_OY - 1.4, end + 4.5, L_OY, end, L_OY + 1.4]);
     }
+  });
+}
+
+/** The fist round the grip: from here to there along the lance, and this far to either side of it. */
+const FIST = { from: 4, to: 8.5, half: 2.6 };
+
+/**
+ * The near end of the lance with the knight's fist round it: butt, grip and guard, and over the grip a
+ * gauntlet in the metal of his arm. It has the canvas and the grip of the lance itself, so the stage lays it
+ * exactly over the lance, in front of the knight: the lance is in his hand, whichever way it points, while
+ * the rest of it still passes behind the animal's head. Returns the texture key.
+ * @param {TextureHost} scene
+ * @param {string} color
+ * @param {number} [metal]  the metal of the knight's look (see LOOK.metal)
+ */
+export function gripTexture(scene, color, metal = 0) {
+  const tones = METALS[metal] || METALS[0];
+  return inkedSheet(scene, `jg1_${color}${metal}`, LW, LH, 1, (g) => {
+    paintShaft(g, color, GUARD_END);
+    rect(g, tones.deep, FIST.from, L_OY - FIST.half, FIST.to - FIST.from, 2 * FIST.half);
+    rect(g, tones.lo, FIST.from, L_OY - FIST.half, FIST.to - FIST.from, 1);
+    // the knuckles
+    rect(g, tones.mid, FIST.from + 1, L_OY - 0.5, 1, 1);
+    rect(g, tones.mid, FIST.from + 3, L_OY - 0.5, 1, 1);
   });
 }
 

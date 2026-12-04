@@ -533,22 +533,27 @@ export const LAB = {
     name: 'Rollgoat',
     horns: 0.6,
     wheel: 1,
+    coat: 'band',
   }),
   jetpig: sp({
     ...SPECIES.pig,
     name: 'Jetpig',
     jet: 1,
+    coat: 'spots',
   }),
   pogobun: sp({
     ...SPECIES.rabbit,
     name: 'Pogobun',
     legs: 0.5,
     spring: 1,
+    coat: 'stripe',
+    c1: COAT.white,
   }),
   armtort: sp({
     ...SPECIES.tort,
     name: 'Clawtoise',
     arm: 1,
+    coat: 'patch',
   }),
 };
 /** The names of the lab escapees. */
@@ -844,8 +849,8 @@ export function stats(g) {
     // the legs; shell and spikes are armour against horns
     guard: r2(Math.min(MAX_GUARD, g.neck * 0.25 + g.antler * 0.12 + g.trunk * 0.1)),
     gore: r2(Math.min(MAX_GORE, g.horns + g.nose * 0.75 + g.tusk * 0.5 + g.antler * 0.5)),
-    trip: r2(Math.min(MAX_TRIP, g.claw + g.spike * 0.8 + g.arm * ARM.trip)),
-    armour: r2(Math.min(MAX_ARMOUR, g.shell * 0.6 + g.spike * 0.25)),
+    trip: r2(Math.min(MAX_TRIP, g.claw + g.spike * 0.7 + g.arm * ARM.trip)),
+    armour: r2(Math.min(MAX_ARMOUR, g.shell * 0.5 + g.spike * 0.25)),
   };
 }
 
@@ -1148,40 +1153,209 @@ export function pairings(ids, round) {
 
 // ------------------------------------------------------------------ choosing
 // The same code runs on the phone for the preview and on the server for real.
-/** The most options a player is ever offered (the grid on the phone is three by three). */
-const MAX_OPTIONS = 9;
+/** The most options a player is ever offered: keeping, seven other players and three wild partners. */
+export const MAX_OPTIONS = 11;
 /** The upper end of the seeds for the crosses among the wild partners. */
 const WILD_SEED_RANGE = 2 ** 30;
 
 /**
- * A wild animal crossed with `crosses` others.
- * @param {ReturnType<typeof rng>} R
- * @param {number} crosses
+ * A rare trait: one that only shows when both copies of its gene agree, so that bloodlines mostly carry it
+ * hidden. `kind` is what sort it is, `gene` where it sits and `value` what shows (for a feature: anything).
+ * @typedef {{ key: string, kind: 'feature' | 'coat' | 'colour', gene: 'wing' | 'shell' | 'trunk' | 'spike' | 'coat' | 'c1', value?: string }} RareTrait
  */
-function wildCross(R, crosses) {
-  let wild = starter(R.pick(SPECIES_KEYS));
-  for (let i = 0; i < crosses; i++) wild = breed(wild, starter(R.pick(SPECIES_KEYS)), R.int(WILD_SEED_RANGE));
-  return wild;
+/**
+ * The rare traits the wild partners bring to the table: the recessive features, the coats at the recessive
+ * end of the dominance table (anything but plain and a pale belly) and the light coat colours.
+ * @type {RareTrait[]}
+ */
+export const RARE_TRAITS = [
+  { key: 'wing', kind: 'feature', gene: 'wing' },
+  { key: 'shell', kind: 'feature', gene: 'shell' },
+  { key: 'trunk', kind: 'feature', gene: 'trunk' },
+  { key: 'spike', kind: 'feature', gene: 'spike' },
+  { key: 'stripe', kind: 'coat', gene: 'coat', value: 'stripe' },
+  { key: 'bare', kind: 'coat', gene: 'coat', value: 'bare' },
+  { key: 'band', kind: 'coat', gene: 'coat', value: 'band' },
+  { key: 'patch', kind: 'coat', gene: 'coat', value: 'patch' },
+  { key: 'spots', kind: 'coat', gene: 'coat', value: 'spots' },
+  { key: 'white', kind: 'colour', gene: 'c1', value: 'white' },
+  { key: 'cream', kind: 'colour', gene: 'c1', value: 'cream' },
+  { key: 'silver', kind: 'colour', gene: 'c1', value: 'silver' },
+  { key: 'pink', kind: 'colour', gene: 'c1', value: 'pink' },
+  { key: 'gold', kind: 'colour', gene: 'c1', value: 'gold' },
+];
+/** The kinds of rare trait, in the order the wild partners of round 2 take them. */
+const RARE_KINDS = /** @type {RareTrait['kind'][]} */ (['feature', 'coat', 'colour']);
+/** A rare trait that a mount at the table has a copy of is this many times as likely to turn up, per mount. */
+const CARRIED_PULL = 2;
+/** A bred wild partner shows this many recessive features. */
+const WILD_FEATURES = 2;
+/** How many litters a breeder of wild animals goes through to get a trait to show, before giving up. */
+const RARE_LITTERS = 1500;
+
+/**
+ * Whether a mount shows a rare trait. All it needs of the mount is what shows.
+ * @param {Pick<Genome, RareTrait['gene']>} genome
+ * @param {RareTrait} trait
+ */
+export function showsTrait(genome, trait) {
+  if (trait.kind === 'feature') return /** @type {number} */ (genome[trait.gene]) > 0;
+  if (trait.kind === 'coat') return genome.coat === trait.value;
+  return genome.c1 === COAT_COLOURS[/** @type {string} */ (trait.value)];
 }
 
 /**
- * The wild partners on offer in a round. They keep pace with the players: plain animals in round 2, then
- * crosses of crosses, one generation deeper every round. From round LAB_ROUND on, the last of them is a lab
- * escapee instead.
+ * Whether a genotype has a copy of a rare trait to hand on, shown or hidden.
+ * @param {import('./joust-types.js').Alleles} alleles
+ * @param {RareTrait} trait
+ */
+function hasCopy(alleles, trait) {
+  return alleles[trait.gene].some((copy) =>
+    trait.kind === 'feature' ? /** @type {number} */ (copy) > 0 : copy === trait.value,
+  );
+}
+
+/**
+ * Whether a genotype has both copies of a rare trait, so that every child gets one.
+ * @param {import('./joust-types.js').Alleles} alleles
+ * @param {RareTrait} trait
+ */
+function hasBoth(alleles, trait) {
+  return alleles[trait.gene].every((copy) =>
+    trait.kind === 'feature' ? /** @type {number} */ (copy) > 0 : copy === trait.value,
+  );
+}
+
+/** The starting animals that show a rare trait. @param {RareTrait} trait */
+const showing = (trait) => SPECIES_KEYS.filter((key) => showsTrait(SPECIES[key], trait));
+
+/**
+ * `count` different rare traits of a kind, in a random order (all of them when there are no more). A trait
+ * that mounts at the table have a copy of tends to come first: that is the partner their riders are waiting
+ * for.
+ * @param {ReturnType<typeof rng>} R
+ * @param {RareTrait['kind']} kind
+ * @param {number} count
+ * @param {import('./joust-types.js').Alleles[]} herd  the genotypes of the mounts at the table
+ * @returns {RareTrait[]}
+ */
+function rareTraits(R, kind, count, herd) {
+  const pool = RARE_TRAITS.filter((trait) => trait.kind === kind);
+  /** @type {RareTrait[]} */
+  const picked = [];
+  while (picked.length < count && pool.length) {
+    const weights = pool.map(
+      (trait) => 1 + CARRIED_PULL * herd.filter((alleles) => hasCopy(alleles, trait)).length,
+    );
+    let draw = R.range(
+      0,
+      weights.reduce((sum, weight) => sum + weight, 0),
+    );
+    const at = weights.findIndex((weight) => (draw -= weight) < 0);
+    picked.push(...pool.splice(at < 0 ? pool.length - 1 : at, 1));
+  }
+  return picked;
+}
+
+/**
+ * A wild animal bred to show rare traits, the way a breeder would get one. It starts as a starting animal
+ * that has the first trait. For every further trait a starting animal that has it is crossed in, and two of
+ * the children are bred with each other until a grandchild has both copies of everything wanted so far and
+ * shows it (one in four for each trait only one grandparent had). So it is a real cross of real animals, with
+ * whatever else its ancestors gave it, and it hands every one of its rare traits on. Should a line run out of
+ * litters, the animal bred so far stands in.
+ * @param {ReturnType<typeof rng>} R
+ * @param {RareTrait[]} traits
+ * @returns {Genome}
+ */
+export function rareWild(R, traits) {
+  let line = starter(R.pick(showing(traits[0])));
+  /** @type {RareTrait[]} */
+  const fixed = [];
+  for (const trait of traits) {
+    fixed.push(trait);
+    if (showsTrait(line, trait)) continue;
+    // the animal crossed in: one that has the trait, and of those one that keeps most of what is there
+    const donors = showing(trait).filter((key) => SPECIES[key].name !== line.name);
+    /** @param {string} key */
+    const keeps = (key) => fixed.filter((had) => showsTrait(SPECIES[key], had)).length;
+    const most = Math.max(...donors.map(keeps));
+    const donor = starter(R.pick(donors.filter((key) => keeps(key) === most)));
+    // two of their children that got a copy of everything (a child now and then misses one)
+    let firstCross = line;
+    const pair = [];
+    for (let litter = 0; litter < RARE_LITTERS && pair.length < 2; litter++) {
+      firstCross = breed(line, donor, R.int(WILD_SEED_RANGE));
+      const alleles = allelesOf(firstCross);
+      if (fixed.every((had) => hasCopy(alleles, had))) pair.push(alleles);
+    }
+    let bred = false;
+    for (let litter = 0; litter < RARE_LITTERS && pair.length === 2 && !bred; litter++) {
+      const alleles = cross(pair[0], pair[1], R);
+      const shown = express(alleles);
+      if (fixed.every((had) => showsTrait(shown, had) && hasBoth(alleles, had))) {
+        // brother and sister have the same name, and so has their child
+        line = { name: firstCross.name, gen: firstCross.gen + 1, ...shown, dna: encodeDna(alleles) };
+        bred = true;
+      }
+    }
+    // out of litters: the line goes on without this trait
+    if (!bred) fixed.pop();
+  }
+  return line;
+}
+
+/**
+ * The wild partners on offer in a round: the route to the recessive traits, which a table of dominant mounts
+ * would otherwise almost never show.
+ *
+ *   round 2       purebred starting animals, each picked for a rare trait it shows: one for a recessive
+ *                 feature (wings, shell, trunk, quills), one for a rare coat, one for a light colour. A child
+ *                 of one carries the trait hidden.
+ *   round 3 on    bred animals that show their rare traits with both copies (see rareWild): each has two
+ *                 recessive features and a rare coat, and no two of a round the same ones, so two of them
+ *                 show all four features between them. Whoever carries one hidden finds a match: half of
+ *                 their children show it. The last partner is a lab escapee instead (from LAB_ROUND on).
+ *
+ * Which traits, and on which animals, changes from round to round and from table to table; rare coats and
+ * colours that mounts at the table have a copy of come up more often.
+ *
  * @param {ReturnType<typeof rng>} R  the game's random numbers
  * @param {number} round
  * @param {number} count
+ * @param {Genome[]} [mounts]  the mounts at the table
  * @returns {Genome[]}
  */
-export function wildPartners(R, round, count) {
-  if (round <= 1) return [];
-  const wild = Array.from({ length: count }, () => wildCross(R, round - 2));
-  if (round >= LAB_ROUND && count > 0) wild[count - 1] = starter(R.pick(LAB_KEYS));
-  return wild;
+export function wildPartners(R, round, count, mounts = []) {
+  if (round <= 1 || count <= 0) return [];
+  const herd = mounts.map(allelesOf);
+  if (round < LAB_ROUND) {
+    /** @type {Genome[]} */
+    const wild = [];
+    for (let i = 0; i < count; i++) {
+      /** @param {RareTrait} trait */
+      const fresh = (trait) =>
+        showing(trait).filter((key) => !wild.some((g) => g.name === SPECIES[key].name));
+      // the first trait drawn that an animal not yet on offer shows
+      const traits = rareTraits(R, RARE_KINDS[i % RARE_KINDS.length], RARE_TRAITS.length, herd);
+      const trait = traits.find((drawn) => fresh(drawn).length > 0) ?? traits[0];
+      wild.push(starter(R.pick(fresh(trait).length ? fresh(trait) : showing(trait))));
+    }
+    return wild;
+  }
+  const bred = count - 1;
+  // the features are dealt round like cards, so that the partners of a round differ as much as they can
+  const features = rareTraits(R, 'feature', bred * WILD_FEATURES, herd);
+  const coats = rareTraits(R, 'coat', bred, herd);
+  const wild = Array.from({ length: bred }, (_, i) => {
+    const mine = Array.from({ length: WILD_FEATURES }, (_, j) => features[(i + j * bred) % features.length]);
+    return rareWild(R, [...new Set(mine), coats[i % coats.length]]);
+  });
+  return [...wild, starter(R.pick(LAB_KEYS))];
 }
 
 /**
- * What a wild partner is called in the grid.
+ * What a wild partner is called on its slide.
  * @param {Genome} g
  */
 function wildLabel(g) {

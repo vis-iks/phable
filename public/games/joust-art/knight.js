@@ -31,6 +31,12 @@ export const RIDER_MOODS = ['normal', 'shock', 'dead'];
 export const riderFrame = (stance, mood) =>
   RIDER_STANCES.indexOf(stance) * RIDER_MOODS.length + RIDER_MOODS.indexOf(mood);
 
+/**
+ * The gauntlet of the lance arm, in pixels of the upright knight's canvas: the middle of the fist. The lance
+ * is held here (see handOf).
+ */
+const HAND = { x: 20.5, y: 18 };
+
 /** Leaning into the charge shears the knight forward by this much per row, and shifts him to stay centred. */
 const LEAN_SHEAR = -0.22;
 const LEAN_SHIFT = 6;
@@ -38,11 +44,23 @@ const LEAN_SHIFT = 6;
 const DUCK_DROP = 3;
 
 /**
+ * Where the knight's lance hand is in a stance, in his own pixels from the point that sits on the saddle:
+ * [forward, up]. Leaning shears the hand forward with the rest of him, ducking lowers it.
+ * @param {string} [stance]  one of RIDER_STANCES
+ * @returns {[number, number]}
+ */
+export function handOf(stance = 'up') {
+  const lean = stance === 'lean' ? LEAN_SHEAR * HAND.y + LEAN_SHIFT : 0;
+  const drop = stance === 'duck' ? DUCK_DROP : 0;
+  return [HAND.x + lean - RCX, RCY - HAND.y - drop];
+}
+
+/**
  * Four tones of one metal, light to dark.
  * @typedef {{ hi: string, mid: string, lo: string, deep: string }} Metal
  */
-/** @type {Metal[]} */
-const METALS = [
+/** The metals a knight can be made of, in the order of LOOK.metal. @type {Metal[]} */
+export const METALS = [
   { hi: '#c3cad9', mid: '#8d97ae', lo: '#5d6680', deep: '#3d4460' }, // iron
   { hi: '#8a90a6', mid: '#5a607a', lo: '#3d4460', deep: '#2a2f48' }, // blackened
   { hi: '#f2c98a', mid: '#c8935a', lo: '#8f5f3a', deep: '#5f3d28' }, // bronze

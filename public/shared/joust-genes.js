@@ -390,8 +390,8 @@ const CARRIED_ORDER = /** @type {LocusKey[]} */ ([
 
 /**
  * The traits a genotype carries without showing them: the recessive features it has one copy of, and the
- * parts and colours hidden behind a more dominant copy. Features first. Each with a short label, and
- * colours with their "#rrggbb" for a swatch.
+ * parts and colours hidden behind a more dominant copy. Features first. Each with a short label, parts with
+ * the hidden value itself, and colours with their "#rrggbb" for a swatch.
  * @param {Alleles | null} alleles
  * @returns {Carried[]}
  */
@@ -414,7 +414,7 @@ export function carried(alleles) {
     } else if (a !== b) {
       const partKey = /** @type {PartKey} */ (key);
       const value = dominantOf(orderOf(partKey), a, b) === a ? b : a;
-      hidden.push({ key, kind: 'part', label: partName(partKey, value) });
+      hidden.push({ key, kind: 'part', label: partName(partKey, value), value });
     }
   }
   return hidden;

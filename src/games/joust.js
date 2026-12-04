@@ -1,8 +1,8 @@
 // @ts-check
 // Tiny Joust: tiny knights on mounts that get stranger every round. Round 1 everyone picks a real animal.
 // Before each later round you pick a partner for your mount (another player's mount or a wild animal; the wild
-// ones are plain at first and more cross-bred every round, and from round 3 on one of them is a lab escapee
-// with machine parts) and ride the child. It inherits like a real animal: two copies of every gene, of which
+// ones are purebred in round 2 and from round 3 on bred animals that show recessive traits, wings on a
+// striped coat say, plus one lab escapee with machine parts; see wildPartners in the model) and ride the child. It inherits like a real animal: two copies of every gene, of which
 // the dominant shows and the other rides along hidden (public/shared/joust-genes.js). The knight and the
 // lance never change. Every pair charges at once in its own lane and the mounts decide who falls off. Five
 // rounds, points for staying on, a champion at the end.
@@ -119,7 +119,7 @@ export default defineGame({
         s.round = d.round;
         s.picks = {};
         s.seed = g.rand.int(SEED_RANGE);
-        s.wild = wildPartners(g.rand, d.round, JOUST.wild);
+        s.wild = wildPartners(g.rand, d.round, JOUST.wild, Object.values(s.mounts));
         g.roster(() => ({ gain: 0 }));
         const ids = g.players.map((p) => p.id);
         // a bye has nobody to wait for, so its b side counts as locked
@@ -145,7 +145,8 @@ export default defineGame({
 
     // the fitting room: everybody picks a partner and shops, until all have locked in or the time is up
     setup: {
-      ms: JOUST.setupMs,
+      // read when the phase starts, so that a test table can give itself more time
+      ms: () => JOUST.setupMs,
       next: 'charge',
       /** @param {JoustGame} g */
       until(g) {

@@ -5,9 +5,9 @@
 //
 // Positions are in art pixels in the mount's own coordinates: x forward from the middle of the mount, y up from
 // the ground.
-import { geom, PX, SHOULDER } from '../../shared/joust-model.js';
+import { geom, PX } from '../../shared/joust-model.js';
 import { MW, MH, MG } from './canvas.js';
-import { RW, RH, RCX, RCY } from './knight.js';
+import { RW, RH, RCX, RCY, handOf } from './knight.js';
 import { SDW, SDH, SD_OX, SD_OY, LW, LH, L_OX, L_OY } from './props.js';
 
 /** @typedef {import('../../shared/joust-types.js').Genome} Genome */
@@ -41,15 +41,16 @@ export function knightScale(genome) {
   return KNIGHT_SCALE.least + Math.max(0, Math.min(1, share)) * (KNIGHT_SCALE.most - KNIGHT_SCALE.least);
 }
 
-/** @typedef {'lance' | 'mount' | 'live' | 'saddle' | 'rider'} RigPiece */
+/** @typedef {'lance' | 'mount' | 'live' | 'saddle' | 'rider' | 'grip'} RigPiece */
 
 /**
  * The pieces of a mounted knight, back to front. The lance is drawn before the mount, so it passes the far
  * side of the neck and the animal stays in view; the live parts lie exactly over the mount, under saddle and
- * knight.
+ * knight. Last comes the grip: the near end of the lance with the knight's fist round it, over the knight, so
+ * that he holds the lance in his hand instead of wearing it on his back.
  * @type {RigPiece[]}
  */
-export const RIG_ORDER = ['lance', 'mount', 'live', 'saddle', 'rider'];
+export const RIG_ORDER = ['lance', 'mount', 'live', 'saddle', 'rider', 'grip'];
 
 /**
  * The canvas of each piece: its size, and the pixel of it that is put on the piece's place in the rig.
@@ -61,6 +62,7 @@ export const RIG_CANVAS = {
   live: { width: MW, height: MH, anchorX: MW / 2, anchorY: MG },
   saddle: { width: SDW, height: SDH, anchorX: SD_OX, anchorY: SD_OY },
   rider: { width: RW, height: RH, anchorX: RCX, anchorY: RCY },
+  grip: { width: LW, height: LH, anchorX: L_OX, anchorY: L_OY },
 };
 
 /**
@@ -72,36 +74,47 @@ export const RIG_CANVAS = {
  */
 export function rigScale(genome) {
   const knight = knightScale(genome);
+  /** @type {[number, number]} */
+  const lance = [1, Math.max(knight, LANCE_LEAST_WIDTH)];
   return {
-    lance: [1, Math.max(knight, LANCE_LEAST_WIDTH)],
+    lance,
     mount: [1, 1],
     live: [1, 1],
     saddle: [knight, knight],
     rider: [knight, knight],
+    grip: lance,
   };
 }
 
 /**
- * Where every piece is on this mount. Without heights the knight sits in the saddle with the grip of his lance
- * at his shoulder; the duel hands in where it has the knight and the lance right now.
+ * Where every piece is on this mount. Without a height the knight sits in the saddle; the duel hands in where
+ * it has him right now. The grip of the lance is in his hand, wherever that is in his stance.
  * @param {Genome} genome
  * @param {number} [riderY]  the height the knight is held at, track units above the ground
- * @param {number} [lanceY]  the height of the grip of the lance, track units
+ * @param {string} [stance]  how the knight sits: one of RIDER_STANCES
  * @returns {Record<RigPiece, [number, number]>}
  */
-export function rigOf(genome, riderY, lanceY) {
+export function rigOf(genome, riderY, stance = 'up') {
   const { seatX, seatY } = geom(genome);
   const scale = knightScale(genome);
   const saddleHeight = seatY / PX;
-  const rider = riderY ?? saddleHeight + SEAT_HEIGHT;
-  const lance = lanceY ?? saddleHeight + SHOULDER;
-  /** A height the duel gives for the knight, drawn at the knight's scale above the saddle. @param {number} y  track units */
-  const aboveSaddle = (y) => seatY + (y * PX - seatY) * scale;
+  // a height the duel gives for the knight is drawn at the knight's scale above the saddle
+  const riderHeight = seatY + ((riderY ?? saddleHeight + SEAT_HEIGHT) * PX - seatY) * scale;
+  const [handX, handY] = handOf(stance);
+  /** @type {[number, number]} */
+  const hand = [seatX + handX * scale, riderHeight + handY * scale];
   return {
-    lance: [seatX, aboveSaddle(lance)],
+    lance: hand,
     mount: [0, 0],
     live: [0, 0],
     saddle: [seatX, seatY],
-    rider: [seatX, aboveSaddle(rider)],
+    rider: [seatX, riderHeight],
+    grip: hand,
   };
 }
+
+/**
+ * How high the knight holds his lance on this mount when he sits in the saddle, track units above the ground.
+ * @param {Genome} genome
+ */
+export const handHeight = (genome) => rigOf(genome).lance[1] / PX;

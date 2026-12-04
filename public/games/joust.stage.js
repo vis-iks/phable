@@ -4,37 +4,17 @@
 // back from the server clock (joust.ui.js pose()). Over every mount lies its live layer (joust.live.js): trunk,
 // tail, ears, horns, wings and the like, moved by this phone alone and told here what the mount is doing.
 //
-// All lengths here are mm on the table (world) or mm on this phone's screen (the fitting room and the HUD).
+// The fitting room, which only this phone shows, is drawn by joust.room.js.
+//
+// All lengths here are mm on the table (world) or mm on this phone's screen (the HUD).
 import { initKit, tickKit, word, burst, shout, pill, card, hex } from '../lib/kit.js';
-import { WORLDS, ACCENTS } from '../shared/palette.js';
-import { INK } from '../lib/pixel.js';
+import { WORLDS } from '../shared/palette.js';
 import * as A from './joust.art.js';
-import { makeLive, setParts, stepLive, drawLive } from './joust.live.js';
-import {
-  stats,
-  bars,
-  geom,
-  starter,
-  canBuy,
-  GEAR,
-  LOOK,
-  LOOK_KEYS,
-  TRACK,
-  LANCE,
-  SHOULDER,
-} from '../shared/joust-model.js';
-import {
-  ui,
-  panel,
-  pose,
-  sync,
-  preview,
-  verdict,
-  cellCount,
-  carriedShort,
-  carriedLine,
-  LANCE_CARRY,
-} from './joust.ui.js';
+import { makeLive } from './joust.live.js';
+import { stats, geom, starter, TRACK, LANCE, SHOULDER } from '../shared/joust-model.js';
+import { pose, sync, verdict, carryAngle } from './joust.ui.js';
+import { makeRoom, drawRoom } from './joust.room.js';
+import { PIXEL_FONT, accentFor, originOf, scaleOf, secondsSince, showLiveMount } from './joust.sprites.js';
 
 /** @typedef {import('../shared/joust-types.js').Frame} Frame */
 /** @typedef {import('../shared/joust-types.js').JoustState} JoustState */
@@ -52,16 +32,8 @@ import {
 /** @typedef {import('phaser').GameObjects.Graphics} Graphics */
 /** @typedef {import('phaser').GameObjects.Container} Container */
 /** @typedef {import('phaser').GameObjects.GameObject} GameObject */
-/**
- * A word from the stage kit (lib/kit.js word()): a container of letter sprites.
- * @typedef {Container & {
- *   textWidth: number,
- *   ox: number,
- *   setText(text: string): Word,
- *   setColor(color: string): Word,
- *   setOrigin(x: number): Word,
- * }} Word
- */
+/** @typedef {import('./joust.sprites.js').Word} Word */
+/** @typedef {import('./joust.room.js').Room} Room */
 /**
  * The sprites of one knight on the table, and what they showed last.
  * @typedef {Object} Jouster
@@ -74,6 +46,7 @@ import {
  * @property {Image} saddle
  * @property {Image} rider
  * @property {Image} lance
+ * @property {Image} grip  the near end of the lance with the knight's fist round it, over the knight
  * @property {Word} label
  * @property {string} color  the player's colour
  * @property {string} accent  the player's second colour
@@ -87,10 +60,7 @@ import {
  * @property {string} [riderLook]  gear and look the rider texture was made for
  * @property {string} [riderKey]  texture key of the rider on show
  * @property {string} [lanceKey]  texture key of the lance on show: with a pennant or without
- */
-/**
- * The sprites of the fitting room: the mount I am about to ride, large, and on the other tab my knight.
- * @typedef {{ mount: Image, live: Image, rider: Image }} Fitting
+ * @property {string} [gripKey]  texture key of the grip on show
  */
 /**
  * One line of the scoreboard, and where it was last put.
@@ -106,15 +76,9 @@ import {
  * @property {string} worldKey  the size of the table the lanes were drawn for
  * @property {string} laneKey  the pairings the sprites were built for
  * @property {string} cardKey  the title card on show
- * @property {Graphics} panelGraphics  boxes and bars of the fitting room
- * @property {Record<string, Word>} labels  the words of the fitting room, by name
+ * @property {Room} room  the fitting room (joust.room.js)
  * @property {ScoreRow[]} scoreRows  the lines of the scoreboard made so far, top score first
- * @property {Image[]} icons  the small mounts in the grid of partners
  * @property {{ set(label: string, color: string): void, hide(): void }} pill  my name and score
- * @property {Fitting | null} fitting
- * @property {LiveLayer} fittingLive  the live parts of the mount in the fitting room
- * @property {number} fittingSeenAt  when the fitting room was last drawn, ms
- * @property {string} fittingAccent  my second colour, as the fitting room shows it
  */
 /**
  * The Phaser scene as lib/stage.js and the kit set it up, plus this game's own state.
@@ -124,6 +88,7 @@ import {
  *   stuff: Container,
  *   over: Container,
  *   letters: Word[],
+ *   kitFont: typeof PIXEL_FONT,
  *   joust: JoustStage,
  * }} JoustScene
  */
@@ -137,10 +102,10 @@ export const stage = { background: WORLD.a, create, update };
 const TRACK_MARGIN = 12;
 /** Where the ground line of a lane is, as a share of the lane's height. */
 const GROUND_LINE = 0.66;
+/** The tip of a lance carried upright stays this many track units below the top of its lane. */
+const LANE_HEADROOM = 1;
 /** The tilt fence leaves this many track units free at each end. */
 const TILT_INSET = 18;
-/** The most partners the grid can show. */
-const MAX_ICONS = 9;
 /** The scoreboard shows this many players at most, in letters this high (mm), this far apart. */
 const SCORE_ROWS = 8;
 const SCORE_SIZE = 3.6;
@@ -161,19 +126,6 @@ const PUNCH_FADE = 0.86;
 const PUNCH_TILT = 0.12;
 /** The clash effects are only shown to phones that see the impact within this many seconds. */
 const CLASH_WINDOW = 1.2;
-/** The run cycle of the mount in the fitting room takes this long, ms. */
-const FITTING_CYCLE_MS = 620;
-/** The mount in the fitting room is drawn no larger than this, mm per art pixel. */
-const FITTING_MAX_ZOOM = 1.1;
-/**
- * What the fitting room allows for around the shape of a mount, in art pixels: a tail behind the rump, a
- * trunk or a horn in front of the head, and wings, a shell or a booster above the back.
- */
-const FITTING_ROOM_FOR = { tail: 11, face: 10, back: 12 };
-/** The fitting room starts this far down this phone's screen, below the name pill. */
-const FITTING_TOP = 17;
-/** Texture key of the live layer of the mount in the fitting room. */
-const FITTING_LIVE_KEY = 'jlive_fit';
 /** How a duel ended for each side, as far as the mounts show it: both lose a tie, nobody wins a pass. */
 const FORTUNES = /** @type {Record<string, Record<Side, 'win' | 'loss' | null>>} */ ({
   a: { a: 'win', b: 'loss' },
@@ -186,23 +138,8 @@ const FORTUNES = /** @type {Record<string, Record<Side, 'win' | 'loss' | null>>}
 
 const SAND = 0xf6e3c0;
 const GRASS_TUFT = 0x58c98b;
-const DARK = 0x2e1f3e;
-const YELLOW = 0xffd84d;
-const GREEN = 0x58c98b;
-const CORAL = 0xff8a5c;
-const TEXT_DARK = '#2e1f3e';
 const TEXT_LIGHT = '#ffffff';
-const TEXT_CREAM = '#fff3dc';
 const TEXT_YELLOW = '#ffd84d';
-const TEXT_ON_GREEN = '#0b4d36';
-const TEXT_FADED = '#9a8fa8';
-/**
- * What a mount carries hidden is written small and greyed: letters this high (mm) in the grid of partners, one
- * word per line this far apart, and at most this many lines; hidden colours are dots of this radius.
- */
-const CARRIED = { size: 1.6, step: 1.9, lines: 3, dot: 0.75, colour: '#c9c2d3' };
-/** The line under the name of the mount on show: its letters are this high, and about this wide for their height. */
-const CARRIED_LINE = { size: 1.9, letterWidth: 0.6, colour: '#ddd6e6' };
 
 /**
  * Where things are on the table for this many lanes.
@@ -225,21 +162,6 @@ function tableLayout(world, laneCount) {
   };
 }
 
-/**
- * A player's second colour: the accent that goes with their place at the table, or cream if that happens to
- * be their own colour.
- * @param {JoustPlayer} player
- * @param {JoustState} s
- */
-function accentFor(player, s) {
-  const place = Math.max(
-    0,
-    s.players.findIndex((p) => p.id === player.id),
-  );
-  const accent = ACCENTS[place % ACCENTS.length];
-  return accent === player.color ? TEXT_CREAM : accent;
-}
-
 // ---------------------------------------------------------------- setting up
 /**
  * Called once by lib/stage.js when the scene starts.
@@ -247,22 +169,15 @@ function accentFor(player, s) {
  * @param {Frame} f
  */
 function create(scene, f) {
+  // every word of this game is in the pixel font, the title cards and the name pill too
+  scene.kitFont = PIXEL_FONT;
   initKit(scene, f, WORLD);
   const blank = A.mountTexture(scene, starter('goose'));
   A.tiltTexture(scene);
   const laneGraphics = scene.add.graphics();
-  const panelGraphics = scene.add.graphics();
   scene.world.addAt(laneGraphics, 1);
-  scene.ui.add(panelGraphics);
-  /** @type {Image[]} */
-  const icons = [];
-  for (let i = 0; i < MAX_ICONS; i++) {
-    icons[i] = scene.add
-      .image(0, 0, blank, 0)
-      .setOrigin(...originOf('mount'))
-      .setVisible(false);
-    scene.ui.add(icons[i]);
-  }
+  // the fitting room first, so that the name pill and the scoreboard lie over it
+  const room = makeRoom(scene);
   scene.joust = {
     blank,
     laneGraphics,
@@ -271,15 +186,9 @@ function create(scene, f) {
     worldKey: '',
     laneKey: '',
     cardKey: '',
-    panelGraphics,
-    labels: {},
+    room,
     scoreRows: [],
-    icons,
     pill: pill(scene),
-    fitting: null,
-    fittingLive: makeLive(scene, FITTING_LIVE_KEY),
-    fittingSeenAt: 0,
-    fittingAccent: '',
   };
 }
 
@@ -308,31 +217,6 @@ function drawLanes(scene, world, laneCount) {
 const SIDES = ['a', 'b'];
 
 /**
- * The scale of the sprite of a piece of the rig on this mount, when an art pixel of the mount is `scale` wide.
- * @param {Genome} genome
- * @param {import('./joust-art/rig.js').RigPiece} piece
- * @param {number} scale
- * @returns {[number, number]}
- */
-function scaleOf(genome, piece, scale) {
-  const [along, up] = A.rigScale(genome)[piece];
-  return [scale * along, scale * up];
-}
-
-/**
- * The origin of the sprite of a piece of the rig (see joust-art/rig.js), as Phaser wants it: shares of its
- * width and height. A piece that is flipped has its origin mirrored.
- * @param {import('./joust-art/rig.js').RigPiece} piece
- * @param {boolean} [flip]
- * @returns {[number, number]}
- */
-function originOf(piece, flip = false) {
-  const { width, height, anchorX, anchorY } = A.RIG_CANVAS[piece];
-  const x = anchorX / width;
-  return [flip ? 1 - x : x, anchorY / height];
-}
-
-/**
  * Make the sprites for this round's pairings: a tilt per lane, and for every knight a pennant at his end of
  * the lane, lance, mount, saddle, rider and name. Whatever was there before goes.
  * @param {JoustScene} scene
@@ -348,6 +232,7 @@ function build(scene, s, world, laneCount) {
     jouster.saddle.destroy();
     jouster.rider.destroy();
     jouster.lance.destroy();
+    jouster.grip.destroy();
     jouster.label.destroy();
   }
   stageState.decor.forEach((d) => d.destroy());
@@ -405,6 +290,8 @@ function build(scene, s, world, laneCount) {
         .setScale(scale);
       const saddle = sprite(A.saddleTexture(scene, color, accent), 0).setOrigin(...originOf('saddle'));
       const rider = sprite(A.riderTexture(scene, color, accent), 0).setOrigin(...originOf('rider'));
+      // over the knight: his fist on the lance
+      const grip = sprite(A.gripTexture(scene, color), 0);
       /** @type {Word} */
       const label = word(scene, scene.stuff, 0, 0, player.name, 3, TEXT_LIGHT);
       stageState.jousters.push({
@@ -417,6 +304,7 @@ function build(scene, s, world, laneCount) {
         saddle,
         rider,
         lance,
+        grip,
         label,
         color,
         accent,
@@ -469,9 +357,10 @@ function update(scene, f) {
  * A knight waiting at his end of the lane, before the charge.
  * @param {Genome} g
  * @param {Side} side
+ * @param {number} carry  the angle he carries his lance at
  * @returns {Pose}
  */
-function standing(g, side) {
+function standing(g, side, carry) {
   const saddle = stats(g).h;
   const x = side === 'a' ? 0 : TRACK;
   return {
@@ -484,36 +373,8 @@ function standing(g, side) {
     hop: 0,
     running: false,
     rider: { x, y: saddle + A.SEAT_HEIGHT, rot: 0, down: false },
-    lance: { x, y: saddle + SHOULDER, ang: LANCE_CARRY, len: LANCE, broken: false },
+    lance: { x, y: saddle + SHOULDER, ang: carry, len: LANCE, broken: false },
   };
-}
-
-/**
- * How long ago something was last drawn, in seconds; 0 the first time and whenever the clock jumped.
- * @param {number} now  ms
- * @param {number} seenAt  ms
- */
-function secondsSince(now, seenAt) {
-  const seconds = (now - seenAt) / 1000;
-  return seenAt && seconds > 0 && seconds < 0.25 ? seconds : 0;
-}
-
-/**
- * Show a mount with its live parts: the sheet without them on `mount`, and over it, on `live`, the parts as
- * they are after one more step. Where and how big the mount is drawn is up to the caller.
- * @param {JoustScene} scene
- * @param {{ mount: Image, live: Image }} sprites
- * @param {LiveLayer} layer
- * @param {Genome} genome
- * @param {LiveStep} step  what the mount is doing
- */
-function showLiveMount(scene, sprites, layer, genome, step) {
-  const sheet = A.liveMount(scene, genome);
-  setParts(layer, sheet);
-  stepLive(layer, step);
-  drawLive(layer);
-  sprites.mount.setTexture(sheet.key, step.frame);
-  sprites.live.setVisible(layer.parts.length > 0);
 }
 
 /**
@@ -534,11 +395,16 @@ function updateJouster(scene, f, jouster, laneCount) {
   const side = jouster.side;
   const player = s.players.find((p) => p.id === jouster.id);
   const startX = side === 'a' ? 0 : TRACK;
-  const p = duel ? pose(duel, side, f.now) : standing(s.mounts[jouster.id] || starter('goose'), side);
+  const ridden = duel ? duel[side === 'a' ? 'ga' : 'gb'] : s.mounts[jouster.id] || starter('goose');
+  // the lance is carried as upright as the lane allows: its tip stays out of the lane above
+  const room = (layout.laneHeight * GROUND_LINE) / mmPerUnit - LANE_HEADROOM;
+  const carry = carryAngle(A.handHeight(ridden) + stats(ridden).hop, room);
+  const p = duel ? pose(duel, side, f.now, carry) : standing(ridden, side, carry);
   const genome = p.g;
   const saddleHeight = geom(genome).seatY / A.PX;
+  const stance = p.rider.down || !p.running ? 'up' : 'lean';
   // where the pieces are on the mount, in art pixels (the same rig the contact sheet draws)
-  const rig = A.rigOf(genome, p.rider.y, p.lance.y);
+  const rig = A.rigOf(genome, p.rider.y, stance);
   const flip = p.dir < 0;
   const hop = p.hop;
 
@@ -598,10 +464,7 @@ function updateJouster(scene, f, jouster, laneCount) {
     jouster.riderKey = A.riderTexture(scene, jouster.color, jouster.accent, gear, look);
   }
   jouster.rider
-    .setTexture(
-      /** @type {string} */ (jouster.riderKey),
-      A.riderFrame(p.rider.down || !p.running ? 'up' : 'lean', mood),
-    )
+    .setTexture(/** @type {string} */ (jouster.riderKey), A.riderFrame(stance, mood))
     .setFlipX(flip)
     .setScale(...scaleOf(genome, 'rider', scale))
     .setPosition(
@@ -619,19 +482,30 @@ function updateJouster(scene, f, jouster, laneCount) {
     jouster.lanceKey = lanceKey;
     jouster.lance.setTexture(lanceKey, 0);
   }
+  const metal = look?.metal || 0;
+  const gripKey = A.gripTexture(scene, jouster.color, metal);
+  if (gripKey !== jouster.gripKey) {
+    jouster.gripKey = gripKey;
+    jouster.grip.setTexture(gripKey, 0);
+  }
   const lanceAngle = (p.lance.ang * Math.PI) / 180;
   const flutter = Math.floor(f.now / (p.running ? PENNANT_MS_RUNNING : PENNANT_MS_STANDING)) % 2 === 1;
-  jouster.lance
-    .setVisible(!p.rider.down || p.lance.broken)
-    .setFrame(A.lanceFrame(p.lance.broken, flutter))
-    .setFlipX(flip)
-    .setScale(...scaleOf(genome, 'lance', scale))
-    .setOrigin(...originOf('lance', flip))
-    .setPosition(
-      thrown ? layout.x(p.lance.x) : rigX(p.lance.x, rig.lance),
-      thrown ? flying(p.lance.y) : riding(rig.lance, breath),
-    )
-    .setRotation(-lanceAngle * p.dir);
+  // the lance is in the knight's hand and goes where he goes, knocked back with him
+  const handX = rigX(p.lance.x, rig.lance) - p.dir * jouster.punch * mmPerUnit;
+  jouster.lance.setVisible(!p.rider.down || p.lance.broken).setFrame(A.lanceFrame(p.lance.broken, flutter));
+  // a thrown knight has let go: no fist on what is left of the lance
+  jouster.grip.setVisible(!thrown);
+  for (const piece of /** @type {const} */ (['lance', 'grip'])) {
+    jouster[piece]
+      .setFlipX(flip)
+      .setScale(...scaleOf(genome, piece, scale))
+      .setOrigin(...originOf(piece, flip))
+      .setPosition(
+        thrown ? layout.x(p.lance.x) : handX,
+        thrown ? flying(p.lance.y) : riding(rig.lance, breath),
+      )
+      .setRotation(-lanceAngle * p.dir);
+  }
 
   // the clash, once: sparks, a knock for whoever took a blow and stayed on, and one word for the lane
   if (duel && result && !jouster.fired && p.impact) {
@@ -668,21 +542,9 @@ function updateJouster(scene, f, jouster, laneCount) {
   );
 }
 
-// ---------------------------------------------------------------- the HUD and the fitting room (this phone only)
+// ---------------------------------------------------------------- the HUD (this phone only)
 /**
- * What the pieces of the HUD share while one frame is drawn.
- * @typedef {Object} Hud
- * @property {JoustScene} scene
- * @property {Frame} f
- * @property {View} view
- * @property {Graphics} g  the panel graphics, cleared for this frame
- * @property {(name: string, x: number, y: number, text: string, size: number, color?: string) => Word} label
- *   show a word (made on first use, then kept by name) at a place
- * @property {(r: Rect, on: boolean, color?: number) => void} box  a button: filled when `on`, dark when not
- */
-
-/**
- * My name and score, the fitting room while I am choosing, the scoreboard, and the title cards.
+ * My name and score, the fitting room while I am choosing or waiting, the scoreboard, and the title cards.
  * @param {JoustScene} scene
  * @param {Frame} f
  * @param {View} view
@@ -693,52 +555,9 @@ function updateHud(scene, f, view) {
   const me = s.players.find((p) => p.id === f.me);
   if (me) stageState.pill.set(`${me.name} ${me.score}p  R${s.round}/${s.rounds}`, me.color);
   else stageState.pill.hide();
-
-  const controls = ui.active ? panel(view.dw, view.dh, cellCount()) : null;
-  const knightTab = ui.tab === 'knight';
-  const g = stageState.panelGraphics.clear();
-  /** The labels shown this frame; the others are hidden at the end. @type {Set<string>} */
-  const shown = new Set();
-  /** @type {Hud} */
-  const hud = {
-    scene,
-    f,
-    view,
-    g,
-    label(name, x, y, text, size, color = TEXT_LIGHT) {
-      const labels = stageState.labels;
-      /** @type {Word} */
-      const w = labels[name] || (labels[name] = word(scene, scene.ui, 0, 0, ' ', size, color));
-      shown.add(name);
-      w.setText(text).setVisible(true).setPosition(x, y);
-      w.setColor(color);
-      return w;
-    },
-    box(r, on, color = CORAL) {
-      g.fillStyle(on ? color : DARK, on ? 1 : 0.8)
-        .fillRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4)
-        .lineStyle(0.6, hex(INK), 1)
-        .strokeRoundedRect(r.x + 0.4, r.y, r.w - 0.8, r.h, 1.4);
-    },
-  };
-
-  if (stageState.fitting) {
-    for (const image of Object.values(stageState.fitting)) image.setVisible(!!controls);
-  }
-  stageState.icons.forEach((icon, i) => icon.setVisible(!!controls && !knightTab && i < ui.opts.length));
-
-  if (controls) {
-    drawFittingRoom(hud, controls, me);
-  } else if (s.phase === 'setup') {
-    const waiting = s.mounts[f.me] ? 'Waiting for the others...' : 'Spectating';
-    hud.label('wait', view.dw / 2, view.dh - 20, waiting, 3.6, TEXT_CREAM);
-  }
-  for (const [name, w] of Object.entries(stageState.labels)) {
-    if (!shown.has(name)) w.setVisible(false);
-  }
-
+  const covered = drawRoom(scene, stageState.room, f, view, me);
   // the scoreboard, when the fitting room is not in the way
-  updateScoreboard(scene, f, view, !controls && s.phase !== 'setup');
+  updateScoreboard(scene, f, view, !covered && s.phase !== 'setup');
   updateTitleCard(scene, s, view);
 }
 
@@ -802,278 +621,4 @@ function updateTitleCard(scene, s, view) {
       hold: 1500,
     });
   }
-}
-
-/**
- * The fitting room: the mount you are about to ride, large, with what it is good at; below it the grid of
- * partners (or knight parts), the shop and the RIDE button. Only this phone shows it.
- * @param {Hud} hud
- * @param {Panel} controls
- * @param {JoustPlayer | undefined} me
- */
-function drawFittingRoom(hud, controls, me) {
-  const { scene, f, view, g } = hud;
-  const s = f.state;
-  const stageState = scene.joust;
-  const child = preview(f);
-  const floor = controls.top - 2; // the bottom of the preview
-  // a backdrop over the table, and a strip of sand for the mount to stand on
-  g.fillStyle(hex(WORLD.a), 1).fillRect(0, FITTING_TOP, view.dw, view.dh - FITTING_TOP);
-  g.fillStyle(SAND, 0.8).fillRoundedRect(3, floor - 4.5, view.dw * 0.62 - 3, 5, 2.5);
-
-  const fitting = me ? dressFitting(scene, me, accentFor(me, s)) : stageState.fitting;
-  if (fitting && me && ui.tab === 'knight') showKnight(hud, fitting, me, floor);
-  else if (fitting && child) showMount(hud, fitting, child, floor);
-
-  g.fillStyle(DARK, 0.35).fillRoundedRect(1, controls.top - 3, view.dw - 2, view.dh - controls.top + 2, 2);
-  for (const tab of controls.tabs) {
-    const on = ui.tab === tab.k;
-    let title = 'KNIGHT';
-    if (tab.k !== 'knight') title = s.round <= 1 ? 'ANIMAL' : 'BREED WITH';
-    hud.box(tab, on, YELLOW);
-    hud.label(
-      't' + tab.k,
-      tab.x + tab.w / 2,
-      tab.y + tab.h / 2 - 1.2,
-      title,
-      2.4,
-      on ? TEXT_DARK : TEXT_LIGHT,
-    );
-  }
-  if (ui.tab === 'knight') drawKnightParts(hud, controls);
-  else drawPartners(hud, controls);
-  drawShop(hud, controls);
-
-  const lock = controls.lock;
-  hud.box(lock, true, GREEN);
-  hud.label('lock', lock.x + lock.w / 2, lock.y + lock.h / 2 - 1.8, 'RIDE!', 3.8, TEXT_ON_GREEN);
-  const secondsLeft = Math.max(0, Math.ceil((s.endsAt - f.now) / 1000));
-  hud.label('time', view.dw - 8, 12, `${secondsLeft || ''}`, 4, TEXT_YELLOW);
-}
-
-/**
- * The sprites of the fitting room, made the first time it opens: the mount with its live layer, and my knight
- * for the other tab.
- * @param {JoustScene} scene
- * @param {JoustPlayer} me
- * @param {string} accent  my second colour
- * @returns {Fitting}
- */
-function dressFitting(scene, me, accent) {
-  const stageState = scene.joust;
-  if (!stageState.fitting) {
-    /** A sprite on this phone's screen. @param {string} key */
-    const sprite = (key) => {
-      const image = scene.add.image(0, 0, key, 0);
-      scene.ui.add(image);
-      return image;
-    };
-    stageState.fitting = {
-      mount: sprite(stageState.blank).setOrigin(...originOf('mount')),
-      live: sprite(FITTING_LIVE_KEY).setOrigin(...originOf('live')),
-      rider: sprite(A.riderTexture(scene, me.color, accent)).setOrigin(...originOf('rider')),
-    };
-  }
-  // the rider is given its texture every frame, from this accent (see showKnight)
-  stageState.fittingAccent = accent;
-  return stageState.fitting;
-}
-
-/**
- * The knight editor: the rider alone, large.
- * @param {Hud} hud
- * @param {Fitting} fitting
- * @param {JoustPlayer} me
- * @param {number} floor
- */
-function showKnight(hud, fitting, me, floor) {
-  const { scene, view } = hud;
-  const zoom = Math.min(1.5, (floor - 28) / 34);
-  const centreX = view.dw / 2;
-  fitting.mount.setVisible(false);
-  fitting.live.setVisible(false);
-  fitting.rider
-    .setTexture(
-      A.riderTexture(scene, me.color, scene.joust.fittingAccent, ui.gear, ui.look),
-      A.riderFrame('up', 'normal'),
-    )
-    .setScale(zoom)
-    .setPosition(centreX, floor - 4.5 - 11 * zoom);
-  hud.label('kid', centreX, 20, 'YOUR KNIGHT', 3.2, TEXT_CREAM);
-}
-
-/**
- * The mount I am about to ride, alone, trotting on the spot: no knight, no saddle, no gear, so that all of
- * what I bred shows. Beside it its six bars.
- * @param {Hud} hud
- * @param {Fitting} fitting
- * @param {Genome} child
- * @param {number} floor
- */
-function showMount(hud, fitting, child, floor) {
-  const { scene, f, view, g } = hud;
-  const s = f.state;
-  const mine = s.mounts[f.me];
-  const shape = geom(child);
-  // as large as fits under the heading and left of the bars, with room for what stands out from the shape
-  const room = FITTING_ROOM_FOR;
-  const behind = shape.hl + shape.rb + room.tail;
-  const ahead = shape.hx + shape.hr + room.face;
-  const height = Math.max(shape.top, shape.seatY + room.back) + 2;
-  const left = 2;
-  const right = view.dw * 0.63;
-  const zoom = Math.min(FITTING_MAX_ZOOM, (floor - 28) / height, (right - left) / (behind + ahead));
-  // in the middle of that space
-  const centreX = (left + right) / 2 + ((behind - ahead) / 2) * zoom;
-  const groundY = floor - 3;
-  const frame = 1 + Math.floor(((f.now / FITTING_CYCLE_MS) % 1) * (A.MOUNT_FRAMES - 1));
-  // trotting on the spot: the live parts hang, sway with the trot and have their moods
-  const stageState = scene.joust;
-  const dt = secondsSince(f.now, stageState.fittingSeenAt);
-  stageState.fittingSeenAt = f.now;
-  showLiveMount(scene, fitting, stageState.fittingLive, child, { now: f.now, dt, frame, speed: 0 });
-  for (const image of [fitting.mount, fitting.live]) image.setScale(zoom).setPosition(centreX, groundY);
-  fitting.rider.setVisible(false);
-
-  hud.label('kid', 3 + view.dw * 0.3, 20, child.name.toUpperCase(), 3.6, TEXT_CREAM);
-  if (s.round <= 1) hud.label('gen', 3 + view.dw * 0.3, 24.2, 'pick your animal', 2.2, TEXT_DARK);
-  else drawCarriedLine(hud, child, 3 + view.dw * 0.3, 23.5, right - left);
-
-  const barX = view.dw * 0.66;
-  const barWidth = view.dw - barX - 3;
-  const barHeight = Math.min(4.4, (floor - 21) / 6 - 0.9);
-  const current = mine && s.round > 1 ? bars(mine) : null;
-  bars(child).forEach(([name, value], i) => {
-    const y = 19 + i * (barHeight + 0.9);
-    g.fillStyle(DARK, 0.8).fillRoundedRect(barX, y, barWidth, barHeight, 1.2);
-    g.fillStyle(YELLOW, 1).fillRoundedRect(barX, y, Math.max(1.6, barWidth * value), barHeight, 1.2);
-    // a white tick where the mount I have now stands
-    if (current) {
-      g.fillStyle(0xffffff, 1).fillRect(barX + barWidth * current[i][1] - 0.3, y - 0.3, 0.6, barHeight + 0.6);
-    }
-    hud.label('bar' + i, barX + barWidth / 2, y + barHeight / 2 - 0.4, name, Math.min(2.1, barHeight * 0.55));
-  });
-}
-
-/**
- * Under the name of the mount on show: what it carries hidden, in words, and its hidden colours as dots.
- * @param {Hud} hud
- * @param {Genome} genome
- * @param {number} centreX
- * @param {number} y
- * @param {number} width  the room there is
- */
-function drawCarriedLine(hud, genome, centreX, y, width) {
-  const { size, letterWidth, colour } = CARRIED_LINE;
-  const swatches = carriedShort(genome, 0).swatches;
-  const dotsWidth = swatches.length * CARRIED.dot * 3;
-  const line = carriedLine(genome, Math.floor((width - dotsWidth) / (size * letterWidth)));
-  if (!line && !swatches.length) return;
-  const text = hud.label('carried', centreX - dotsWidth / 2, y, line || 'carries', size, colour);
-  swatches.forEach((swatch, i) => {
-    const x = centreX - dotsWidth / 2 + text.textWidth / 2 + CARRIED.dot * (2 + 3 * i);
-    drawSwatch(hud, x, y + 0.2, swatch);
-  });
-}
-
-/**
- * A hidden colour: a small dot with a dark rim.
- * @param {Hud} hud
- * @param {number} x
- * @param {number} y
- * @param {string} colour
- */
-function drawSwatch(hud, x, y, colour) {
-  hud.g
-    .fillStyle(hex(colour), 1)
-    .fillCircle(x, y, CARRIED.dot)
-    .lineStyle(0.3, hex(INK), 1)
-    .strokeCircle(x, y, CARRIED.dot);
-}
-
-/**
- * The grid on the knight tab: one cell per part of the look, showing the shape it has now.
- * @param {Hud} hud
- * @param {Panel} controls
- */
-function drawKnightParts(hud, controls) {
-  LOOK_KEYS.forEach((part, i) => {
-    const cell = controls.cells[i];
-    const centreX = cell.x + cell.w / 2;
-    hud.box(cell, false);
-    hud.label('lk' + i, centreX, cell.y + cell.h * 0.3 - 1, part.toUpperCase(), 2, TEXT_YELLOW);
-    hud.label('lv' + i, centreX, cell.y + cell.h * 0.68 - 1, LOOK[part][ui.look[part]], 2.3);
-  });
-}
-
-/**
- * The grid on the mount tab: one cell per animal to start on or partner to breed with. What an animal carries
- * without showing it stands beside it, small and greyed: a word per hidden feature or coat (wings, stripes),
- * a dot per hidden colour. That is what it can still give a child.
- * @param {Hud} hud
- * @param {Panel} controls
- */
-function drawPartners(hud, controls) {
-  const { scene, f } = hud;
-  const mine = f.state.mounts[f.me];
-  const first = controls.cells[0];
-  const iconZoom = Math.min((first.w - 2) / 50, (first.h - 4) / 48);
-  const carriedLines = Math.max(1, Math.min(CARRIED.lines, Math.floor((first.h - 4.6) / CARRIED.step)));
-  ui.opts.forEach((option, i) => {
-    const cell = controls.cells[i];
-    // the partner; for "keep", the mount I have
-    const shown = option.g || mine || option.child;
-    const zoom = Math.min(iconZoom, (cell.h - 4.5) / (geom(shown).top + 1));
-    const centreX = cell.x + cell.w / 2;
-    const hidden = carriedShort(shown, carriedLines);
-    hud.box(cell, ui.sel === option.key);
-    // the words stand on the right, so the animal moves over to the left
-    scene.joust.icons[i]
-      .setTexture(A.mountTexture(scene, shown), 0)
-      .setScale(zoom)
-      .setPosition(hidden.words.length ? cell.x + cell.w * 0.36 : centreX - 3 * zoom, cell.y + cell.h - 3.6);
-    hud.label(
-      'o' + i,
-      centreX,
-      cell.y + cell.h - 2.4,
-      option.label.slice(0, 11),
-      2.1,
-      option.color || TEXT_LIGHT,
-    );
-    hidden.words.forEach((text, line) => {
-      const y = cell.y + 1.5 + line * CARRIED.step;
-      const label = hud.label(`c${i}_${line}`, cell.x + cell.w - 1.5, y, text, CARRIED.size, CARRIED.colour);
-      if (label.ox !== 1) label.setOrigin(1);
-    });
-    hidden.swatches.forEach((swatch, j) => {
-      drawSwatch(hud, cell.x + 2 + j * CARRIED.dot * 3, cell.y + 1.8, swatch);
-    });
-  });
-}
-
-/**
- * The shop: what I own in green, what I can afford in white, the rest faded.
- * @param {Hud} hud
- * @param {Panel} controls
- */
-function drawShop(hud, controls) {
-  const heading = `SHOP  ${ui.coins} COIN${ui.coins === 1 ? '' : 'S'}`;
-  hud.label('shop', hud.view.dw / 2, controls.shopY - 1.6, heading, 2.2, TEXT_YELLOW);
-  controls.shop.forEach((cell) => {
-    const item = GEAR[cell.k];
-    const owned = ui.gear.includes(cell.k);
-    const affordable = canBuy(ui.coins, ui.gear, cell.k);
-    let color = TEXT_FADED;
-    if (owned) color = TEXT_ON_GREEN;
-    else if (affordable) color = TEXT_LIGHT;
-    hud.box(cell, owned, GREEN);
-    hud.label(
-      'g' + cell.k,
-      cell.x + cell.w / 2,
-      cell.y + cell.h / 2 - 1.3,
-      owned ? item.name : `${item.name} ${item.cost}`,
-      2.4,
-      color,
-    );
-  });
 }

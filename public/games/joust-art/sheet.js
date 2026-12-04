@@ -6,7 +6,7 @@ import { makeLive, setParts, stepLive, drawLive } from '../joust.live.js';
 import { liveMount } from './mount.js';
 import { riderFrame, riderTexture } from './knight.js';
 import { LANCE_CARRY } from '../joust.ui.js';
-import { lanceFrame, lanceTexture, saddleTexture } from './props.js';
+import { gripTexture, lanceFrame, lanceTexture, saddleTexture } from './props.js';
 import { RIG_CANVAS, RIG_ORDER, rigOf, rigScale } from './rig.js';
 
 /** @typedef {import('../../shared/joust-types.js').Genome} Genome */
@@ -224,9 +224,12 @@ export function fullPicture(host, genome, dress = {}) {
     live: mount.parts.length ? [liveKey, 0] : null,
     saddle: [saddleTexture(host, color, accent), 0],
     rider: [riderTexture(host, color, accent, gear, look), riderFrame('up', 'normal')],
+    grip: [gripTexture(host, color, look?.metal), 0],
   };
-  /** How far each piece is turned, radians anticlockwise: only the lance is. @type {Partial<Record<RigPiece, number>>} */
-  const turned = { lance: ((dress.lance ?? LANCE_CARRY) * Math.PI) / 180 };
+  // how far each piece is turned, radians anticlockwise: only the lance and its grip are
+  const lanceTurn = ((dress.lance ?? LANCE_CARRY) * Math.PI) / 180;
+  /** @type {Partial<Record<RigPiece, number>>} */
+  const turned = { lance: lanceTurn, grip: lanceTurn };
   const canvas = document.createElement('canvas');
   canvas.width = FULL.width * FULL.zoom;
   canvas.height = FULL.height * FULL.zoom;

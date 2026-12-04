@@ -22,6 +22,8 @@
     "public/games/joust.js",
     "public/games/joust.live.js",
     "public/games/joust.stage.js",
+    "public/games/joust.room.js",
+    "public/games/joust.sprites.js",
     "public/shared/joust-types.js",
     "public/shared/joust-model.js",
     "public/lib/dangle.js",
