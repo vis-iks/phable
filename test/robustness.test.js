@@ -115,6 +115,9 @@ test('cleanInput: only finite, in-range, whitelisted data reaches a game', () =>
   assert.equal(cleanInput({ u: Infinity, v: 0.5 }), null);
   assert.equal(cleanInput({ u: '0.5', v: 0.5 }), null);
   assert.equal(cleanInput({ u: 0.5 }), null, 'half a position is nothing');
+  assert.deepEqual(cleanInput({ k: 'h', down: true, t: 1700000000123 }), { k: 'h', down: true, t: 1700000000123 }, 'a timed touch');
+  assert.equal(cleanInput({ k: 'h', down: true, t: 'now' }), null);
+  assert.equal(cleanInput({ k: 'h', down: true, t: -5 }).t, 0, 'bounded like every number');
   assert.equal(cleanInput(null), null);
   assert.equal(cleanInput('x'), null);
   assert.deepEqual(cleanInput({ up: 1 }), { up: true });
