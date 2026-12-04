@@ -129,14 +129,14 @@ function hud(scene, f, s, v) {
         rider: im(A.riderTexture(scene, me.color, acc)).setOrigin(A.RCX / A.RW, A.RCY / A.RH), lance: im(A.lanceTexture(scene, me.color)).setOrigin(A.L_OX / A.LW, A.L_OY / A.LH) };
     }
     if (scene.prev && kid) {
-      const m = geom(kid), cx = 3 + v.dw * 0.27, ps = Math.min(0.7, (top - 33) / (Math.max(m.top, m.seatY + 26) + 2), (v.dw * 0.64 - cx) / (m.hx + m.hr + 9)), u = ps * A.PX, gy = top - 3;
+      const m = geom(kid), cx = 3 + v.dw * 0.27, ps = Math.min(0.7, (top - 27) / (Math.max(m.top, m.seatY + 26) + 2), (v.dw * 0.64 - cx) / (m.hx + m.hr + 9)), u = ps * A.PX, gy = top - 3;
       const frame = 1 + Math.floor(((f.now / 620) % 1) * 4), bob = A.mountBob(kid, frame) / A.PX, sx = cx + m.seatX * ps, h = m.seatY / A.PX, up = (y) => gy - (y + bob) * u;
       scene.prev.mount.setTexture(A.mountTexture(scene, kid), frame).setScale(ps).setPosition(cx, gy);
       scene.prev.saddle.setScale(ps).setPosition(sx, up(h));
       scene.prev.rider.setTexture(A.riderTexture(scene, me.color, scene.prevAcc, ui.gear), A.riderFrame('up', 'normal')).setScale(ps).setPosition(sx, up(h + 2));
       scene.prev.banner.setVisible(ui.gear.includes('banner')).setFrame(Math.floor(f.now / 150) % A.B_FRAMES).setScale(ps).setPosition(sx - 6 * ps, up(h + 0.5));
       scene.prev.lance.setVisible(false);                                              // the fitting room is for looking at the animal
-      lab('kid', 3 + v.dw * 0.3, 20, kid.name.toUpperCase(), 3.6, '#fff3dc'); lab('gen', 3 + v.dw * 0.3, 24.2, s.round <= 1 ? 'pick your animal' : ui.sel && ui.sel !== 'x' ? 'the child' : 'your mount', 2.2, '#2e1f3e');
+      lab('kid', 3 + v.dw * 0.3, 20, kid.name.toUpperCase(), 3.6, '#fff3dc'); if (s.round <= 1) lab('gen', 3 + v.dw * 0.3, 24.2, 'pick your animal', 2.2, '#2e1f3e');
       const bx = v.dw * 0.66, bw = v.dw - bx - 3, was = mine && s.round > 1 ? bars(mine) : null, bh = Math.min(4.4, (top - 21) / 6 - 0.9);
       bars(kid).forEach(([name, val], i) => {
         const y = 19 + i * (bh + 0.9); G.fillStyle(0x2e1f3e, 0.8).fillRoundedRect(bx, y, bw, bh, 1.2); G.fillStyle(0xffd84d, 1).fillRoundedRect(bx, y, Math.max(1.6, bw * val), bh, 1.2);

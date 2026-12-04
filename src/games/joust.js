@@ -1,14 +1,14 @@
 // Tiny Joust: tiny knights on mounts that get stranger every round. Round 1 everyone picks a real animal. Before each later round
-// you pick a partner for your mount (another player's mount or a wild animal) and ride the child: legs, neck, horns, hop and the rest
+// you pick a partner for your mount (another player's mount or a wild animal; the wild ones are plain at first and more cross-bred every round) and ride the child: legs, neck, horns, hop and the rest
 // are inherited, with one surprise per child. The knight and the lance never change. Every pair charges at once in its own lane and
 // the mounts decide who falls off. Five rounds, points for staying on, a champion at the end.
 //
 // The whole duel is resolved at the charge (public/shared/joust-model.js) and sent as a closed-form description; phones play it back
 // from the server clock. Nothing is sent per frame. Mounts are public: the phones lie on one table anyway.
 import { defineGame } from '../engine/index.js';
-import { SPECIES_KEYS, starter, options, chosen, resolveDuel, duelPoints, pairings, canBuy, GEAR, COINS, BYE_POINTS } from '../../public/shared/joust-model.js';
+import { SPECIES_KEYS, starter, breed, options, chosen, resolveDuel, duelPoints, pairings, canBuy, GEAR, COINS, BYE_POINTS } from '../../public/shared/joust-model.js';
 
-export const JOUST = { rounds: 5, introMs: 2200, setupMs: 20000, preMs: 900, flightMs: 3400, resultMs: 3600, doneMs: 9000, wild: 2 };
+export const JOUST = { rounds: 5, introMs: 2200, setupMs: 20000, preMs: 900, flightMs: 3400, resultMs: 3600, doneMs: 9000, wild: 3 };
 
 export default defineGame({
   id: 'joust',
@@ -27,7 +27,8 @@ export default defineGame({
       enter(g) {
         const s = g.state, d = g.data;
         d.round++; s.round = d.round; s.picks = {}; s.seed = g.rand.int(2 ** 30);
-        s.wild = d.round > 1 ? Array.from({ length: JOUST.wild }, () => starter(g.rand.pick(SPECIES_KEYS))) : [];
+        // the wild partners keep pace with the players: plain animals in round 2, then crosses of crosses, one generation deeper every round
+        s.wild = d.round > 1 ? Array.from({ length: JOUST.wild }, () => { let w = starter(g.rand.pick(SPECIES_KEYS)); for (let k = d.round - 2; k > 0; k--) w = breed(w, starter(g.rand.pick(SPECIES_KEYS)), g.rand.int(2 ** 30)); return w; }) : [];
         g.roster(() => ({ gain: 0 }));
         s.lanes = pairings(g.players.map((p) => p.id), d.round - 1).map((l) => ({ a: l.a, b: l.b, la: false, lb: l.b === null }));        // lb: nobody to wait for
         d.locked = new Set();

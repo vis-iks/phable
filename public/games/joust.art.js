@@ -136,33 +136,39 @@ export function mountTexture(scene, G) {
 export const RW = 30, RH = 36, RCX = 15, RCY = 21;         // rider canvas; (RCX, RCY) is the middle of the body
 export const RIDER_STANCES = ['lean', 'up', 'duck'], RIDER_MOODS = ['normal', 'shock', 'dead'];
 export const riderFrame = (stance, mood) => RIDER_STANCES.indexOf(stance) * 3 + RIDER_MOODS.indexOf(mood);
-const SKIN = ['#f6c9a0', '#e0a878', '#b9774f', '#8a5a3c'], HAIR = ['#3a2a4a', '#7a4a2c', '#f2c14e', '#c8553d', '#e8e4f0'];
+const IRON = { hi: '#c3cad9', mid: '#8d97ae', lo: '#5d6680', deep: '#3d4460' }, POLISHED = { hi: '#ffffff', mid: '#d3dbea', lo: '#8f9bb8', deep: '#5d6680' }, GOLD = '#ffd84d';
 /**
- * A small human in the player's colour with a big head, so the face reads at phone size: hair, one large eye, a blush, a mouth; a plain
- * tunic, one arm, a leg and a boot. Drawn in whole pixels, never rotated (leaning is a row-by-row shear), so edges stay crisp.
- * Everything bought in the shop is drawn on top: helm, plate, shield, plume, cape (the banner is its own sprite, it waves).
+ * The knight: a grown rider in full plate, seen from the side, all straight edges. Closed helm with a visor slit and two lit eyes, gorget,
+ * pauldron, breastplate, a surcoat in the player's colour, plated arm and leg. Drawn in whole pixels and never rotated (leaning is a
+ * row-by-row shear). The shop upgrades what is already there: helm and plate turn polished with gold trim; shield, plume and cape are added.
  */
 export function riderTexture(scene, color, accent, gear = []) {
-  const has = (k) => gear.includes(k), h = hashStr(color), skin = SKIN[h % SKIN.length], hair = HAIR[(h >>> 3) % HAIR.length];
-  return sheet(scene, `jr3_${color}${accent}${[...gear].sort().join('')}`, RW, RH, 9, (g, i) => {
+  const has = (k) => gear.includes(k), H = has('helm') ? POLISHED : IRON, B = has('plate') ? POLISHED : IRON, L = IRON;
+  return sheet(scene, `jr4_${color}${accent}${[...gear].sort().join('')}`, RW, RH, 9, (g, i) => {
     const stance = RIDER_STANCES[Math.floor(i / 3)], mood = RIDER_MOODS[i % 3], r = (c, x, y, w, hh) => { g.fillStyle = c; g.fillRect(x, y, w, hh); };
     if (stance === 'lean') g.transform(1, 0, -0.22, 1, 6, 0); if (stance === 'duck') g.translate(0, 3);
-    if (has('cape')) { g.fillStyle = accent; g.beginPath(); g.moveTo(12, 13); g.lineTo(3, 26); g.lineTo(9, 26); g.lineTo(13, 20); g.fill(); r(tone(accent, -0.3), 6, 22, 1, 4); }
-    r(P.plum, 12, 22, 5, 4); r(WOOD, 13, 26, 7, 3); r(tone(WOOD, -0.35), 13, 28, 7, 1);                                      // leg and boot
-    r(color, 11, 13, 8, 9); r(tone(color, -0.3), 11, 13, 2, 9); r(P.ink, 11, 20, 8, 1);                                      // tunic, its shaded back, belt
-    if (has('plate')) { r(STEEL, 11, 13, 8, 7); r('#ffffff', 15, 14, 2, 3); r(tone(STEEL, -0.3), 11, 13, 2, 7); r(STEEL, 10, 12, 5, 2); }
-    r(skin, 10, 4, 10, 8); r(skin, 11, 3, 8, 10); r(skin, 20, 8, 1, 2);                                                      // big head, nose
-    r(hair, 10, 2, 9, 3); r(hair, 9, 3, 3, 8); r(hair, 18, 3, 2, 2);                                                         // hair: top, back, fringe
-    r(P.pink, 14, 9, 2, 1);                                                                                                // blush
-    if (mood === 'dead') { r(P.ink, 15, 6, 1, 1); r(P.ink, 17, 6, 1, 1); r(P.ink, 16, 7, 1, 1); r(P.ink, 15, 8, 1, 1); r(P.ink, 17, 8, 1, 1); r(P.ink, 16, 11, 3, 1); }
-    else if (mood === 'shock') { r('#ffffff', 15, 5, 4, 4); r(P.ink, 17, 6, 2, 2); r(P.ink, 16, 10, 2, 2); }
-    else { r(P.ink, 16, 6, 2, 3); r('#ffffff', 16, 6, 1, 1); r(tone(skin, -0.5), 16, 11, 3, 1); }
-    if (has('helm')) { r(STEEL, 9, 1, 11, 4); r(STEEL, 10, 0, 9, 1); r('#ffffff', 13, 1, 4, 1); r(tone(STEEL, -0.3), 9, 4, 12, 1); r(STEEL, 9, 5, 3, 7); r(tone(STEEL, -0.3), 9, 10, 3, 2); r(STEEL, 20, 5, 1, 3); }
-    if (has('plume')) { r(accent, 8, 0, 6, 2); r(accent, 5, 1, 5, 2); r(accent, 3, 3, 4, 3); r(tone(accent, -0.3), 6, 3, 3, 1); if (!has('helm')) r(accent, 9, 4, 11, 1); }
-    r(tone(color, 0.25), 13, 15, 5, 3); r(skin, 18, 15, 2, 3);                                                               // the lance arm and its hand
+    if (has('cape')) { g.fillStyle = accent; g.beginPath(); g.moveTo(12, 13); g.lineTo(2, 27); g.lineTo(8, 27); g.lineTo(13, 21); g.fill(); r(tone(accent, -0.3), 5, 23, 1, 4); r(tone(accent, -0.3), 8, 19, 1, 4); }
+    if (has('plume')) { r(accent, 9, 0, 7, 2); r(accent, 5, 1, 6, 2); r(accent, 3, 3, 4, 3); r(accent, 2, 6, 3, 3); r(tone(accent, -0.3), 6, 3, 4, 1); r(tone(accent, -0.3), 4, 6, 1, 3); }
+    // leg: thigh forward along the saddle, knee cop, greave down, sabaton
+    r(L.mid, 12, 23, 6, 3); r(L.lo, 12, 25, 6, 1); r(L.hi, 17, 23, 2, 3); r(L.mid, 15, 26, 4, 5); r(L.lo, 15, 26, 1, 5); r(L.hi, 18, 27, 1, 3); r(L.deep, 15, 31, 6, 2); r(L.lo, 15, 31, 5, 1);
+    // surcoat in the player's colour over the hips, with a darker fold and a hem in the second colour
+    r(color, 11, 18, 8, 5); r(tone(color, -0.3), 11, 18, 2, 5); r(color, 10, 22, 3, 2); r(accent, 11, 22, 8, 1); r(P.ink, 11, 20, 8, 1); r(GOLD, 15, 20, 2, 1);
+    // breastplate and gorget
+    r(B.mid, 11, 13, 8, 5); r(B.lo, 11, 13, 2, 5); r(B.hi, 16, 14, 2, 3); r(B.deep, 12, 12, 6, 1); if (has('plate')) { r(GOLD, 11, 17, 8, 1); r(GOLD, 18, 13, 1, 4); }
+    // helm: flat-topped, a slit across the front, breathing holes, a short beak
+    r(H.mid, 11, 4, 9, 8); r(H.mid, 12, 3, 7, 1); r(H.lo, 11, 4, 2, 8); r(H.hi, 15, 4, 3, 2); r(H.mid, 20, 8, 1, 3); r(H.lo, 12, 11, 8, 1);
+    r(P.ink, 14, 7, 7, 2); r(H.deep, 17, 10, 1, 1); r(H.deep, 19, 10, 1, 1);
+    if (mood === 'normal') { r(GOLD, 16, 7, 1, 2); r(GOLD, 19, 7, 1, 2); }
+    else if (mood === 'shock') { r('#ffffff', 15, 7, 2, 2); r('#ffffff', 18, 7, 2, 2); }
+    else { r(H.lo, 15, 8, 1, 1); r(H.lo, 18, 8, 1, 1); }
+    if (has('helm')) { r(GOLD, 11, 6, 10, 1); r(GOLD, 13, 2, 5, 1); r(GOLD, 11, 11, 9, 1); }
+    // pauldron, then the lance arm: upper arm, forearm, gauntlet
+    r(B.mid, 10, 12, 6, 4); r(B.hi, 11, 12, 4, 1); r(B.lo, 10, 15, 6, 1); if (has('plate')) r(GOLD, 10, 14, 6, 1);
+    r(L.mid, 13, 16, 3, 3); r(L.mid, 15, 17, 5, 3); r(L.hi, 15, 17, 4, 1); r(L.lo, 13, 19, 7, 1); r(L.deep, 19, 16, 3, 4); r(L.lo, 19, 16, 2, 1);
     if (has('shield')) {
-      g.fillStyle = accent; g.beginPath(); g.moveTo(17, 13); g.lineTo(25, 13); g.lineTo(25, 20); g.lineTo(21, 25); g.lineTo(17, 20); g.fill();
-      r(P.cream, 20, 14, 2, 9); r(P.cream, 18, 16, 6, 2); r(tone(accent, -0.3), 17, 13, 1, 7);
+      g.fillStyle = L.deep; g.beginPath(); g.moveTo(17, 12); g.lineTo(27, 12); g.lineTo(27, 21); g.lineTo(22, 27); g.lineTo(17, 21); g.fill();
+      g.fillStyle = accent; g.beginPath(); g.moveTo(18, 13); g.lineTo(26, 13); g.lineTo(26, 20.5); g.lineTo(22, 25.5); g.lineTo(18, 20.5); g.fill();
+      r(P.cream, 21, 14, 2, 10); r(P.cream, 19, 16, 7, 2); r(tone(accent, -0.3), 18, 13, 1, 7);
     }
   });
 }

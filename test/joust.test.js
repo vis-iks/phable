@@ -85,13 +85,13 @@ test('joust: a full game, 4 players: pick an animal, joust, breed with a neighbo
   assert.ok(until(r, 'charge')); assert.equal(r.state.mounts.p0.name, 'Snail'); assert.equal(r.state.mounts.p1.name, 'Goat');
   assert.ok(r.state.lanes.every((l) => l.duel.ga && l.duel.gb));
   assert.ok(until(r, 'result')); assert.ok(r.state.players.some((p) => p.gain > 0));
-  assert.ok(until(r, 'setup')); assert.equal(r.state.round, 2); assert.equal(r.state.wild.length, JOUST.wild);
+  assert.ok(until(r, 'setup')); assert.equal(r.state.round, 2); assert.equal(r.state.wild.length, JOUST.wild); assert.ok(r.state.wild.every((w) => w.gen === 1), 'round 2: plain animals');
   const want = chosen(r.state, 'p0', 'p1'), before = r.state.mounts.p1;
   joust.input(r, p0, { k: 'b', ph: 'p1' }); joust.input(r, p1, { k: 'b', ph: 'w0' });
   assert.ok(until(r, 'charge'), 'the timer locks everyone in');
   assert.deepEqual(r.state.mounts.p0, want); assert.equal(r.state.mounts.p0.gen, 2); assert.notDeepEqual(r.state.mounts.p1, before);
   assert.equal(r.state.mounts.p2.gen, 1, 'no pick: keeps the mount');
-  for (let round = 3; round <= JOUST.rounds; round++) { assert.ok(until(r, 'setup')); assert.equal(r.state.round, round); until(r, 'result'); }
+  for (let round = 3; round <= JOUST.rounds; round++) { assert.ok(until(r, 'setup')); assert.equal(r.state.round, round); assert.ok(r.state.wild.every((w) => w.gen === round - 1), 'wild partners get one generation deeper every round'); until(r, 'result'); }
   assert.ok(until(r, 'done')); assert.ok(r.state.winners.length >= 1);
   assert.ok(r.state.players.reduce((a, p) => a + p.score, 0) >= 2 * JOUST.rounds);
   assert.ok(until(r, 'intro'), 'restarts for another go'); assert.equal(r.state.round, 1);

@@ -191,7 +191,7 @@ export function options(s, me) {
   const mine = s.mounts[me], out = [{ key: 'x', label: 'Keep', g: null, child: mine }];
   const add = (key, label, g, color) => out.push({ key, label, g, color, child: breed(mine, g, hashStr(`${s.seed}|${me}|${key}`)) });
   s.players.forEach((p, i) => { if (p.id !== me && s.mounts[p.id]) add('p' + i, p.name, s.mounts[p.id], p.color); });
-  (s.wild || []).forEach((g, i) => add('w' + i, 'Wild ' + g.name, g));
+  (s.wild || []).forEach((g, i) => add('w' + i, (g.gen || 1) > 1 ? g.name : 'Wild ' + g.name, g));
   return out.slice(0, 9);
 }
 /** The mount `me` rides after picking `key` (unknown key: no change). */
