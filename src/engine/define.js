@@ -37,6 +37,8 @@ export function defineGame(spec) {
     const d = room.data;
     const g = {
       room, data: d,
+      /** Memory that outlives restarts and even stopping the game: it lasts as long as the room ("this table has seen the how-to"). Never sent to phones. */
+      keep: ((room.keep ||= {})[spec.id] ||= {}),
       get state() { return room.state; },
       get world() { return room.world; },
       get players() { return room.players; },

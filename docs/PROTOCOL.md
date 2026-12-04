@@ -8,7 +8,7 @@ WebSocket at `/ws`. Text frames are JSON objects with a string `type`. Binary fr
 | type | fields | notes |
 |---|---|---|
 | `hello` | `create:'phones'\|'screen'` or `room:'ABCD'`, `name`, `screen:{w,h,pxPerMm}`; or `resume:{room,id,token}`; `host:'p2p'` with `create` starts a LAN room | first message on a socket |
-| `input` | `u`,`v` (0..1 of the world), `vx`,`vy`, `down`,`up`,`tap`,`ph`, `seq`, `ur` | sanitised by `cleanInput`; `seq` is acked in snapshot frames |
+| `input` | `u`,`v` (0..1 of the world), `vx`,`vy`, `down`,`up`,`tap`,`ph`, `k`, `seq`, `ur`, `t` | sanitised by `cleanInput`; `seq` is acked in snapshot frames; `t` is the phone's synced clock (ms) when it happened, which a game may credit within a bound it chooses (Tiny Joust: 120 ms) |
 | `ping` | `t0`, `need` | clock sync; `need` = the render delay this phone wants (ms) |
 | `startGame` / `endGame` | `id` | owner only |
 | `layout` | `auto:'row'\|'col'`, or `cols`,`rows`, or `free:true` | grid shape / switch to free placement |

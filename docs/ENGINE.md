@@ -46,6 +46,7 @@ export default defineGame({
 |---|---|
 | `g.state` | what every device receives (synced automatically) |
 | `g.data` | server-only memory: nothing here is sent to phones |
+| `g.keep` | server-only memory that outlives restarts and stopping the game: it lasts as long as the room |
 | `g.players`, `g.world` | the roster and the table in mm |
 | `g.now()` | synced time in ms |
 | `g.rand()` | seeded random; also `.int(n) .range(a,b) .pick(list) .chance(p)` |

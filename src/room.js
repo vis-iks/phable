@@ -415,7 +415,7 @@ export function cleanInput(m) {
   if (!m || typeof m !== 'object') return null;
   const o = {};
   const num = (k, lo, hi) => { if (m[k] === undefined) return true; if (!Number.isFinite(m[k])) return false; o[k] = clamp(m[k], lo, hi); return true; };
-  if (!num('u', 0, 1) || !num('v', 0, 1) || !num('vx', -5000, 5000) || !num('vy', -5000, 5000) || !num('seq', 0, 2 ** 31)) return null;
+  if (!num('u', 0, 1) || !num('v', 0, 1) || !num('vx', -5000, 5000) || !num('vy', -5000, 5000) || !num('seq', 0, 2 ** 31) || !num('t', 0, 1e14)) return null;      // `t`: when the phone says it happened (its synced clock, ms); games must bound how far they trust it
   for (const k of ['down', 'up', 'tap', 'ur']) if (m[k]) o[k] = true;
   if (typeof m.ph === 'string' && m.ph.length < 8) o.ph = m.ph;
   if (typeof m.k === 'string' && m.k.length === 1) o.k = m.k;          // a game-defined one-letter choice (tower kind...)

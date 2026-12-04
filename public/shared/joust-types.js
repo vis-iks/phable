@@ -123,8 +123,36 @@
 /** @typedef {'a' | 'b'} Side */
 /**
  * How a duel ended: 'a' or 'b' unseated the other, 'tie' both fell, 'clashA' or 'clashB' nobody fell and
- * that side struck harder, 'pass' nothing landed.
- * @typedef {'a' | 'b' | 'tie' | 'clashA' | 'clashB' | 'pass'} Outcome
+ * that side struck harder, 'pass' nothing landed. 'practice': a run at the quintain, on a bye.
+ * @typedef {'a' | 'b' | 'tie' | 'clashA' | 'clashB' | 'pass' | 'practice'} Outcome
+ */
+/**
+ * A touch of the player during the charge: [server time in ms, 1 for a finger coming down or 0 for it lifting].
+ * @typedef {[number, number]} HoldEvent
+ */
+/**
+ * How good a strike was: set in time ('perfect', 'good'), set so early that the arm tired ('early'), still
+ * swinging at the meet ('late'), the same for a player who never touched the phone ('auto'), or no timing in
+ * it at all ('plain': tests and the balance survey).
+ * @typedef {'perfect' | 'good' | 'early' | 'late' | 'auto' | 'plain'} StrikeQuality
+ */
+/**
+ * A knight's strike as the duel reads it. See strikeOf() in the model.
+ * @typedef {Object} Strike
+ * @property {StrikeQuality} q
+ * @property {number} c  how far the lance was lowered at the meet, 0..1
+ * @property {number} power  factor on the power of the lance
+ * @property {number} wobble  factor on how far its point wanders
+ * @property {boolean} hit  whether the lance was low enough to hit at all
+ */
+/**
+ * Where a lance is at one moment. See couchAt() in the model.
+ * @typedef {Object} Couch
+ * @property {number} c  how far it is lowered, 0 (upright) to 1 (set)
+ * @property {boolean} down  it is being lowered or held down
+ * @property {boolean} auto  the knight lowered it by himself: his player was not holding in time
+ * @property {boolean} touched  the player has touched the phone
+ * @property {number} setFor  ms it has been set for; negative: how long it still needs
  */
 /**
  * How a knight leaves the saddle: launch speed and spin, track units per second.
@@ -141,20 +169,33 @@
  * @property {number} stab  how much this side could take
  * @property {boolean} falls
  * @property {Launch | null} fly  set when this side falls
+ * @property {StrikeQuality} [q]  how well the lance was set
  */
 /**
- * A resolved duel. impactT is seconds after the charge starts; phases are the hop phases of both mounts.
- * @typedef {Object} DuelResult
+ * What is fixed about a duel the moment the charge starts. impactT is seconds after the start; phases are
+ * the hop phases of both mounts, aims the angles the lances are lowered to.
+ * @typedef {Object} Approach
  * @property {number} impactT
  * @property {number} seed
  * @property {{ a: number, b: number }} phases
- * @property {DuelSide} a
- * @property {DuelSide} b
- * @property {Outcome} outcome
+ * @property {{ a: number, b: number }} aims
  */
 /**
- * A duel as the server sends it: the result plus both mounts and the server time the charge starts.
- * @typedef {DuelResult & { ga: Genome, gb: Genome, t0: number }} Duel
+ * A resolved duel: the approach and how it ended.
+ * @typedef {Approach & { a: DuelSide, b: DuelSide, outcome: Outcome }} DuelResult
+ */
+/**
+ * A duel as the server sends it. From the start of the charge: both mounts (gb is null for a practice run
+ * at the quintain), the server time the charge starts, the approach, and every touch of both players so
+ * far. Once the knights have met the server adds how it ended (a, b, outcome), and for a practice run the
+ * coins it earned.
+ * @typedef {Approach & Partial<Pick<DuelResult, 'a' | 'b' | 'outcome'>> & {
+ *   ga: Genome,
+ *   gb: Genome | null,
+ *   t0: number,
+ *   holds: { a: HoldEvent[], b: HoldEvent[] },
+ *   coins?: number,
+ * }} Duel
  */
 /**
  * Two players paired for a round. b is null for a bye.

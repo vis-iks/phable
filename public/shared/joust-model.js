@@ -45,6 +45,10 @@ import {
 /** @typedef {import('./joust-types.js').Launch} Launch */
 /** @typedef {import('./joust-types.js').DuelSide} DuelSide */
 /** @typedef {import('./joust-types.js').DuelResult} DuelResult */
+/** @typedef {import('./joust-types.js').Approach} Approach */
+/** @typedef {import('./joust-types.js').HoldEvent} HoldEvent */
+/** @typedef {import('./joust-types.js').Strike} Strike */
+/** @typedef {import('./joust-types.js').Couch} Couch */
 /** @typedef {import('./joust-types.js').Pairing} Pairing */
 /** @typedef {import('./joust-types.js').ChoiceState} ChoiceState */
 /** @typedef {import('./joust-types.js').Option} Option */
@@ -973,6 +977,195 @@ function armoured(kit, gear) {
   };
 }
 
+// ------------------------------------------------------------------ couching the lance: the player's part
+// The knight carries his lance upright. While the player holds a finger on the phone he lowers ("couches")
+// it; letting go raises it again. How the lance is set at the moment the knights meet decides the quality of
+// his strike. Horns, claws and spikes are the mount's own and do not care.
+/**
+ * The timing rules, all in ms.
+ * - swingMs: lowering the lance takes this long, and so does raising it.
+ * - autoMs: a knight whose player is not holding this long before the meet lowers the lance by himself. That
+ *   is too late for a clean strike (the lance is still swinging when they meet), so a player who never
+ *   touches the phone, or presses too late, gets a glancing blow.
+ * - perfect: the lance has been set for between these two times when they meet (a negative time: it is still
+ *   that far from set). The latest moment to press that is not too late.
+ * - goodMs: set for up to this long is a good strike.
+ * - tiredMs: set for longer than goodMs the arm tires and the tip wobbles, more and more until this.
+ * - creditMs: a touch counts from the time the phone says it happened (its synced clock), but at most this
+ *   long before the server heard of it.
+ * - settleMs: the server decides a duel this long after the meet, so that touches still under way count.
+ * - stopMs: the knights hold still for this long when they meet (a hit stop); the phones have the outcome
+ *   before it ends.
+ */
+export const COUCH = {
+  swingMs: 500,
+  autoMs: 440,
+  perfect: [-40, 200],
+  goodMs: 900,
+  tiredMs: 2400,
+  creditMs: 120,
+  settleMs: 120,
+  stopMs: 280,
+};
+/** A lance lowered less than this share of the way at the meet is not on target at all. */
+const COUCH_MISS = 0.5;
+/** A player's touches beyond this many in one charge are ignored. */
+export const MAX_HOLD_EVENTS = 24;
+/**
+ * What the quality of a strike does to the lance: a factor on its power and one on how far its point wanders.
+ * `early` runs from its own values to those of `tired` as the arm tires.
+ */
+export const STRIKES = {
+  perfect: { power: 1.22, wobble: 0.4 },
+  good: { power: 1.1, wobble: 0.7 },
+  early: { power: 1, wobble: 1 },
+  tired: { power: 0.78, wobble: 1.8 },
+  late: { power: 0.72, wobble: 1.4 },
+};
+/** A strike with no timing in it: what a duel is resolved with when nobody says otherwise. @type {Strike} */
+export const PLAIN_STRIKE = { q: 'plain', c: 1, power: 1, wobble: 1, hit: true };
+
+/**
+ * Where the lance is at time `at`, given the player's touches and when the knights meet.
+ * @param {HoldEvent[]} events  [time, 1 finger down | 0 finger up], in order of time
+ * @param {number} at  ms
+ * @param {number} meet  when the knights meet, ms
+ * @returns {Couch}
+ */
+export function couchAt(events, at, meet) {
+  const autoAt = meet - COUCH.autoMs;
+  /** @type {{ t: number, down: boolean, auto: boolean }[]} */
+  const steps = events.filter((e) => e[0] <= at).map((e) => ({ t: e[0], down: !!e[1], auto: false }));
+  if (autoAt <= at) {
+    // the knight's own reflex takes its place among the touches
+    const after = steps.findIndex((step) => step.t > autoAt);
+    steps.splice(after < 0 ? steps.length : after, 0, { t: autoAt, down: true, auto: true });
+  }
+  let c = 0;
+  let down = false;
+  let auto = false;
+  let touched = false;
+  /** @type {number | null} */
+  let setAt = null;
+  let t = steps.length ? steps[0].t : at;
+  /** Let the lance swing until `to`. @param {number} to */
+  const swing = (to) => {
+    const dt = Math.max(0, to - t);
+    if (down) {
+      const need = (1 - c) * COUCH.swingMs;
+      if (dt >= need) {
+        if (c < 1 || setAt === null) setAt = t + need;
+        c = 1;
+      } else c += dt / COUCH.swingMs;
+    } else if (dt > 0) {
+      c = Math.max(0, c - dt / COUCH.swingMs);
+      setAt = null;
+    }
+    t = Math.max(t, to);
+  };
+  for (const step of steps) {
+    swing(step.t);
+    if (step.auto) {
+      if (!down) auto = true;
+      down = true;
+    } else {
+      touched = true;
+      if (!step.down) auto = false;
+      down = step.down;
+    }
+  }
+  swing(at);
+  return { c, down, auto, touched, setFor: setAt !== null ? at - setAt : -(1 - c) * COUCH.swingMs };
+}
+
+/**
+ * The quality of a knight's strike, from his player's touches and the moment the knights meet.
+ * 'perfect' and 'good': the lance was set in time. 'early': set so long ago that the arm has tired. 'late':
+ * still swinging down (or up again) at the meet: a glancing blow, or no hit at all when it is less than half
+ * way down. 'auto': the same glancing blow, for a player who never touched the phone.
+ * @param {HoldEvent[]} events
+ * @param {number} meet  ms
+ * @returns {Strike}
+ */
+export function strikeOf(events, meet) {
+  const { c, auto, touched, setFor } = couchAt(events, meet, meet);
+  if (setFor < COUCH.perfect[0]) {
+    // not set: a glancing blow, weaker the further the lance still has to go
+    const autoC = COUCH.autoMs / COUCH.swingMs;
+    const share = clamp((c - COUCH_MISS) / (autoC - COUCH_MISS));
+    return {
+      q: auto && !touched ? 'auto' : 'late',
+      c: r2(c),
+      power: r2(STRIKES.late.power * share),
+      wobble: STRIKES.late.wobble,
+      hit: c >= COUCH_MISS,
+    };
+  }
+  if (setFor <= COUCH.perfect[1]) return { q: 'perfect', c: 1, ...STRIKES.perfect, hit: true };
+  if (setFor <= COUCH.goodMs) return { q: 'good', c: 1, ...STRIKES.good, hit: true };
+  const tired = clamp((setFor - COUCH.goodMs) / (COUCH.tiredMs - COUCH.goodMs));
+  return {
+    q: 'early',
+    c: 1,
+    power: r2(STRIKES.early.power + (STRIKES.tired.power - STRIKES.early.power) * tired),
+    wobble: r2(STRIKES.early.wobble + (STRIKES.tired.wobble - STRIKES.early.wobble) * tired),
+    hit: true,
+  };
+}
+
+/**
+ * When to press for each quality, as ms before the meet: [earliest, latest]. For the cue on the phone.
+ * A press between `good` and `perfect` is good, one inside `perfect` is perfect, anything later is late.
+ */
+export const PRESS_WINDOWS = {
+  good: [COUCH.swingMs + COUCH.goodMs, COUCH.swingMs + COUCH.perfect[1]],
+  perfect: [COUCH.swingMs + COUCH.perfect[1], COUCH.swingMs + COUCH.perfect[0]],
+};
+
+// ------------------------------------------------------------------ the duel: the approach
+/**
+ * The angle a knight tips his lance to, to point at where the other knight's saddle normally is.
+ * @param {{ h: number }} att
+ * @param {number} targetHeight  the middle of what he aims at, track units above the ground
+ */
+const aimAt = (att, targetHeight) =>
+  clamp((Math.atan2(targetHeight - att.h - SHOULDER, LANCE) * 180) / Math.PI, -AIM_MAX, AIM_MAX);
+
+/**
+ * When a mount that starts at 0 (and, with `kb`, one coming the other way) has covered `gap` track units.
+ * @param {Kit} ka
+ * @param {Kit | null} kb
+ * @param {number} gap
+ */
+function meetTime(ka, kb, gap) {
+  let t = 0;
+  while (t < MAX_CHARGE_SECONDS && !(runX(ka, t) + (kb ? runX(kb, t) : 0) >= gap)) t += CONTACT_STEP;
+  return Math.round(t * 1000) / 1000;
+}
+
+/**
+ * The approach of a duel: everything that is fixed the moment the charge starts, so that the phones can
+ * animate it. When the knights meet (impactT, seconds after the start), the phase of each mount's hop, and
+ * the angle each knight will lower his lance to.
+ * @param {Genome} ga
+ * @param {Genome} gb
+ * @param {number} [seed]
+ * @returns {Approach}
+ */
+export function approach(ga, gb, seed = 1) {
+  const R = rng(seed);
+  const ka = kitOf(ga, r2(R.range(0, 6.28)));
+  const kb = kitOf(gb, r2(R.range(0, 6.28)));
+  return {
+    // they meet when the lance tips reach the other knight
+    impactT: meetTime(ka, kb, TRACK - 2 * BODY - LANCE),
+    seed,
+    phases: { a: ka.phase, b: kb.phase },
+    aims: { a: Math.round(aimAt(ka, kb.h + TORSO)), b: Math.round(aimAt(kb, ka.h + TORSO)) },
+  };
+}
+
+// ------------------------------------------------------------------ the duel: the blows
 /**
  * One knight's blow on the other at the moment they meet.
  * @param {ReturnType<typeof rng>} R
@@ -982,24 +1175,26 @@ function armoured(kit, gear) {
  * @param {number} yDef
  * @param {number} vAtt  speeds right now
  * @param {number} vDef
+ * @param {Strike} skill  how well the attacker's lance was set (see strikeOf)
  */
-function strike(R, att, def, yAtt, yDef, vAtt, vDef) {
+function strike(R, att, def, yAtt, yDef, vAtt, vDef, skill) {
   const closing = vAtt + CLOSING_SHARE * vDef;
   // the knight tips the lance toward where the opponent's saddle normally is; a hop at the wrong moment is
   // what makes it miss
-  const aim = clamp((Math.atan2(def.h + TORSO - att.h - SHOULDER, LANCE) * 180) / Math.PI, -AIM_MAX, AIM_MAX);
+  const aim = aimAt(att, def.h + TORSO);
   // how far above (or below) the middle of the target the lance point arrives
   const dh =
     att.h +
     (yAtt - att.h) * HOP_FOLLOW +
     SHOULDER +
     LANCE * Math.sin(radians(aim)) +
-    R.range(-1, 1) * AIM_WOBBLE -
+    R.range(-1, 1) * AIM_WOBBLE * skill.wobble -
     (yDef + TORSO);
   const edge = TARGET + GLANCE_MARGIN;
-  const hit = Math.abs(dh) <= edge;
+  const hit = skill.hit && Math.abs(dh) <= edge;
   const lance = hit
     ? KP *
+      skill.power *
       closing ** 1.4 *
       att.mass ** 0.3 *
       (1 - (0.5 * Math.abs(dh)) / edge) *
@@ -1022,6 +1217,7 @@ function strike(R, att, def, yAtt, yDef, vAtt, vDef) {
     dh: Math.round(dh * 10) / 10,
     gored: horn + low > 0,
     power: r2((lance * slip + horn + low) * def.plate),
+    q: skill.q,
   };
 }
 
@@ -1045,14 +1241,18 @@ function launch(power, stability, dir) {
  * (degrees), whether its lance hit and how hard, whether its horns connected, who falls (with launch
  * velocities), and the outcome: 'a' | 'b' (someone unseated), 'tie' (both), 'clashA' | 'clashB' (nobody fell,
  * the harder blow wins), 'pass' (nothing landed).
+ *
+ * `skill` says how well each knight had his lance set when they met (see strikeOf): it scales the lance,
+ * never the horns. Without it both strike plainly, which is also what the balance of the mounts is tuned for.
  * @param {Genome} ga
  * @param {Genome} gb
  * @param {number} [seed]
  * @param {string[]} [gearA]
  * @param {string[]} [gearB]
+ * @param {{ a?: Strike, b?: Strike }} [skill]
  * @returns {DuelResult}
  */
-export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = []) {
+export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = [], skill = {}) {
   const R = rng(seed);
   const phaseA = r2(R.range(0, 6.28));
   const phaseB = r2(R.range(0, 6.28));
@@ -1060,9 +1260,7 @@ export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = []) {
   const kb = armoured(kitOf(gb, phaseB), gearB);
 
   // charge until the lance tips reach the other knight
-  const contactGap = TRACK - 2 * BODY - LANCE;
-  let t = 0;
-  while (t < MAX_CHARGE_SECONDS && !(runX(ka, t) + runX(kb, t) >= contactGap)) t += CONTACT_STEP;
+  const t = meetTime(ka, kb, TRACK - 2 * BODY - LANCE);
 
   const va = Math.max(MIN_IMPACT_SPEED, runV(ka, t));
   const vb = Math.max(MIN_IMPACT_SPEED, runV(kb, t));
@@ -1071,8 +1269,8 @@ export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = []) {
   // how well each knight happens to sit at this moment
   const luckA = 0.65 + 0.7 * R();
   const luckB = 0.65 + 0.7 * R();
-  const blowA = strike(R, ka, kb, ya, yb, va, vb); // a's blow on b
-  const blowB = strike(R, kb, ka, yb, ya, vb, va);
+  const blowA = strike(R, ka, kb, ya, yb, va, vb, skill.a || PLAIN_STRIKE); // a's blow on b
+  const blowB = strike(R, kb, ka, yb, ya, vb, va, skill.b || PLAIN_STRIKE);
   const stabA = KS * ka.stab * ka.mass ** 0.25 * luckA;
   const stabB = KS * kb.stab * kb.mass ** 0.25 * luckB;
 
@@ -1092,9 +1290,10 @@ export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = []) {
   else outcome = strainB > strainA ? 'clashA' : 'clashB';
 
   return {
-    impactT: Math.round(t * 1000) / 1000,
+    impactT: t,
     seed,
     phases: { a: ka.phase, b: kb.phase },
+    aims: { a: blowA.aim, b: blowB.aim },
     a: {
       ...blowA,
       stab: Math.round(stabA * 10) / 10,
@@ -1111,12 +1310,96 @@ export function resolveDuel(ga, gb, seed = 1, gearA = [], gearB = []) {
   };
 }
 
+// ------------------------------------------------------------------ how much lane a table of mounts needs
+/** A knight holds his lance at most this far above the saddle, track units. */
+const HAND_RISE = 2.3;
+/** The tallest mount of a table still carries its lance at least this upright, degrees above level. */
+export const CARRY_FIT = 40;
+/** Free space kept above the highest point, track units. */
+const LANE_HEADROOM = 1;
+
+/**
+ * How high a lane has to be above its ground line for these mounts, in track units: the tallest of them with
+ * its knight, its highest hop and a lance carried upright enough to read as carried. The server works this
+ * out once per round and sends it along, so that every phone draws the round at the same scale.
+ * @param {Genome[]} genomes
+ */
+export function laneNeed(genomes) {
+  const tip = (LANCE + 0.5) * Math.sin(radians(CARRY_FIT));
+  let need = 0;
+  for (const g of genomes) {
+    const s = stats(g);
+    need = Math.max(need, s.h + HAND_RISE + s.hop + tip, geom(g).top / PX + s.hop);
+  }
+  return r2(need + LANE_HEADROOM);
+}
+
+// ------------------------------------------------------------------ the quintain: practice on a bye
+/**
+ * A player with nobody to joust against rides at a quintain instead: a post with a shield on it, this far
+ * down the track, its middle this high. A clean strike earns coins.
+ */
+export const QUINTAIN = { x: 60, h: 6.4, half: 1.5, wobble: 1.6, coins: { perfect: 2, good: 1 } };
+
+/**
+ * The approach of a practice run: when the lance reaches the quintain, and the angle it is lowered to.
+ * @param {Genome} ga
+ * @param {number} [seed]
+ * @returns {Approach}
+ */
+export function practiceApproach(ga, seed = 1) {
+  const R = rng(seed);
+  const ka = kitOf(ga, r2(R.range(0, 6.28)));
+  return {
+    impactT: meetTime(ka, null, QUINTAIN.x - BODY - LANCE),
+    seed,
+    phases: { a: ka.phase, b: 0 },
+    aims: { a: Math.round(aimAt(ka, QUINTAIN.h)), b: 0 },
+  };
+}
+
+/**
+ * A practice run to its end: whether the lance hit the shield, and the coins that earns. Nobody falls. The
+ * result has the shape of a duel's so that the phones play it back the same way; its b side is empty.
+ * @param {Genome} ga
+ * @param {number} seed
+ * @param {Strike} [skill]
+ * @returns {DuelResult & { coins: number }}
+ */
+export function resolvePractice(ga, seed = 1, skill = PLAIN_STRIKE) {
+  const run = practiceApproach(ga, seed);
+  const R = rng(seed + 1);
+  const dh = R.range(-1, 1) * AIM_WOBBLE * QUINTAIN.wobble * skill.wobble;
+  const hit = skill.hit && Math.abs(dh) <= QUINTAIN.half;
+  const coins = hit && (skill.q === 'perfect' || skill.q === 'good') ? QUINTAIN.coins[skill.q] : 0;
+  /** @param {boolean} landed @returns {DuelSide} */
+  const side = (landed) => ({
+    aim: landed ? run.aims.a : 0,
+    hit: landed,
+    dh: landed ? r2(dh) : 0,
+    gored: false,
+    power: 0,
+    stab: 0,
+    falls: false,
+    fly: null,
+  });
+  return { ...run, a: { ...side(hit), aim: run.aims.a, q: skill.q }, b: side(false), outcome: 'practice', coins };
+}
+
 /** @type {Record<Outcome, [number, number]>} */
-const POINTS = { a: [3, 0], b: [0, 3], tie: [1, 1], pass: [1, 1], clashA: [2, 0], clashB: [0, 2] };
+const POINTS = {
+  a: [3, 0],
+  b: [0, 3],
+  tie: [1, 1],
+  pass: [1, 1],
+  clashA: [2, 0],
+  clashB: [0, 2],
+  practice: [2, 0],
+};
 
 /**
  * Points for one duel: [a, b]. Falling loses, a clean win is 3, a clash win 2, everything else (tie, double
- * miss) 1 each.
+ * miss) 1 each. A practice run at the quintain (a bye) is worth BYE_POINTS.
  * @param {Outcome} outcome
  */
 export function duelPoints(outcome) {
