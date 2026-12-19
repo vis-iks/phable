@@ -6,7 +6,7 @@ import { tone } from '../../lib/creature.js';
 import { P } from '../../shared/palette.js';
 import { geom, hashStr, isSlug, isWheeled, GENES, PARTS } from '../../shared/joust-model.js';
 import { riderSpace, shownFeatures } from './places.js';
-import { MW, MH, TAU, BONE, BONE_DARK, layer, sheet } from './canvas.js';
+import { MW, MH, TAU, BONE, BONE_DARK, canvasX, canvasY, layer, sheet } from './canvas.js';
 import {
   paintAntenna,
   paintArm,
@@ -19,7 +19,7 @@ import {
 import { liveParts } from './parts.js';
 import { POSTURE, HOPPER_HOP, posture } from './posture.js';
 import { planLegs, paintLegs } from './legs.js';
-import { planHead, paintFace } from './heads.js';
+import { eyePoint, planHead, paintFace } from './heads.js';
 import { paintSkin } from './coats.js';
 import { finish } from './finish.js';
 import {
@@ -172,6 +172,25 @@ function mountPlan(genome, frame) {
     space: riderSpace(genome),
   };
   return { ...body, head: planHead(body), legs: planLegs(body) };
+}
+
+/**
+ * Where the eye of a standing mount is on its canvas, for whoever wants to close it for a blink (the breeding
+ * page does): the corner and the size of the eye in canvas pixels, and the colour of the skin round it. Null
+ * for eyes on stalks.
+ * @param {Genome} genome
+ * @returns {{ x: number, y: number, width: number, height: number, skin: string } | null}
+ */
+export function mountEye(genome) {
+  const plan = mountPlan(genome, 0);
+  const at = eyePoint(plan);
+  if (!at) return null;
+  const x = Math.round(canvasX(at[0]));
+  const y = Math.round(canvasY(at[1]));
+  const skin = plan.colours.head;
+  // a frog's eye is a white ball with a pupil (see eye() in canvas.js)
+  if (genome.head === 'wide') return { x: x - 1, y: y - 1, width: 3, height: 3, skin };
+  return { x, y, width: plan.head.big ? 2 : 1, height: 2, skin };
 }
 
 /**

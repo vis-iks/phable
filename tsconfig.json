@@ -32,6 +32,7 @@
     "public/lib/spring.js",
     "public/games/joust.hud.js",
     "public/games/joust.sound.js",
-    "public/games/joust.blood.js"
+    "public/games/joust.blood.js",
+    "public/breed/*.js"
   ]
 }
