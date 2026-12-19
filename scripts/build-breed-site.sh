@@ -12,8 +12,13 @@ cp -r public/games/joust-art public/games/joust-live "$out/games/"
 cp public/games/joust.*.js "$out/games/"
 cp public/lib/*.js "$out/lib/"
 cp public/shared/*.js "$out/shared/"
-# The shared rules import the seeded random numbers from outside public/.
+# The shared rules import the seeded random numbers from outside public/, one
+# level above the site root. Bring the file inside and point the imports at it,
+# so the site also works from a subfolder such as user.github.io/repo/.
 cp src/engine/rng.js "$out/src/engine/"
-# Tell GitHub Pages to serve the files as they are and which domain this is.
+grep -rl "'../../src/engine/rng.js'" "$out" --include='*.js' |
+  xargs sed -i "s#'../../src/engine/rng.js'#'../src/engine/rng.js'#g"
+# Tell GitHub Pages to serve the files as they are.
 touch "$out/.nojekyll"
-echo "${BREED_DOMAIN:-tinder.gerechtevenredig.nl}" > "$out/CNAME"
+# Optional custom domain: BREED_DOMAIN=example.org scripts/build-breed-site.sh
+if [ -n "${BREED_DOMAIN:-}" ]; then echo "$BREED_DOMAIN" > "$out/CNAME"; fi
